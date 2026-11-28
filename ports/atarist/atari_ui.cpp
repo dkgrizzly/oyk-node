@@ -4,6 +4,7 @@
 #include "atari_ui.hpp"
 #include "atari_capture.hpp"
 #include "oyk_logo_data.hpp"
+#include "oyk_meta.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,8 +89,9 @@ struct OykAtariUiState {
 };
 
 #ifdef __ATARI__
-static OBJECT s_at_menu_tree[24];
+static OBJECT s_at_menu_tree[28];
 static char   s_at_menu_node_lbl[12][32];
+static short  s_at_node_items = 0;
 
 static void at_init_obj(int idx, int next, int head, int tail,
                         unsigned short type, unsigned short flags,
@@ -117,42 +119,52 @@ static void at_install_menus(OykAtariUiState* ui) {
     const int rh = ch + 2;
     const int sw = (ui->scr_w > 0) ? ui->scr_w : 640;
     const int sh = (ui->scr_h > 0) ? ui->scr_h : 400;
-    const int n_cnt = oyk_gui_node_menu_count();
+    const int n_cnt = oyk_gui_node_menu_count_ex(1, 0);
     const int node_box_w = 29 * cw;
     const int node_items = (n_cnt <= 11) ? n_cnt : 11;
+    const int win_box = 11 + node_items;
+    const int win_item = win_box + 1;
+    const int help_box = win_box + 2;
+    const int help_item = win_box + 3;
+    s_at_node_items = static_cast<short>(node_items);
 
-    /* GEM AES menu OBJECT tree: 0=root, 1=bar, 2=active, 3..5=titles, 6=menus, 7..8=Desk, 9..20=Node, 21..22=Help */
-    at_init_obj(0, -1,  1,  6, G_IBOX,  OF_NONE, OS_NORMAL, 0L, 0, 0, sw, sh);
-    at_init_obj(1,  6,  2,  2, G_BOX,   OF_NONE, OS_NORMAL, 0x00001100L, 0, 0, sw, bh);
-    at_init_obj(2,  1,  3,  5, G_IBOX,  OF_NONE, OS_NORMAL, 0L, 2 * cw, 0, 22 * cw, bh);
-    at_init_obj(3,  4, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Desk "), 0, 0, 6 * cw, bh);
-    at_init_obj(4,  5, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Node "), 6 * cw, 0, 6 * cw, bh);
-    at_init_obj(5,  2, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Help "), 12 * cw, 0, 6 * cw, bh);
-    at_init_obj(6,  0,  7, 21, G_IBOX,  OF_NONE, OS_NORMAL, 0L, 0, bh, sw, sh - bh);
+    /* GEM AES menu OBJECT tree: [logo] | Node | Window | Help */
+    at_init_obj(0, -1,  1,  7, G_IBOX,  OF_NONE, OS_NORMAL, 0L, 0, 0, sw, sh);
+    at_init_obj(1,  7,  2,  2, G_BOX,   OF_NONE, OS_NORMAL, 0x00001100L, 0, 0, sw, bh);
+    at_init_obj(2,  1,  3,  6, G_IBOX,  OF_NONE, OS_NORMAL, 0L, 2 * cw, 0, 23 * cw, bh);
+    at_init_obj(3,  4, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>("   "), 0, 0, 3 * cw, bh);
+    at_init_obj(4,  5, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Node "), 3 * cw, 0, 6 * cw, bh);
+    at_init_obj(5,  6, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Window "), 9 * cw, 0, 8 * cw, bh);
+    at_init_obj(6,  2, -1, -1, G_TITLE, OF_NONE, OS_NORMAL, reinterpret_cast<long>(" Help "), 17 * cw, 0, 6 * cw, bh);
+    at_init_obj(7,  0,  8, help_box, G_IBOX, OF_NONE, OS_NORMAL, 0L, 0, bh, sw, sh - bh);
 
-    /* Desk dropdown */
-    at_init_obj(7,  9,  8,  8, G_BOX,   OF_NONE, OS_NORMAL, 0x00FF1100L, 2 * cw, 0, 22 * cw, rh);
-    at_init_obj(8,  7, -1, -1, G_STRING, OF_NONE, OS_NORMAL, reinterpret_cast<long>("  About OYK-Node...  "), 0, 0, 22 * cw, rh);
+    /* Logo / Desk dropdown */
+    at_init_obj(8, 10,  9,  9, G_BOX,   OF_NONE, OS_NORMAL, 0x00FF1100L, 2 * cw, 0, 22 * cw, rh);
+    at_init_obj(9,  8, -1, -1, G_STRING, OF_NONE, OS_NORMAL, reinterpret_cast<long>("  About " OYK_PRODUCT_NAME "...  "), 0, 0, 22 * cw, rh);
 
-    /* Node dropdown (11 items at indices 10..20) */
-    at_init_obj(9, 21, 10, 10 + node_items - 1, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 8 * cw, 0, node_box_w, node_items * rh);
+    /* Node dropdown */
+    at_init_obj(10, win_box, 11, 11 + node_items - 1, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 5 * cw, 0, node_box_w, node_items * rh);
     for (int i = 0; i < node_items; ++i) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
         if (mi && !mi->is_separator) {
             snprintf(s_at_menu_node_lbl[i], sizeof(s_at_menu_node_lbl[i]), "  %s", mi->label);
         } else {
             at_copy(s_at_menu_node_lbl[i], sizeof(s_at_menu_node_lbl[i]), "----------------------------");
         }
-        int next_idx = (i + 1 < node_items) ? (10 + i + 1) : 9;
-        at_init_obj(10 + i, next_idx, -1, -1, G_STRING, OF_NONE,
+        int next_idx = (i + 1 < node_items) ? (11 + i + 1) : 10;
+        at_init_obj(11 + i, next_idx, -1, -1, G_STRING, OF_NONE,
                     (mi && mi->is_separator) ? OS_DISABLED : OS_NORMAL,
                     reinterpret_cast<long>(s_at_menu_node_lbl[i]),
                     0, i * rh, node_box_w, rh);
     }
 
+    /* Window dropdown */
+    at_init_obj(win_box,  help_box, win_item, win_item, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 11 * cw, 0, 22 * cw, rh);
+    at_init_obj(win_item, win_box, -1, -1, G_STRING, OF_NONE, OS_NORMAL, reinterpret_cast<long>("  Operator Console  "), 0, 0, 22 * cw, rh);
+
     /* Help dropdown */
-    at_init_obj(21, 6, 22, 22, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 14 * cw, 0, 22 * cw, rh);
-    at_init_obj(22, 21, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, reinterpret_cast<long>("  About OYK-Node...  "), 0, 0, 22 * cw, rh);
+    at_init_obj(help_box,  7, help_item, help_item, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 19 * cw, 0, 22 * cw, rh);
+    at_init_obj(help_item, help_box, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, reinterpret_cast<long>("  About...          "), 0, 0, 22 * cw, rh);
 
     menu_bar(s_at_menu_tree, MENU_INSTALL);
     ui->menu_installed = 1;
@@ -334,6 +346,17 @@ static void at_hline(const OykAtariUiState* ui, int x1, int x2, int y, int pen) 
 #else
     (void)ui; (void)x1; (void)x2; (void)y; (void)pen;
 #endif
+}
+
+static void at_draw_tiny_logo(const OykAtariUiState* ui, int x, int y, int pen) {
+    for (int py = 0; py < OYK_LOGO_TINY_H; ++py) {
+        for (int px = 0; px < OYK_LOGO_TINY_W; ++px) {
+            unsigned char b = kOykLogoTinyBits[py * OYK_LOGO_TINY_ROW_BYTES + (px >> 3)];
+            if ((b & (0x80U >> (px & 7))) != 0U) {
+                at_fill_rect(ui, x + px, y + py, 1, 1, pen);
+            }
+        }
+    }
 }
 
 static void at_draw_text(const OykAtariUiState* ui, int x, int y, const char* s,
@@ -543,9 +566,10 @@ static void at_draw_console_body(OykAtariUiState* ui) {
     if (ui->win_handle < 0) {
         at_fill_rect(ui, cx, cy, w, 19, ui->pen_menu_bg);
         at_hline(ui, cx, cx + w - 1, cy + 19, ui->pen_fg);
-        at_draw_text(ui, cx + 10, cy + oyk_gui_vertical_text_offset(19, ch),
-                     "Desk  File  Edit  Node  View  Window  Help",
-                     ui->pen_menu_fg, 46);
+        at_draw_tiny_logo(ui, cx + 8, cy + 4, ui->pen_menu_fg);
+        at_draw_text(ui, cx + 28, cy + oyk_gui_vertical_text_offset(19, ch),
+                     "Node   Window   Help",
+                     ui->pen_menu_fg, 32);
         {
             char rstat[32];
             sprintf(rstat, "%s", (ui->tier == OYK_ATARI_MONO) ? "ST-HIGH (Mono)" : "VDI-16 Color");
@@ -555,23 +579,17 @@ static void at_draw_console_body(OykAtariUiState* ui) {
         top = cy + 23;
     }
 
-    /* Status banner with canonical header + right incoming badge */
+    /* Status banner with canonical header */
     char cs[16], al[16], hdr[128];
     oyk_format_callsign(&cfg.callsign, cs, sizeof(cs));
     oyk_format_callsign(&cfg.alias, al, sizeof(al));
-    sprintf(hdr, "OYK PACKET NODE: %s (%s) | Up: 0s | Conns: %d",
+    sprintf(hdr, OYK_PRODUCT_NAME ": %s (%s) | Up: 0s | Conns: %d",
             cs, al, node->total_active_connections());
-    const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
-    int pill_w = static_cast<int>(strlen(pill)) * 8 + 10;
     int bx = cx + 8;
     int bw = w - 16;
     at_fill_rect(ui, bx, top, bw, ban_h, ui->pen_status_bg);
     at_frame_rect(ui, bx, top, bw, ban_h, ui->pen_fg);
-    at_draw_text(ui, bx + 6, top + ban_off, hdr, ui->pen_status_fg, (bw - pill_w - 20) / 8);
-    at_fill_rect(ui, bx + bw - 4 - pill_w, top + 2, pill_w, pill_h, ui->pen_panel);
-    at_frame_rect(ui, bx + bw - 4 - pill_w, top + 2, pill_w, pill_h, ui->pen_fg);
-    at_draw_text(ui, bx + bw + 1 - pill_w, top + 2 + pill_off, pill, ui->pen_fg,
-                 static_cast<int>(strlen(pill)));
+    at_draw_text(ui, bx + 6, top + ban_off, hdr, ui->pen_status_fg, (bw - 12) / 8);
 
     /* Side-by-side Interfaces & Last 5 Heard */
     int half = (bw - 6) / 2;
@@ -671,12 +689,20 @@ static void at_draw_console_body(OykAtariUiState* ui) {
         }
     }
 
-    at_draw_button(ui, bx,       bar_y, 88, 22, "Terminal", 1); at_add_hit(ui, bx,       bar_y, 88, 22, OYK_SCR_TERMINAL);
-    at_draw_button(ui, bx + 94,  bar_y, 68, 22, "Files",    0); at_add_hit(ui, bx + 94,  bar_y, 68, 22, OYK_SCR_FILES);
-    at_draw_button(ui, bx + 168, bar_y, 88, 22, "Settings", 0); at_add_hit(ui, bx + 168, bar_y, 88, 22, OYK_SCR_SETTINGS);
-    at_draw_text(ui, bx + 268, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
-                 ui->net ? ui->net->caps.backend_summary : "ATARI GEM",
-                 ui->pen_fg, (bw - 274) / 8);
+    at_draw_button(ui, bx,       bar_y, 82, 22, "Terminal", 1); at_add_hit(ui, bx,       bar_y, 82, 22, OYK_SCR_TERMINAL);
+    at_draw_button(ui, bx + 86,  bar_y, 64, 22, "Files",    0); at_add_hit(ui, bx + 86,  bar_y, 64, 22, OYK_SCR_FILES);
+    at_draw_button(ui, bx + 154, bar_y, 82, 22, "Settings", 0); at_add_hit(ui, bx + 154, bar_y, 82, 22, OYK_SCR_SETTINGS);
+    {
+        const char* st_txt = oyk_gui_status_text(node->status_level());
+        const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
+        int pill_w = static_cast<int>(strlen(pill)) * 8 + 10;
+        at_draw_text(ui, bx + 244, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
+                     st_txt, ui->pen_fg, (bw - pill_w - 252) / 8);
+        at_fill_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_panel);
+        at_frame_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_fg);
+        at_draw_text(ui, bx + bw - pill_w + 5, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
+                     pill, ui->pen_fg, static_cast<int>(strlen(pill)));
+    }
 }
 
 static int at_swatch_pen_for_role(const OykAtariUiState* ui, int role_idx) {
@@ -799,13 +825,14 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         int mmy = (ui->wh > 0 ? ui->wy : 19) + 2;
         int mmw = 248;
         int mstep = (ch <= 10) ? 14 : 18;
-        int mmh = 11 * mstep + 2 * 8 + 8;
+        int cnt = oyk_gui_node_menu_count_ex(1, 0);
+        int mmh = cnt * mstep + 8;
         int my_pos = mmy + 4;
         at_fill_rect(ui, mmx + 4, mmy + 4, mmw, mmh, ui->pen_shadow);
         at_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
         at_frame_rect(ui, mmx, mmy, mmw, mmh, ui->pen_fg);
-        for (int i = 0; i < oyk_gui_node_menu_count(); ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+        for (int i = 0; i < cnt; ++i) {
+            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
             if (!mi) continue;
             if (mi->is_separator) {
                 at_hline(ui, mmx + 3, mmx + mmw - 4, my_pos + 3, ui->pen_fg);
@@ -837,16 +864,12 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         int tw = bw / 8;
         for (int t = 0; t < oyk_gui_settings_tab_count(); ++t) {
             int sel = (t == active_tab);
-            const char* tt = oyk_gui_settings_tab_title(t);
-            if (strcmp(tt, "Interfaces") == 0) tt = "Ifaces";
-            else if (strcmp(tt, "Printer") == 0) tt = "Prn";
-            else if (strcmp(tt, "Theme") == 0 && tw < 68) tt = "Thm";
-            sprintf(buf, "%d:%s", t + 1, tt);
+            const char* tt = oyk_gui_settings_tab_title_ex(t, 1, 0, (tw < 68) ? 1 : 0);
             int tbg = sel ? ((ui->colors <= 2) ? ui->pen_fg : ui->pen_accent) : ui->pen_bg;
             int tfg = sel ? ((ui->colors <= 2) ? ui->pen_bg : ui->pen_accent_fg) : ui->pen_fg;
             at_fill_rect(ui, tx, ty, tw - 3, tab_h, tbg);
             at_frame_rect(ui, tx, ty, tw - 3, tab_h, ui->pen_fg);
-            at_draw_text(ui, tx + 3, ty + tab_off, buf, tfg, (tw - 6) / 8);
+            at_draw_text(ui, tx + 3, ty + tab_off, tt, tfg, (tw - 6) / 8);
             at_add_hit(ui, tx, ty, tw - 3, tab_h, 100 + t);
             tx += tw;
         }
@@ -859,11 +882,13 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
             at_draw_field_row(ui, lx + 248, ty + 32, "Alias:", al, 64, 130);
             at_draw_checkbox(ui, lx, ty + 60, cfg.accept_incoming,
                              "Accept Incoming Connections", ui->pen_fg, 36);
+            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.terminal_ssid));
+            at_draw_field_row(ui, lx, ty + 84, "Term SSID:", nbuf, 96, 60);
             sprintf(buf, "Display: %dx%d (%d colors)   Theme: %s",
                     ui->scr_w, ui->scr_h, ui->colors, ui->theme_ctrl.active_name);
-            at_draw_text(ui, lx, ty + 88, buf, ui->pen_fg, bw / 8);
-            sprintf(buf, "Hardware: %s", ui->net ? ui->net->caps.backend_summary : "RS-232");
             at_draw_text(ui, lx, ty + 110, buf, ui->pen_fg, bw / 8);
+            sprintf(buf, "Hardware: %s", ui->net ? ui->net->caps.backend_summary : "RS-232");
+            at_draw_text(ui, lx, ty + 132, buf, ui->pen_fg, bw / 8);
         } else if (active_tab == 1) {
             at_draw_checkbox(ui, lx, ty + 32, cfg.bbs_enabled,
                              "Enable Packet BBS Store & Forward", ui->pen_fg, 36);
@@ -944,27 +969,36 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
             at_draw_checkbox(ui, lx + 246, ty + 85, cfg.printer_condensed,
                              "Condensed 132-col Print", ui->pen_fg, 24);
         } else if (active_tab == 7) {
-            at_draw_button(ui, lx, ty + 28, 26, 20, "<", 0);
-            at_add_hit(ui, lx, ty + 28, 26, 20, 401);
-            at_draw_button(ui, lx + 30, ty + 28, 26, 20, ">", 0);
-            at_add_hit(ui, lx + 30, ty + 28, 26, 20, 402);
-            sprintf(buf, "Theme: %s  (Whole-Screen Live Preview, %d colors)",
-                    ui->theme_ctrl.active_name, ui->colors);
-            at_draw_text(ui, lx + 64, ty + 30, buf, ui->pen_fg, (bw - 68) / 8);
-            at_draw_text(ui, lx, ty + 52, "Role             Key         Color    Preview",
-                         ui->pen_fg, bw / 8);
-            int max_rows = (ui->scr_h >= 460) ? 10 : 7;
-            int step_y = (ui->scr_h >= 460) ? 18 : 16;
-            for (int i = 0; i < max_rows; ++i) {
-                int ry = ty + 70 + i * step_y;
-                sprintf(buf, "%-16s %-11s #%06lX",
-                        oyk_theme_role_label(i),
-                        oyk_theme_role_key(i),
-                        static_cast<unsigned long>(ui->active_theme.colors[i] & 0xFFFFFFUL));
-                at_draw_text(ui, lx, ry, buf, ui->pen_fg, 46);
-                int sw_pen = at_swatch_pen_for_role(ui, i);
-                at_fill_rect(ui, lx + 350, ry + 2, 72, 12, sw_pen);
-                at_frame_rect(ui, lx + 350, ry + 2, 72, 12, ui->pen_fg);
+            if (ui->colors <= 2) {
+                int is_dark = ui->active_theme.is_dark_base ? 1 : 0;
+                at_draw_button(ui, lx, ty + 28, 26, 20, "<", 0);
+                at_add_hit(ui, lx, ty + 28, 26, 20, 401);
+                at_draw_button(ui, lx + 30, ty + 28, 26, 20, ">", 0);
+                at_add_hit(ui, lx + 30, ty + 28, 26, 20, 402);
+                sprintf(buf, "Scheme: %s  (Monochrome)",
+                        oyk_gui_theme_mono_label(is_dark, 0));
+                at_draw_text(ui, lx + 64, ty + 30, buf, ui->pen_fg, (bw - 68) / 8);
+            } else {
+                at_draw_button(ui, lx, ty + 28, 26, 20, "<", 0);
+                at_add_hit(ui, lx, ty + 28, 26, 20, 401);
+                at_draw_button(ui, lx + 30, ty + 28, 26, 20, ">", 0);
+                at_add_hit(ui, lx + 30, ty + 28, 26, 20, 402);
+                sprintf(buf, "Theme: %s", ui->theme_ctrl.active_name);
+                at_draw_text(ui, lx + 64, ty + 30, buf, ui->pen_fg, (bw - 68) / 8);
+                at_draw_text(ui, lx, ty + 52, "Role                     Color    Preview",
+                             ui->pen_fg, bw / 8);
+                int max_rows = (ui->scr_h >= 460) ? 10 : 7;
+                int step_y = (ui->scr_h >= 460) ? 18 : 16;
+                for (int i = 0; i < max_rows; ++i) {
+                    int ry = ty + 70 + i * step_y;
+                    sprintf(buf, "%-24s #%06lX",
+                            oyk_theme_role_label(i),
+                            static_cast<unsigned long>(ui->active_theme.colors[i] & 0xFFFFFFUL));
+                    at_draw_text(ui, lx, ry, buf, ui->pen_fg, 36);
+                    int sw_pen = at_swatch_pen_for_role(ui, i);
+                    at_fill_rect(ui, lx + 272, ry + 2, 72, 12, sw_pen);
+                    at_frame_rect(ui, lx + 272, ry + 2, 72, 12, ui->pen_fg);
+                }
             }
         }
         at_draw_button(ui, mx + mw - 172, by, 76, 22, "Cancel", 0);
@@ -1063,6 +1097,58 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_add_hit(ui, mx + mw - 172, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Save", 1);
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
+    } else if (scr == OYK_SCR_BANS) {
+        int bcol_x[4] = { lx + 4, lx + 92, lx + 216, lx + 318 };
+        const char* bcol_h[4] = {
+            oyk_gui_table_column(OYK_TBL_BANS, 0),
+            oyk_gui_table_column(OYK_TBL_BANS, 1),
+            oyk_gui_table_column(OYK_TBL_BANS, 2),
+            oyk_gui_table_column(OYK_TBL_BANS, 4)
+        };
+        int bcol_w[4] = { 10, 16, 12, 22 };
+        at_draw_listview_header(ui, lx, ty + 8, bw, 4, bcol_x, bcol_h, ui->pen_bg, ui->pen_fg);
+        for (int i = 0; i < ui->node->ban_count() && i < 6; ++i) {
+            const OykBanEntry& be = ui->node->ban_entry(i);
+            const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
+            at_draw_listview_row(ui, lx, ty + 28 + i * row_h, bw, row_h - 1,
+                                 (i == ui->sel_ban), 4, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
+        }
+        at_draw_button(ui, lx,       by, 70, 22, "Unban",   0);
+        at_draw_button(ui, lx + 76,  by, 76, 22, "Kick...", 0);
+        at_add_hit(ui, lx + 76,  by, 76, 22, OYK_SCR_KICK);
+        at_draw_button(ui, lx + 158, by, 70, 22, "Ban...",  0);
+        at_add_hit(ui, lx + 158, by, 70, 22, OYK_SCR_BAN);
+        at_draw_button(ui, mx + mw - 88, by, 76, 22, "Close", 1);
+        at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (scr == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        int kx[2] = { lx + 4, lx + 180 };
+        const char* kh[2] = {
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0),
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1)
+        };
+        int kw[2] = { 14, 12 };
+        at_draw_listview_header(ui, lx, ty + 6, bw, 2, kx, kh, ui->pen_bg, ui->pen_fg);
+        for (int u = 0; u < kbp.user_count && u < 4; ++u) {
+            const char* cells[2] = { kbp.users[u].callsign, kbp.users[u].since_hms };
+            at_draw_listview_row(ui, lx, ty + 26 + u * row_h, bw, row_h - 1,
+                                 (u == 0), 2, kx, cells, kw, ui->pen_panel, ui->pen_fg);
+        }
+        int fy = ty + 28 + 4 * row_h;
+        at_draw_field_row(ui, lx, fy, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 80, 120);
+        at_draw_field_row(ui, lx + 216, fy, "Reason:",
+                          (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR",
+                          64, 210);
+        if (scr == OYK_SCR_BAN) {
+            at_draw_checkbox(ui, lx, fy + 26, 0, "Hard Ban", ui->pen_fg, 16);
+            at_draw_field_row(ui, lx + 150, fy + 24, "Duration:", "permanent", 80, 110);
+        }
+        at_draw_button(ui, mx + mw - 176, by, 76, 22, "Cancel", 0);
+        at_add_hit(ui, mx + mw - 176, by, 76, 22, 999);
+        at_draw_button(ui, mx + mw - 92, by, 80, 22, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
+        at_add_hit(ui, mx + mw - 92, by, 80, 22, 999);
     } else if (scr == OYK_SCR_TERMINATE) {
         int tx[4] = { lx + 4, lx + 56, lx + 166, lx + 266 };
         const char* th[4] = {
@@ -1090,27 +1176,20 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_draw_button(ui, mx + mw - 196, by, 76, 22, "Cancel", 0);
         at_add_hit(ui, mx + mw - 196, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 114, by, 102, 22, "Terminate", 1);
-    } else if (scr == OYK_SCR_BAN) {
-        int bcol_x[5] = { lx + 4, lx + 84, lx + 210, lx + 298, lx + 356 };
-        const char* bcol_h[5] = { "Callsign", "Banned At", "Lift At", "Flags", "Reason" };
-        int bcol_w[5] = { 10, 16, 11, 7, 24 };
-        at_draw_field_row(ui, lx, ty + 4, "Callsign:", "N0BAD", 80, 100);
-        at_draw_field_row(ui, lx + 190, ty + 4, "Reason:", "Beacon flood", 64, 150);
-        at_draw_field_row(ui, lx + 414, ty + 4, "Dur:", "7d", 40, 56);
-        at_draw_checkbox(ui, lx, ty + 28, 1, "Hard Ban (Drop AX.25)", ui->pen_fg, 24);
-        at_draw_checkbox(ui, lx + 230, ty + 28, 0, "Allow Appeal", ui->pen_fg, 16);
-        at_draw_listview_header(ui, lx, ty + 52, bw, 5, bcol_x, bcol_h, ui->pen_bg, ui->pen_fg);
-        for (int i = 0; i < ui->node->ban_count() && i < 4; ++i) {
-            const OykBanEntry& be = ui->node->ban_entry(i);
-            char fl[12];
-            sprintf(fl, "0x%02lX", static_cast<unsigned long>(be.flags));
-            const char* cells[5] = { be.key, be.banned_at, be.lift_at, fl, be.reason };
-            at_draw_listview_row(ui, lx, ty + 70 + i * row_h, bw, row_h - 1,
-                                 (i == ui->sel_ban), 5, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
-        }
-        at_draw_button(ui, mx + mw - 188, by, 76, 22, "Close", 0);
-        at_add_hit(ui, mx + mw - 188, by, 76, 22, 999);
-        at_draw_button(ui, mx + mw - 104, by, 92, 22, "Add Ban", 1);
+    } else if (scr == OYK_SCR_YAPP_UPLOAD) {
+        at_draw_text(ui, lx, ty + 14, "Select file to upload via YAPP:", ui->pen_fg, bw / 8);
+        at_draw_field_row(ui, lx, ty + 40, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
+        at_draw_button(ui, mx + mw - 176, by, 76, 22, "Cancel", 0);
+        at_add_hit(ui, mx + mw - 176, by, 76, 22, 999);
+        at_draw_button(ui, mx + mw - 92, by, 80, 22, "Send", 1);
+        at_add_hit(ui, mx + mw - 92, by, 80, 22, 999);
+    } else if (scr == OYK_SCR_YAPP_DOWNLOAD) {
+        at_draw_text(ui, lx, ty + 14,
+                     "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming/" OYK_FIXTURE_YAPP_DN_FILE,
+                     ui->pen_fg, bw / 8);
+        at_draw_text(ui, lx, ty + 40, "Progress: 64% (16384 / 25600 bytes)", ui->pen_fg, bw / 8);
+        at_draw_button(ui, mx + mw - 92, by, 80, 22, "Cancel", 1);
+        at_add_hit(ui, mx + mw - 92, by, 80, 22, 999);
     } else if (scr == OYK_SCR_EXIT_PEERS) {
         sprintf(buf, "%d auto-learned peer(s) found during session.",
                 ui->node->auto_learned_peer_count());
@@ -1205,14 +1284,24 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         }
         const int tx = lx + 74;
         const int tc = (bw > 74) ? ((bw - 74) / 8) : 16;
-        at_draw_text(ui, tx, ty + 14, "OYK Amateur Radio Packet Node (GPL-3.0-or-later)",
-                     ui->pen_fg, tc);
-        at_draw_text(ui, tx, ty + 34, "Protocols: AX.25 / KISS / AXUDP / AXIP / BBS / YAPP",
-                     ui->pen_fg, tc);
-        at_draw_text(ui, tx, ty + 54, "Platform: Atari ST / TT GEM (VDI + AES + RS-232)",
-                     ui->pen_fg, tc);
-        at_draw_text(ui, tx, ty + 76, "Hotkeys: 1..8 Settings Tabs | Esc Close Modal",
-                     ui->pen_fg, tc);
+        char abuf[512];
+        oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                  OYK_ABOUT_GW_ALL, OYK_NOTICE_ATARIST,
+                                  abuf, sizeof(abuf));
+        int ay = ty + 8;
+        int lstep = (ch <= 10) ? 11 : 15;
+        const char* p = abuf;
+        while (*p && ay + lstep <= by - 4) {
+            const char* nl = strchr(p, '\n');
+            char ln[120];
+            size_t llen = nl ? static_cast<size_t>(nl - p) : strlen(p);
+            if (llen >= sizeof(ln)) llen = sizeof(ln) - 1U;
+            memcpy(ln, p, llen);
+            ln[llen] = '\0';
+            if (ln[0]) at_draw_text(ui, tx, ay, ln, ui->pen_fg, tc);
+            ay += lstep;
+            p = nl ? (nl + 1) : "";
+        }
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "OK", 1);
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
     } else {
@@ -1281,6 +1370,12 @@ static void at_redraw(OykAtariUiState* ui) {
         if (ui->active_screen != OYK_SCR_MAIN) {
             at_draw_modal_body(ui);
         }
+    }
+    if (ui->ap_id >= 0 && ui->menu_installed) {
+        int cw = (ui->char_w > 0) ? ui->char_w : 8;
+        int ch = (ui->char_h > 0) ? ui->char_h : 16;
+        int bh = ch + 3;
+        at_draw_tiny_logo(ui, 2 * cw + 4, (bh - OYK_LOGO_TINY_H) / 2, 1);
     }
     if (!ui->capture_mode) {
         if (ui->vdi > 0) v_show_c(ui->vdi, 1);
@@ -1372,30 +1467,33 @@ struct AtGalleryStep {
     const char* bmp_path;
 };
 
-static const AtGalleryStep kAtGallery[23] = {
-    { OYK_SCR_MAIN,       0, 0, "C:\\AT_MAIN.BMP" },
-    { OYK_SCR_MENU,       0, 0, "C:\\AT_MENU.BMP" },
-    { OYK_SCR_SETTINGS,   0, 0, "C:\\AT_SET1.BMP" },
-    { OYK_SCR_SETTINGS,   1, 0, "C:\\AT_SET2.BMP" },
-    { OYK_SCR_SETTINGS,   2, 0, "C:\\AT_SET3.BMP" },
-    { OYK_SCR_SETTINGS,   3, 0, "C:\\AT_SET4.BMP" },
-    { OYK_SCR_PEERS,      4, 0, "C:\\AT_PEER.BMP" },
-    { OYK_SCR_SETTINGS,   5, 0, "C:\\AT_SET6.BMP" },
-    { OYK_SCR_SETTINGS,   6, 0, "C:\\AT_SET7.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 0, "C:\\AT_ADD1.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 1, "C:\\AT_ADD2.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 2, "C:\\AT_ADD3.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 3, "C:\\AT_ADD4.BMP" },
-    { OYK_SCR_EDIT_IFACE, 0, 0, "C:\\AT_EDTI.BMP" },
-    { OYK_SCR_EDIT_PEER,  0, 0, "C:\\AT_EDTP.BMP" },
-    { OYK_SCR_TERMINATE,  0, 0, "C:\\AT_TERM.BMP" },
-    { OYK_SCR_BAN,        0, 0, "C:\\AT_BAN.BMP"  },
-    { OYK_SCR_EXIT_PEERS, 0, 0, "C:\\AT_EXIT.BMP" },
-    { OYK_SCR_SETTINGS,   7, 0, "C:\\AT_THME.BMP" },
-    { OYK_SCR_TERMINAL,   0, 0, "C:\\AT_TML.BMP"  },
-    { OYK_SCR_TERM_HELP,  0, 0, "C:\\AT_TMLH.BMP" },
-    { OYK_SCR_FILES,      0, 0, "C:\\AT_FILE.BMP" },
-    { OYK_SCR_ABOUT,      0, 0, "C:\\AT_ABT.BMP"  }
+static const AtGalleryStep kAtGallery[26] = {
+    { OYK_SCR_MAIN,          0, 0, "C:\\AT_MAIN.BMP"  },
+    { OYK_SCR_MENU,          0, 0, "C:\\AT_MENU.BMP"  },
+    { OYK_SCR_SETTINGS,      0, 0, "C:\\AT_SET1.BMP"  },
+    { OYK_SCR_SETTINGS,      1, 0, "C:\\AT_SET2.BMP"  },
+    { OYK_SCR_SETTINGS,      2, 0, "C:\\AT_SET3.BMP"  },
+    { OYK_SCR_SETTINGS,      3, 0, "C:\\AT_SET4.BMP"  },
+    { OYK_SCR_PEERS,         4, 0, "C:\\AT_PEER.BMP"  },
+    { OYK_SCR_SETTINGS,      5, 0, "C:\\AT_SET6.BMP"  },
+    { OYK_SCR_SETTINGS,      6, 0, "C:\\AT_SET7.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 0, "C:\\AT_ADD1.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 1, "C:\\AT_ADD2.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 2, "C:\\AT_ADD3.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 3, "C:\\AT_ADD4.BMP"  },
+    { OYK_SCR_EDIT_IFACE,    0, 0, "C:\\AT_EDTI.BMP"  },
+    { OYK_SCR_EDIT_PEER,     0, 0, "C:\\AT_EDTP.BMP"  },
+    { OYK_SCR_BANS,          0, 0, "C:\\AT_BANS.BMP"  },
+    { OYK_SCR_KICK,          0, 0, "C:\\AT_KICK.BMP"  },
+    { OYK_SCR_BAN,           0, 0, "C:\\AT_BAN.BMP"   },
+    { OYK_SCR_EXIT_PEERS,    0, 0, "C:\\AT_EXIT.BMP"  },
+    { OYK_SCR_SETTINGS,      7, 0, "C:\\AT_THME.BMP"  },
+    { OYK_SCR_TERMINAL,      0, 0, "C:\\AT_TML.BMP"   },
+    { OYK_SCR_TERM_HELP,     0, 0, "C:\\AT_TMLH.BMP"  },
+    { OYK_SCR_FILES,         0, 0, "C:\\AT_FILE.BMP"  },
+    { OYK_SCR_YAPP_UPLOAD,   0, 0, "C:\\AT_YAPPU.BMP" },
+    { OYK_SCR_YAPP_DOWNLOAD, 0, 0, "C:\\AT_YAPPD.BMP" },
+    { OYK_SCR_ABOUT,         0, 0, "C:\\AT_ABT.BMP"   }
 };
 
 int oyk_atari_ui_run(OykPortableNode* node,
@@ -1447,7 +1545,7 @@ int oyk_atari_ui_run(OykPortableNode* node,
     ui->ww = static_cast<short>(ui->scr_w);
     ui->wh = static_cast<short>(ui->scr_h);
     if (ui->ap_id >= 0) {
-        if (!ui_test_mode) at_install_menus(ui);
+        at_install_menus(ui);
         wind_get(0, WF_WORKXYWH, &ui->desk_x, &ui->desk_y, &ui->desk_w, &ui->desk_h);
         if (ui->desk_w <= 0 || ui->desk_h <= 0) {
             ui->desk_x = 0;
@@ -1462,7 +1560,7 @@ int oyk_atari_ui_run(OykPortableNode* node,
             short oy = static_cast<short>(ui->desk_y + 2);
             short ow = static_cast<short>(ui->desk_w - 8);
             short oh = static_cast<short>(ui->desk_h - 4);
-            at_copy(ui->main_title, sizeof(ui->main_title), " OYK Amateur Radio Packet Node ");
+            at_copy(ui->main_title, sizeof(ui->main_title), " " OYK_PRODUCT_NAME " ");
             wind_set_str(ui->win_handle, WF_NAME, ui->main_title);
             wind_open(ui->win_handle, ox, oy, ow, oh);
             wind_get(ui->win_handle, WF_WORKXYWH, &ui->wx, &ui->wy, &ui->ww, &ui->wh);
@@ -1488,7 +1586,7 @@ int oyk_atari_ui_run(OykPortableNode* node,
 #endif
         at_seed_demo_node(ui);
         ui->draft_cfg = node->config();
-        for (int i = 0; i < 23; ++i) {
+        for (int i = 0; i < 26; ++i) {
             ui->active_screen = kAtGallery[i].scr;
             ui->settings_tab = kAtGallery[i].tab;
             ui->wiz.step = kAtGallery[i].wiz_step;
@@ -1500,6 +1598,7 @@ int oyk_atari_ui_run(OykPortableNode* node,
         }
         oyk_atari_finish_test();
 #ifdef __ATARI__
+        at_remove_menus(ui);
         if (ui->modal_win_handle >= 0) {
             wind_close(ui->modal_win_handle);
             wind_delete(ui->modal_win_handle);
@@ -1542,10 +1641,14 @@ int oyk_atari_ui_run(OykPortableNode* node,
                 if (ui->active_screen == OYK_SCR_MAIN) {
                     int mitem = msg[4];
                     int act_id = OYK_ACT_NONE;
-                    if (mitem == 8 || mitem == 22) {
+                    const int win_item = 11 + s_at_node_items + 1;
+                    const int help_item = 11 + s_at_node_items + 3;
+                    if (mitem == 9 || mitem == help_item) {
                         act_id = OYK_ACT_ABOUT;
-                    } else if (mitem >= 10 && mitem <= 20) {
-                        const OykGuiMenuItem* gi = oyk_gui_node_menu_item(mitem - 10);
+                    } else if (mitem == win_item) {
+                        ui->active_screen = OYK_SCR_MAIN;
+                    } else if (mitem >= 11 && mitem < 11 + s_at_node_items) {
+                        const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(mitem - 11, 1, 0);
                         if (gi) act_id = gi->action;
                     }
                     if (act_id == OYK_ACT_ALLOW_INCOMING) {
@@ -1561,10 +1664,14 @@ int oyk_atari_ui_run(OykPortableNode* node,
                     } else if (act_id == OYK_ACT_SETTINGS) {
                         ui->settings_tab = 0;
                         ui->active_screen = OYK_SCR_SETTINGS;
-                    } else if (act_id == OYK_ACT_TERMINATE) {
-                        ui->active_screen = OYK_SCR_TERMINATE;
+                    } else if (act_id == OYK_ACT_BANS) {
+                        ui->active_screen = OYK_SCR_BANS;
+                    } else if (act_id == OYK_ACT_KICK) {
+                        ui->active_screen = OYK_SCR_KICK;
                     } else if (act_id == OYK_ACT_BAN) {
                         ui->active_screen = OYK_SCR_BAN;
+                    } else if (act_id == OYK_ACT_TERMINATE) {
+                        ui->active_screen = OYK_SCR_BANS;
                     } else if (act_id == OYK_ACT_ABOUT) {
                         ui->active_screen = OYK_SCR_ABOUT;
                     } else if (act_id == OYK_ACT_EXIT) {
@@ -1649,13 +1756,6 @@ int oyk_atari_ui_run(OykPortableNode* node,
                 }
             } else if ((ch == 'q' || ch == 'Q') && ui->active_screen == OYK_SCR_MAIN) {
                 ui->running = 0;
-            } else if ((ui->active_screen == OYK_SCR_SETTINGS ||
-                        ui->active_screen == OYK_SCR_PEERS ||
-                        ui->active_screen == OYK_SCR_THEME) &&
-                       ch >= '1' && ch <= '8') {
-                ui->active_screen = OYK_SCR_SETTINGS;
-                ui->settings_tab = ch - '1';
-                at_redraw(ui);
             }
         }
         oyk_atari_net_poll(net);

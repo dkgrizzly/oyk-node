@@ -4,6 +4,7 @@
 #include "mac_ui.hpp"
 #include "mac_capture.hpp"
 #include "oyk_logo_data.hpp"
+#include "oyk_meta.h"
 #include "oyk_rig.hpp"
 
 #include <ctype.h>
@@ -535,7 +536,7 @@ static void mc_draw_main_console(OykMacUiState* ui) {
     Rect full = ui->main_win->portRect;
     mc_fill_color(ui, &full, ui->active_theme.colors[OYK_TR_BG], &qd.white);
 
-    /* Row 1: Node Banner + [INCOMING] pill */
+    /* Row 1: Node Banner */
     Rect bnr;
     SetRect(&bnr, 4, 4, static_cast<short>(w - 4), 24);
     if (ui->has_color) {
@@ -556,26 +557,10 @@ static void mc_draw_main_console(OykMacUiState* ui) {
                                   header, sizeof(header));
     TextFont(4);
     TextSize(9);
-    mc_draw_text_clip(10, 17, header, (w - 110) / 6);
+    mc_draw_text_clip(10, 17, header, (w - 20) / 6);
     TextMode(srcOr);
-
-    const char* pill = oyk_gui_format_incoming_pill(ui->node->accept_incoming(), compact);
-    Rect pill_r;
-    SetRect(&pill_r, static_cast<short>(w - (compact ? 82 : 122)), 6,
-            static_cast<short>(w - 8), 22);
-    oyk_u32 pill_bg = ui->node->accept_incoming() ? ui->active_theme.colors[OYK_TR_OK]
-                                                  : ui->active_theme.colors[OYK_TR_ERROR];
-    mc_fill_color(ui, &pill_r, pill_bg, &qd.white);
-    if (ui->has_color) {
-        mc_set_fg(ui, (mc_luma(pill_bg) < 140UL) ? 0xFFFFFFUL : 0x000000UL);
-    } else {
-        ForeColor(blackColor);
-    }
-    mc_draw_text(pill_r.left + 4, 17, pill);
     ForeColor(blackColor);
-    FrameRect(&pill_r);
     mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
-    mc_add_hit(ui, pill_r, MC_HIT_TOGGLE_INCOMING, 0);
 
     /* Side-by-side: Interfaces (left) & Last 5 New Callsigns Heard (right) */
     int mid_x = (w * 54) / 100;
@@ -681,14 +666,43 @@ static void mc_draw_main_console(OykMacUiState* ui) {
         }
     }
 
-    /* Footer quick buttons (matching desktop ports) */
+    /* Footer quick buttons + status severity + bottom-right incoming indicator */
     int bx = 6;
-    int bw = compact ? 74 : 92;
+    int bw = compact ? 64 : 80;
     mc_draw_button(ui, bx, bar_y, bw, 20, "Terminal", 1, MC_HIT_SET_SCREEN, OYK_SCR_TERMINAL);
-    bx += bw + 6;
+    bx += bw + 4;
     mc_draw_button(ui, bx, bar_y, bw, 20, "Files", 0, MC_HIT_SET_SCREEN, OYK_SCR_FILES);
-    bx += bw + 6;
+    bx += bw + 4;
     mc_draw_button(ui, bx, bar_y, bw, 20, "Settings", 0, MC_HIT_SET_SCREEN, OYK_SCR_SETTINGS);
+    bx += bw + 8;
+
+    int slvl = ui->node->status_level();
+    const char* stxt = oyk_gui_status_text(slvl);
+    if (ui->has_color) {
+        oyk_u32 scol = (slvl >= OYK_STATUS_ERROR) ? 0xB71C1CUL :
+                       ((slvl == OYK_STATUS_WARN) ? 0xB7791FUL : ui->active_theme.colors[OYK_TR_STATUS_FG]);
+        mc_set_fg(ui, scol);
+    }
+    mc_draw_text(bx, bar_y + 14, stxt);
+
+    const char* pill = oyk_gui_format_incoming_pill(ui->node->accept_incoming(), compact);
+    int pill_w = compact ? 74 : 114;
+    Rect pill_r;
+    SetRect(&pill_r, static_cast<short>(w - pill_w - 6), static_cast<short>(bar_y + 1),
+            static_cast<short>(w - 6), static_cast<short>(bar_y + 19));
+    oyk_u32 pill_bg = ui->node->accept_incoming() ? ui->active_theme.colors[OYK_TR_OK]
+                                                  : ui->active_theme.colors[OYK_TR_ERROR];
+    mc_fill_color(ui, &pill_r, pill_bg, &qd.white);
+    if (ui->has_color) {
+        mc_set_fg(ui, (mc_luma(pill_bg) < 140UL) ? 0xFFFFFFUL : 0x000000UL);
+    } else {
+        ForeColor(blackColor);
+    }
+    mc_draw_text(pill_r.left + 4, bar_y + 13, pill);
+    ForeColor(blackColor);
+    FrameRect(&pill_r);
+    mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
+    mc_add_hit(ui, pill_r, MC_HIT_TOGGLE_INCOMING, 0);
 }
 
 static void mc_sync_modal_window(OykMacUiState* ui) {
@@ -773,13 +787,8 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
             FrameRect(&tr);
             if (!ui->has_color && sel) TextMode(srcBic);
             else if (ui->has_color) mc_set_fg(ui, sel ? ui->active_theme.colors[OYK_TR_SELECTION_FG] : ui->active_theme.colors[OYK_TR_FG]);
-            const char* ttitle = oyk_gui_settings_tab_title(t);
-            if (strcmp(ttitle, "Interfaces") == 0) ttitle = "Ifaces";
-            else if (strcmp(ttitle, "Printer") == 0) ttitle = "Prn";
-            else if (strcmp(ttitle, "Theme") == 0 && tw < 58) ttitle = "Thm";
-            char tl[20];
-            sprintf(tl, "%d:%s", t + 1, ttitle);
-            mc_draw_text_clip(tx + 3, ty, tl, (tw - 4) / 6);
+            const char* ttitle = oyk_gui_settings_tab_title_ex(t, 1, 0, (tw < 58) ? 1 : 0);
+            mc_draw_text_clip(tx + 3, ty, ttitle, (tw - 4) / 6);
             TextMode(srcOr);
             mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
             mc_add_hit(ui, tr, MC_HIT_TAB, t);
@@ -790,44 +799,45 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
 
         if (active_tab == 7) {
             char tsel[96];
-            sprintf(tsel, "Theme: < %s >  (System %s)", ui->theme_ctrl.active_name,
-                    ui->has_color ? "Color QuickDraw" : "1-bit B&W");
+            sprintf(tsel, "Theme: < %s >", ui->theme_ctrl.active_name);
             mc_draw_text(lx, ty + 24, tsel);
             mc_draw_button(ui, box.right - 140, ty + 12, 24, 16, "<", 0, MC_HIT_THEME_PREV, 0);
             mc_draw_button(ui, box.right - 110, ty + 12, 24, 16, ">", 0, MC_HIT_THEME_NEXT, 0);
 
-            char hdr[64];
-            sprintf(hdr, "%-16s %-8s %-9s %s",
-                    oyk_gui_table_column(OYK_TBL_THEME, 0),
-                    oyk_gui_table_column(OYK_TBL_THEME, 1),
-                    oyk_gui_table_column(OYK_TBL_THEME, 2),
-                    oyk_gui_table_column(OYK_TBL_THEME, 3));
-            mc_set_fg(ui, ui->active_theme.colors[OYK_TR_PANEL_FG]);
-            mc_draw_text(lx, ty + 40, hdr);
-            mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
+            if (!ui->has_color) {
+                mc_draw_text(lx, ty + 48, "Color Scheme: Light / Dark only on 1-bit display.", 80);
+            } else {
+                char hdr[64];
+                sprintf(hdr, "%-20s %-10s %s",
+                        oyk_gui_table_column(OYK_TBL_THEME, 0),
+                        oyk_gui_table_column(OYK_TBL_THEME, 1),
+                        oyk_gui_table_column(OYK_TBL_THEME, 2));
+                mc_set_fg(ui, ui->active_theme.colors[OYK_TR_PANEL_FG]);
+                mc_draw_text(lx, ty + 40, hdr);
+                mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
 
-            int max_r = (mh > 300) ? OYK_THEME_COLOR_COUNT : 8;
-            int step_y = (mh > 300) ? 12 : 14;
-            for (int r = 0; r < max_r && r < OYK_THEME_COLOR_COUNT; ++r) {
-                oyk_u32 col = ui->active_theme.colors[r];
-                char hex_s[12];
-                oyk_theme_format_hex(col, hex_s, sizeof(hex_s));
-                char row[64];
-                sprintf(row, "%-16s %-8s %-9s",
-                        oyk_theme_role_label(r),
-                        oyk_theme_role_key(r),
-                        hex_s);
-                int ry = ty + 52 + r * step_y;
-                mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
-                mc_draw_text_clip(lx, ry, row, (bw - 70) / 6);
-                Rect sw;
-                SetRect(&sw, static_cast<short>(lx + bw - 58), static_cast<short>(ry - 9),
-                        static_cast<short>(lx + bw - 8), static_cast<short>(ry + 1));
-                const Pattern* pats[4] = { &qd.black, &qd.dkGray, &qd.gray, &qd.ltGray };
-                mc_fill_color(ui, &sw, col, pats[r & 3]);
-                mc_set_fg(ui, ui->active_theme.colors[OYK_TR_BORDER]);
-                FrameRect(&sw);
-                mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
+                int max_r = (mh > 300) ? OYK_THEME_COLOR_COUNT : 8;
+                int step_y = (mh > 300) ? 12 : 14;
+                for (int r = 0; r < max_r && r < OYK_THEME_COLOR_COUNT; ++r) {
+                    oyk_u32 col = ui->active_theme.colors[r];
+                    char hex_s[12];
+                    oyk_theme_format_hex(col, hex_s, sizeof(hex_s));
+                    char row[64];
+                    sprintf(row, "%-20s %-10s",
+                            oyk_theme_role_label(r),
+                            hex_s);
+                    int ry = ty + 52 + r * step_y;
+                    mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
+                    mc_draw_text_clip(lx, ry, row, (bw - 70) / 6);
+                    Rect sw;
+                    SetRect(&sw, static_cast<short>(lx + bw - 58), static_cast<short>(ry - 9),
+                            static_cast<short>(lx + bw - 8), static_cast<short>(ry + 1));
+                    const Pattern* pats[4] = { &qd.black, &qd.dkGray, &qd.gray, &qd.ltGray };
+                    mc_fill_color(ui, &sw, col, pats[r & 3]);
+                    mc_set_fg(ui, ui->active_theme.colors[OYK_TR_BORDER]);
+                    FrameRect(&sw);
+                    mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
+                }
             }
             mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_THEME_CANCEL, 0);
             mc_draw_button(ui, box.right - 92, by, 78, 20, "Apply", 1, MC_HIT_THEME_APPLY, 0);
@@ -928,20 +938,17 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
             mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
             mc_draw_button(ui, box.right - 92, by, 78, 20, "Save", 1, MC_HIT_CLOSE_MODAL, 0);
         } else {
-            char cs[16];
-            char al[16];
+            char cs[16], al[16], tss[16];
             oyk_format_callsign(&ui->draft_cfg.callsign, cs, sizeof(cs));
             oyk_format_callsign(&ui->draft_cfg.alias, al, sizeof(al));
-            mc_draw_field_row(ui, lx, ty + 28, "Node Callsign:", cs, 140);
-            mc_draw_field_row(ui, lx, ty + 46, "Node Alias:", al, 140);
-            char ln[128];
-            sprintf(ln, "Net Backend:    %s", ui->net->caps.backend_summary);
-            mc_draw_text_clip(lx, ty + 64, ln, bw / 6);
-            mc_draw_checkbox(ui, lx, ty + 84, ui->draft_cfg.accept_incoming,
+            sprintf(tss, "%u", static_cast<unsigned int>(ui->draft_cfg.terminal_ssid));
+            mc_draw_field_row(ui, lx, ty + 26, "Node Callsign:", cs, 140);
+            mc_draw_field_row(ui, lx, ty + 44, "Node Alias:", al, 96);
+            mc_draw_field_row(ui, lx + 230, ty + 44, "Term SSID:", tss, 48);
+            mc_draw_checkbox(ui, lx, ty + 66, ui->draft_cfg.accept_incoming,
                              "Accept Incoming Connections", MC_HIT_TOGGLE_INCOMING, 0);
-            mc_draw_checkbox(ui, lx, ty + 102, ui->draft_cfg.bbs_enabled,
+            mc_draw_checkbox(ui, lx, ty + 84, ui->draft_cfg.bbs_enabled,
                              "Enable Packet BBS & CHAT", MC_HIT_NONE, 0);
-            mc_draw_text(lx, ty + 122, ui->status_msg);
             mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
             mc_draw_button(ui, box.right - 92, by, 78, 20, "Save", 1, MC_HIT_CLOSE_MODAL, 0);
         }
@@ -1037,6 +1044,50 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         mc_draw_checkbox(ui, lx + 280, ty + 102, pc ? pc->auto_learned : 0, "Auto-Learned", MC_HIT_NONE, 0);
         mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
         mc_draw_button(ui, box.right - 92, by, 78, 20, "Save", 1, MC_HIT_CLOSE_MODAL, 0);
+    } else if (scr == OYK_SCR_BANS) {
+        int bx_c[4] = { lx + 2, lx + 82, lx + 188, lx + 286 };
+        const char* bh_c[4] = {
+            oyk_gui_table_column(OYK_TBL_BANS, 0),
+            oyk_gui_table_column(OYK_TBL_BANS, 1),
+            oyk_gui_table_column(OYK_TBL_BANS, 2),
+            oyk_gui_table_column(OYK_TBL_BANS, 4)
+        };
+        int bw_c[4] = { 10, 16, 12, 18 };
+        mc_draw_listview_header(ui, lx, ty + 4, bw, 4, bx_c, bh_c);
+        for (int b = 0; b < ui->node->ban_count() && b < 6; ++b) {
+            const OykBanEntry& be = ui->node->ban_entry(b);
+            const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
+            mc_draw_listview_row(ui, lx, ty + 20 + b * 14, bw, (b == ui->sel_ban), 4, bx_c, cells, bw_c);
+        }
+        mc_draw_button(ui, lx,       by, 64, 20, "Unban",   0, MC_HIT_CLOSE_MODAL, 0);
+        mc_draw_button(ui, lx + 68,  by, 70, 20, "Kick...", 0, MC_HIT_SET_SCREEN, OYK_SCR_KICK);
+        mc_draw_button(ui, lx + 142, by, 68, 20, "Ban...",  0, MC_HIT_SET_SCREEN, OYK_SCR_BAN);
+        mc_draw_button(ui, box.right - 92, by, 78, 20, "Close", 1, MC_HIT_CLOSE_MODAL, 0);
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (scr == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        int kx[2] = { lx + 2, lx + 148 };
+        const char* kh[2] = {
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0),
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1)
+        };
+        int kw[2] = { 14, 12 };
+        mc_draw_listview_header(ui, lx, ty + 2, bw, 2, kx, kh);
+        for (int u = 0; u < kbp.user_count && u < 4; ++u) {
+            const char* cells[2] = { kbp.users[u].callsign, kbp.users[u].since_hms };
+            mc_draw_listview_row(ui, lx, ty + 18 + u * 14, bw, (u == 0), 2, kx, cells, kw);
+        }
+        mc_draw_field_row(ui, lx, ty + 78, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 120);
+        mc_draw_field_row(ui, lx, ty + 96, "Reason:",
+                          (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR", 240);
+        if (scr == OYK_SCR_BAN) {
+            mc_draw_checkbox(ui, lx, ty + 116, 0, "Hard Ban", MC_HIT_NONE, 0);
+            mc_draw_field_row(ui, lx + 140, ty + 114, "Duration:", "permanent", 96);
+        }
+        mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
+        mc_draw_button(ui, box.right - 92, by, 78, 20,
+                       (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1, MC_HIT_CLOSE_MODAL, 0);
     } else if (scr == OYK_SCR_TERMINATE) {
         int tx[4] = { lx + 2, lx + 48, lx + 150, lx + 240 };
         const char* cols[4];
@@ -1062,26 +1113,17 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         }
         mc_draw_button(ui, lx, by, 108, 20, "Kick Selected", 0, MC_HIT_CLOSE_MODAL, 0);
         mc_draw_button(ui, box.right - 92, by, 78, 20, "Cancel", 1, MC_HIT_CLOSE_MODAL, 0);
-    } else if (scr == OYK_SCR_BAN) {
-        int bx_c[4] = { lx + 2, lx + 82, lx + 188, lx + 286 };
-        const char* bh_c[4] = {
-            oyk_gui_table_column(OYK_TBL_BANS, 0),
-            oyk_gui_table_column(OYK_TBL_BANS, 1),
-            oyk_gui_table_column(OYK_TBL_BANS, 2),
-            oyk_gui_table_column(OYK_TBL_BANS, 4)
-        };
-        int bw_c[4] = { 10, 16, 12, 18 };
-        mc_draw_text(lx, ty, "Callsign: [W9SPAM-9]   Lift: [7d]   Reason: [Flooding]");
-        mc_draw_checkbox(ui, lx, ty + 16, 1, "Hard Ban", MC_HIT_NONE, 0);
-        mc_draw_checkbox(ui, lx + 130, ty + 16, 1, "Appeal Allowed", MC_HIT_NONE, 0);
-        mc_draw_listview_header(ui, lx, ty + 32, bw, 4, bx_c, bh_c);
-        for (int b = 0; b < ui->node->ban_count() && b < 4; ++b) {
-            const OykBanEntry& be = ui->node->ban_entry(b);
-            const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
-            mc_draw_listview_row(ui, lx, ty + 48 + b * 14, bw, (b == ui->sel_ban), 4, bx_c, cells, bw_c);
-        }
-        mc_draw_button(ui, lx, by, 72, 20, "Ban Call", 0, MC_HIT_CLOSE_MODAL, 0);
-        mc_draw_button(ui, box.right - 92, by, 78, 20, "Close", 1, MC_HIT_CLOSE_MODAL, 0);
+    } else if (scr == OYK_SCR_YAPP_UPLOAD) {
+        mc_draw_text(lx, ty + 10, "Select file to upload via YAPP:");
+        mc_draw_field_row(ui, lx, ty + 28, "File:", OYK_FIXTURE_YAPP_UP_PATH, bw - 80);
+        mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
+        mc_draw_button(ui, box.right - 92, by, 78, 20, "Send", 1, MC_HIT_CLOSE_MODAL, 0);
+    } else if (scr == OYK_SCR_YAPP_DOWNLOAD) {
+        mc_draw_text_clip(lx, ty + 10,
+                          "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming/" OYK_FIXTURE_YAPP_DN_FILE,
+                          bw / 6);
+        mc_draw_text(lx, ty + 30, "Progress: 64% (16384 / 25600 bytes)");
+        mc_draw_button(ui, box.right - 92, by, 78, 20, "Cancel", 1, MC_HIT_CLOSE_MODAL, 0);
     } else if (scr == OYK_SCR_EXIT_PEERS) {
         OykGuiExitPrompt ep;
         oyk_gui_build_exit_prompt(1, ui->node->total_active_connections(), &ep);
@@ -1222,10 +1264,24 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
             }
         }
         const int tx = lx + logo_sz + 12;
-        mc_draw_text(tx, ty + 10, "OYK Amateur Radio Packet Node (GPL-3.0-or-later)");
-        mc_draw_text(tx, ty + 28, "Protocols: AX.25 / KISS / AXUDP / AXIP / BBS / CHAT / YAPP");
-        mc_draw_text(tx, ty + 46, "Platform: Classic Mac 68k & PowerPC (System 6.0.8 - OS 9)");
-        mc_draw_text(tx, ty + 64, "Hotkeys: Cmd+, Settings | Cmd+T Term | 1..8 Tabs | Esc Close");
+        char abuf[1024];
+        oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                  OYK_ABOUT_GW_ALL, OYK_NOTICE_MACCLASSIC,
+                                  abuf, sizeof(abuf));
+        const char* p = abuf;
+        int ay = ty + 8;
+        while (*p && ay < by - 12) {
+            const char* nl = strchr(p, '\n');
+            char ln[96];
+            size_t len = nl ? static_cast<size_t>(nl - p) : strlen(p);
+            if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
+            memcpy(ln, p, len);
+            ln[len] = '\0';
+            if (ln[0]) mc_draw_text_clip(tx, ay, ln, (bw - logo_sz - 14) / 6);
+            ay += 13;
+            if (!nl) break;
+            p = nl + 1;
+        }
         mc_draw_button(ui, box.right - 92, by, 78, 20, "OK", 1, MC_HIT_CLOSE_MODAL, 0);
     } else {
         mc_draw_text(lx, ty + 14, "Radio CAT / Hamlib Rig Control");
@@ -1250,8 +1306,8 @@ static void mc_draw_menu_overlay(OykMacUiState* ui) {
     TextFont(0);
     TextSize(10);
     int y = my + 14;
-    for (int i = 0; i < oyk_gui_node_menu_count(); ++i) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+    for (int i = 0; i < oyk_gui_node_menu_count_ex(1, 0); ++i) {
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
         if (!mi) continue;
         if (mi->is_separator) {
             MoveTo(static_cast<short>(mx + 2), static_cast<short>(y - 6));
@@ -1381,8 +1437,15 @@ static void mc_dispatch_action(OykMacUiState* ui, int action) {
         case OYK_ACT_TERMINATE:
             ui->active_screen = OYK_SCR_TERMINATE;
             break;
+        case OYK_ACT_BANS:
+            ui->active_screen = OYK_SCR_BANS;
+            break;
+        case OYK_ACT_KICK:
+            ui->active_screen = OYK_SCR_KICK;
+            break;
         case OYK_ACT_BAN:
             ui->active_screen = OYK_SCR_BAN;
+            break;
             break;
         case OYK_ACT_EXIT:
             if (ui->node->auto_learned_peer_count() > 0) {
@@ -1403,31 +1466,19 @@ static void mc_handle_menu(OykMacUiState* ui, long choice) {
     short item = static_cast<short>(choice & 0xFFFFL);
     if (mid == 128) {
         if (item == 1) {
-            Str255 msg;
-            mu_c2p("OYK-Node 1.0 (Classic Macintosh 68k+PPC)", msg);
-            ParamText(msg, "\p", "\p", "\p");
-            Alert(128, NULL);
+            ui->active_screen = OYK_SCR_ABOUT;
         } else {
             Str255 da_name;
             GetMenuItemText(GetMenuHandle(128), item, da_name);
             OpenDeskAcc(da_name);
         }
-    } else if (mid == 129) {
-        if (item == 1) mc_pick_file(ui);
-        else if (item == 2) oyk_config_save(&ui->node->config(), "NODE.CFG");
-        else if (item == 3) mc_dispatch_action(ui, OYK_ACT_FILES);
-        else if (item == 5) mc_dispatch_action(ui, OYK_ACT_EXIT);
     } else if (mid == 131) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item(item - 1);
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(item - 1, 1, 0);
         if (mi) mc_dispatch_action(ui, mi->action);
     } else if (mid == 132) {
         if (item == 1) ui->active_screen = OYK_SCR_MAIN;
-        else if (item == 2) ui->active_screen = OYK_SCR_TERMINAL;
-        else if (item == 3) ui->active_screen = OYK_SCR_FILES;
-        else if (item == 4) ui->active_screen = OYK_SCR_RIG;
     } else if (mid == 133) {
-        if (item == 1) ui->active_screen = OYK_SCR_TERMINAL;
-        else mc_handle_menu(ui, (128L << 16) | 1L);
+        ui->active_screen = OYK_SCR_ABOUT;
     }
     HiliteMenu(0);
     mc_redraw(ui);
@@ -1482,34 +1533,37 @@ static void mc_run_capture_tour(OykMacUiState* ui) {
         int wiz_step;
         const char* suffix;
     };
-    static const FlowCap kFlows[23] = {
-        { OYK_SCR_MAIN,       0, 0, "main"             },
-        { OYK_SCR_MENU,       0, 0, "menu"             },
-        { OYK_SCR_SETTINGS,   0, 0, "settings"         },
-        { OYK_SCR_SETTINGS,   1, 0, "settings_bbs"     },
-        { OYK_SCR_SETTINGS,   2, 0, "settings_chat"    },
-        { OYK_SCR_SETTINGS,   3, 0, "settings_ifaces"  },
-        { OYK_SCR_PEERS,      4, 0, "peers"            },
-        { OYK_SCR_SETTINGS,   5, 0, "settings_rig"     },
-        { OYK_SCR_SETTINGS,   6, 0, "settings_printer" },
-        { OYK_SCR_ADD_IFACE,  0, 0, "add_iface_1"      },
-        { OYK_SCR_ADD_IFACE,  0, 1, "add_iface_2"      },
-        { OYK_SCR_ADD_IFACE,  0, 2, "add_iface_3"      },
-        { OYK_SCR_ADD_IFACE,  0, 3, "add_iface_4"      },
-        { OYK_SCR_EDIT_IFACE, 0, 0, "edit_iface"       },
-        { OYK_SCR_EDIT_PEER,  0, 0, "edit_peer"        },
-        { OYK_SCR_TERMINATE,  0, 0, "terminate"        },
-        { OYK_SCR_BAN,        0, 0, "ban"              },
-        { OYK_SCR_EXIT_PEERS, 0, 0, "exit"             },
-        { OYK_SCR_SETTINGS,   7, 0, "settings_theme"   },
-        { OYK_SCR_TERMINAL,   0, 0, "terminal"         },
-        { OYK_SCR_TERM_HELP,  0, 0, "terminal_help"    },
-        { OYK_SCR_FILES,      0, 0, "files"            },
-        { OYK_SCR_ABOUT,      0, 0, "about"            }
+    static const FlowCap kFlows[26] = {
+        { OYK_SCR_MAIN,          0, 0, "main"             },
+        { OYK_SCR_MENU,          0, 0, "menu"             },
+        { OYK_SCR_SETTINGS,      0, 0, "settings"         },
+        { OYK_SCR_SETTINGS,      1, 0, "settings_bbs"     },
+        { OYK_SCR_SETTINGS,      2, 0, "settings_chat"    },
+        { OYK_SCR_SETTINGS,      3, 0, "settings_ifaces"  },
+        { OYK_SCR_PEERS,         4, 0, "peers"            },
+        { OYK_SCR_SETTINGS,      5, 0, "settings_rig"     },
+        { OYK_SCR_SETTINGS,      6, 0, "settings_printer" },
+        { OYK_SCR_ADD_IFACE,     0, 0, "add_iface_1"      },
+        { OYK_SCR_ADD_IFACE,     0, 1, "add_iface_2"      },
+        { OYK_SCR_ADD_IFACE,     0, 2, "add_iface_3"      },
+        { OYK_SCR_ADD_IFACE,     0, 3, "add_iface_4"      },
+        { OYK_SCR_EDIT_IFACE,    0, 0, "edit_iface"       },
+        { OYK_SCR_EDIT_PEER,     0, 0, "edit_peer"        },
+        { OYK_SCR_BANS,          0, 0, "bans"             },
+        { OYK_SCR_KICK,          0, 0, "kick"             },
+        { OYK_SCR_BAN,           0, 0, "ban"              },
+        { OYK_SCR_EXIT_PEERS,    0, 0, "exit"             },
+        { OYK_SCR_SETTINGS,      7, 0, "settings_theme"   },
+        { OYK_SCR_TERMINAL,      0, 0, "terminal"         },
+        { OYK_SCR_TERM_HELP,     0, 0, "terminal_help"    },
+        { OYK_SCR_FILES,         0, 0, "files"            },
+        { OYK_SCR_YAPP_UPLOAD,   0, 0, "yapp_upload"      },
+        { OYK_SCR_YAPP_DOWNLOAD, 0, 0, "yapp_download"    },
+        { OYK_SCR_ABOUT,         0, 0, "about"            }
     };
 
     mc_seed_gallery_fixture(ui);
-    for (int i = 0; i < 23; ++i) {
+    for (int i = 0; i < 26; ++i) {
         ui->active_screen = kFlows[i].scr;
         ui->settings_tab = kFlows[i].tab;
         ui->wiz.step = kFlows[i].wiz_step;
@@ -1698,13 +1752,6 @@ int oyk_mac_ui_run(OykPortableNode* node, OykMacNetState* net, int ui_test_mode)
                         ui->active_screen = OYK_SCR_MAIN;
                         mc_redraw(ui);
                     }
-                } else if ((ui->active_screen == OYK_SCR_SETTINGS ||
-                            ui->active_screen == OYK_SCR_PEERS ||
-                            ui->active_screen == OYK_SCR_THEME) &&
-                           ch >= '1' && ch <= '8') {
-                    ui->active_screen = OYK_SCR_SETTINGS;
-                    ui->settings_tab = static_cast<int>(ch - '1');
-                    mc_redraw(ui);
                 } else if (ui->active_screen == OYK_SCR_TERMINAL) {
                     if (ui->ctrl_a_pending) {
                         ui->ctrl_a_pending = 0;

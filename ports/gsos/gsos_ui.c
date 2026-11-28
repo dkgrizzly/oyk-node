@@ -326,13 +326,25 @@ static void gs_draw_listview_row(int x, int y, int w, int h, int selected,
     }
 }
 
-static void gs_draw_menubar(const OykGsosNode *node) {
-    (void)node;
+static void gs_draw_menubar(const OykGsosUiState *ui) {
+    int open = (ui && ui->active_screen == OYK_GSOS_SCR_MENU) ? 1 : 0;
+    int bg = open ? GS_CLR_ACCENT : GS_CLR_PANEL;
+    int fg = open ? GS_CLR_BG : GS_CLR_FG;
+    int px, py;
     gs_fill_rect(0, 0, 640, 12, GS_CLR_PANEL);
     gs_hline(0, 639, 12, GS_CLR_FG);
-    gs_draw_text(8, 1, "Apple  File  Edit  Node  View  Window  Help",
-                 GS_CLR_FG, GS_CLR_PANEL, 48);
-    gs_draw_text(508, 1, "Apple IIGS GS/OS", GS_CLR_FG, GS_CLR_PANEL, 18);
+    gs_fill_rect(6, 0, 56, 12, bg);
+    for (py = 0; py < OYK_GSOS_LOGO_TINY_H; ++py) {
+        int b0 = (int)kOykGsosLogoTinyBits[py * OYK_GSOS_LOGO_TINY_ROW_BYTES];
+        int b1 = (int)kOykGsosLogoTinyBits[py * OYK_GSOS_LOGO_TINY_ROW_BYTES + 1];
+        int rowbits = (b0 << 8) | b1;
+        for (px = 0; px < OYK_GSOS_LOGO_TINY_W; ++px) {
+            if ((rowbits & (1 << (15 - px))) != 0) {
+                gs_fill_rect(8 + px, py, 1, 1, fg);
+            }
+        }
+    }
+    gs_draw_text(27, 1, "Node", fg, bg, 6);
 }
 
 static void gs_draw_console(OykGsosUiState *ui) {
@@ -347,7 +359,7 @@ static void gs_draw_console(OykGsosUiState *ui) {
     gs_reset_hits(ui);
 
     gs_fill_rect(0, 13, 640, 187, GS_CLR_PANEL);
-    gs_draw_menubar(node);
+    gs_draw_menubar(ui);
 
     /* Framed GS/OS Platinum Desktop Window */
     gs_fill_rect(6, 16, 632, 184, GS_CLR_FG);
@@ -357,21 +369,16 @@ static void gs_draw_console(OykGsosUiState *ui) {
     gs_hline(4, 635, 26, GS_CLR_FG);
     gs_fill_rect(9, 17, 9, 7, GS_CLR_BG);
     gs_frame_rect(9, 17, 9, 7, GS_CLR_FG);
-    gs_draw_text(24, 16, "OYK Amateur Radio Packet Node", GS_CLR_BG, GS_CLR_ACCENT, 40);
+    gs_draw_text(24, 16, OYK_PRODUCT_NAME, GS_CLR_BG, GS_CLR_ACCENT, 40);
 
-    /* Top Status Banner with canonical header + right incoming badge */
+    /* Top Status Banner with canonical header */
     oyk_gsos_format_callsign(&node->cfg.callsign, cs, sizeof(cs));
     oyk_gsos_format_callsign(&node->cfg.alias, al, sizeof(al));
     oyk_gsos_format_console_header(cs, al, oyk_gsos_node_active_conn_count(node),
                                    hdr, sizeof(hdr));
-    pill = oyk_gsos_format_incoming_pill(node->cfg.accept_incoming);
-    pill_w = (int)strlen(pill) * 7 + 10;
     gs_fill_rect(10, 28, 620, 11, GS_CLR_ACCENT);
     gs_frame_rect(10, 28, 620, 11, GS_CLR_FG);
-    gs_draw_text(16, 29, hdr, GS_CLR_BG, GS_CLR_ACCENT, (612 - pill_w) / 7);
-    gs_fill_rect(626 - pill_w, 29, pill_w, 9, GS_CLR_PANEL);
-    gs_frame_rect(626 - pill_w, 29, pill_w, 9, GS_CLR_FG);
-    gs_draw_text(630 - pill_w, 29, pill, GS_CLR_FG, GS_CLR_PANEL, (int)strlen(pill));
+    gs_draw_text(16, 29, hdr, GS_CLR_BG, GS_CLR_ACCENT, 84);
 
     /* Side-by-side Interfaces & Last 5 New Callsigns Heard */
     {
@@ -464,11 +471,17 @@ static void gs_draw_console(OykGsosUiState *ui) {
         }
     }
 
-    /* Bottom Footer Quick Buttons inside window client area */
-    gs_draw_button(10,  180, 84, 13, "Terminal", 1); gs_add_hit(ui, 10,  180, 84, 13, OYK_GSOS_SCR_TERMINAL);
-    gs_draw_button(100, 180, 84, 13, "Files",    0); gs_add_hit(ui, 100, 180, 84, 13, OYK_GSOS_SCR_FILES);
-    gs_draw_button(190, 180, 84, 13, "Settings", 0); gs_add_hit(ui, 190, 180, 84, 13, OYK_GSOS_SCR_SETTINGS);
-    gs_draw_text(464, 182, "SCC .A/.B | GS/OS", GS_CLR_FG, GS_CLR_BG, 22);
+    /* Bottom Status Bar inside window client area: quick actions, status severity left, incoming badge right */
+    gs_draw_button(10,  180, 74, 13, "Terminal", 1); gs_add_hit(ui, 10,  180, 74, 13, OYK_GSOS_SCR_TERMINAL);
+    gs_draw_button(88,  180, 62, 13, "Files",    0); gs_add_hit(ui, 88,  180, 62, 13, OYK_GSOS_SCR_FILES);
+    gs_draw_button(154, 180, 74, 13, "Settings", 0); gs_add_hit(ui, 154, 180, 74, 13, OYK_GSOS_SCR_SETTINGS);
+    gs_draw_text(242, 182, oyk_gsos_status_text(node), GS_CLR_FG, GS_CLR_BG, 24);
+    pill = oyk_gsos_format_incoming_pill(node->cfg.accept_incoming);
+    pill_w = (int)strlen(pill) * 7 + 10;
+    gs_fill_rect(628 - pill_w, 181, pill_w, 11, GS_CLR_PANEL);
+    gs_frame_rect(628 - pill_w, 181, pill_w, 11, GS_CLR_FG);
+    gs_draw_text(632 - pill_w, 182, pill, GS_CLR_FG, GS_CLR_PANEL, (int)strlen(pill));
+    gs_add_hit(ui, 628 - pill_w, 180, pill_w, 13, 301);
 }
 
 static void gs_draw_modal(OykGsosUiState *ui) {
@@ -542,15 +555,12 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         char nbuf[32];
         for (i = 0; i < oyk_gsos_settings_tab_count(); ++i) {
             const char *tt = oyk_gsos_settings_tab_title(i);
-            char lbl[16];
             int sel = (i == active_tab);
             if (strcmp(tt, "Interfaces") == 0) tt = "Ifaces";
             else if (strcmp(tt, "Printer") == 0) tt = "Prn";
-            else if (strcmp(tt, "Theme") == 0) tt = "Thm";
-            sprintf(lbl, "%d:%s", i + 1, tt);
             gs_fill_rect(tx, ty, tw - 2, 11, sel ? GS_CLR_ACCENT : GS_CLR_PANEL);
             gs_frame_rect(tx, ty, tw - 2, 11, GS_CLR_FG);
-            gs_draw_text(tx + 2, ty + 1, lbl, sel ? GS_CLR_BG : GS_CLR_FG,
+            gs_draw_text(tx + 3, ty + 1, tt, sel ? GS_CLR_BG : GS_CLR_FG,
                          sel ? GS_CLR_ACCENT : GS_CLR_PANEL, 8);
             gs_add_hit(ui, tx, ty, tw - 2, 11, 100 + i);
             tx += tw;
@@ -560,8 +570,10 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         if (active_tab == 0) {
             oyk_gsos_format_callsign(&cfg->callsign, cs, sizeof(cs));
             oyk_gsos_format_callsign(&cfg->alias, al, sizeof(al));
-            gs_draw_field_row(lx, ty + 17, "Callsign:", cs, 84, 130);
-            gs_draw_field_row(lx + 236, ty + 17, "Alias:", al, 56, 130);
+            gs_draw_field_row(lx, ty + 17, "Callsign:", cs, 84, 110);
+            gs_draw_field_row(lx + 206, ty + 17, "Alias:", al, 46, 96);
+            sprintf(nbuf, "%u", (unsigned int)cfg->terminal_ssid);
+            gs_draw_field_row(lx + 362, ty + 17, "Term SSID:", nbuf, 74, 48);
             gs_draw_checkbox(lx, ty + 33, cfg->accept_incoming,
                              "Accept Incoming Connections", 36);
             gs_add_hit(ui, lx, ty + 33, 240, 10, 301);
@@ -670,20 +682,18 @@ static void gs_draw_modal(OykGsosUiState *ui) {
             gs_add_hit(ui, lx, ty + 13, 24, 10, 401);
             gs_draw_button(lx + 28, ty + 13, 24, 10, ">", 0);
             gs_add_hit(ui, lx + 28, ty + 13, 24, 10, 402);
-            sprintf(buf, "Theme: %s   (Whole-Screen Live Preview)",
-                    ui->theme_ctrl.active_name);
+            sprintf(buf, "Theme: %s", ui->theme_ctrl.active_name);
             gs_draw_text(lx + 58, ty + 13, buf, GS_CLR_FG, GS_CLR_BG, 60);
-            gs_draw_text(lx, ty + 25, "Role             Key         Color      Preview",
+            gs_draw_text(lx, ty + 25, "Role                Color       Preview",
                          GS_CLR_FG, GS_CLR_BG, 68);
             for (i = 0; i < 9; ++i) {
                 int row_y = 71 + i * 10;
-                sprintf(buf, "%-16s %-11s #%06lX",
+                sprintf(buf, "%-18s  #%06lX",
                         oyk_gsos_theme_role_name(i),
-                        oyk_gsos_theme_role_key(i),
                         (unsigned long)(ui->active_theme.colors[i] & 0xFFFFFFUL));
-                gs_draw_text(lx, row_y, buf, GS_CLR_FG, GS_CLR_BG, 48);
-                gs_fill_rect(lx + 340, row_y + 1, 72, 7, GS_CLR_ACCENT);
-                gs_frame_rect(lx + 340, row_y + 1, 72, 7, GS_CLR_FG);
+                gs_draw_text(lx, row_y, buf, GS_CLR_FG, GS_CLR_BG, 40);
+                gs_fill_rect(lx + 224, row_y + 1, 56, 7, GS_CLR_ACCENT);
+                gs_frame_rect(lx + 224, row_y + 1, 56, 7, GS_CLR_FG);
             }
         }
         gs_draw_button(mx + mw - 184, by, 82, 13, "Cancel", 0);
@@ -783,6 +793,76 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         gs_draw_button(mx + mw - 184, by, 82, 13, "Cancel", 0);
         gs_add_hit(ui, mx + mw - 184, by, 82, 13, 999);
         gs_draw_button(mx + mw - 96, by, 82, 13, "Save", 1);
+        gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
+    } else if (scr == OYK_GSOS_SCR_BANS) {
+        int bx_c[5];
+        const char *bh[5];
+        int bw_c[5];
+        bx_c[0] = lx + 2; bx_c[1] = lx + 82; bx_c[2] = lx + 206;
+        bx_c[3] = lx + 292; bx_c[4] = lx + 348;
+        bh[0] = "Callsign"; bh[1] = "Banned At"; bh[2] = "Lift At";
+        bh[3] = "Type"; bh[4] = "Reason";
+        bw_c[0] = 10; bw_c[1] = 16; bw_c[2] = 11; bw_c[3] = 6; bw_c[4] = 24;
+        gs_draw_listview_header(lx, ty + 4, mw - 24, 5, bx_c, bh, GS_CLR_PANEL, GS_CLR_FG);
+        for (i = 0; i < ui->node->ban_count && i < 6; ++i) {
+            const OykGsosBanEntry *be = &ui->node->bans[i];
+            const char *cells[5];
+            cells[0] = be->key;
+            cells[1] = be->banned_at;
+            cells[2] = be->lift_at;
+            cells[3] = (be->flags & 1UL) ? "Hard" : "Soft";
+            cells[4] = be->reason;
+            gs_draw_listview_row(lx, ty + 16 + i * 11, mw - 24, 10,
+                                 (i == ui->sel_ban), 5, bx_c, cells, bw_c,
+                                 GS_CLR_BG, GS_CLR_FG);
+        }
+        gs_draw_button(lx,       by, 70, 13, "Unban",   0); gs_add_hit(ui, lx,       by, 70, 13, 999);
+        gs_draw_button(lx + 74,  by, 74, 13, "Kick...", 0); gs_add_hit(ui, lx + 74,  by, 74, 13, OYK_GSOS_SCR_KICK);
+        gs_draw_button(lx + 152, by, 70, 13, "Ban...",  0); gs_add_hit(ui, lx + 152, by, 70, 13, OYK_GSOS_SCR_BAN);
+        gs_draw_button(mx + mw - 96, by, 82, 13, "Close", 1); gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
+    } else if (scr == OYK_GSOS_SCR_KICK || scr == OYK_GSOS_SCR_BAN) {
+        int kx[2], kw[2], shown_k = 0;
+        const char *kh[2];
+        kx[0] = lx + 2; kx[1] = lx + 160;
+        kh[0] = "Callsign"; kh[1] = "Since";
+        kw[0] = 14; kw[1] = 12;
+        gs_draw_listview_header(lx, ty + 2, mw - 24, 2, kx, kh, GS_CLR_PANEL, GS_CLR_FG);
+        for (i = 0; i < OYK_GSOS_MAX_SESSIONS && shown_k < 3; ++i) {
+            const OykGsosSession *s = &ui->node->sessions[i];
+            const char *cells[2];
+            if (s->state == 0 || s->is_local_term || s->is_outbound) continue;
+            cells[0] = s->callsign;
+            cells[1] = s->since_hms;
+            gs_draw_listview_row(lx, ty + 14 + shown_k * 10, mw - 24, 9,
+                                 (shown_k == 0), 2, kx, cells, kw,
+                                 GS_CLR_BG, GS_CLR_FG);
+            ++shown_k;
+        }
+        gs_draw_field_row(lx, ty + 48, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 74, 110);
+        gs_draw_field_row(lx + 196, ty + 48, "Reason:",
+                          (scr == OYK_GSOS_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR",
+                          56, 210);
+        if (scr == OYK_GSOS_SCR_BAN) {
+            gs_draw_checkbox(lx, ty + 64, 0, "Hard Ban", 14);
+            gs_draw_field_row(lx + 160, ty + 63, "Duration:", "permanent", 66, 100);
+        }
+        gs_draw_button(mx + mw - 184, by, 82, 13, "Cancel", 0);
+        gs_add_hit(ui, mx + mw - 184, by, 82, 13, 999);
+        gs_draw_button(mx + mw - 96, by, 82, 13, (scr == OYK_GSOS_SCR_BAN) ? "Ban" : "Kick", 1);
+        gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
+    } else if (scr == OYK_GSOS_SCR_YAPP_UPLOAD) {
+        gs_draw_text(lx, ty + 8, "Select file to upload via YAPP:", GS_CLR_FG, GS_CLR_BG, 60);
+        gs_draw_field_row(lx, ty + 24, "File:", OYK_FIXTURE_YAPP_UP_PATH, 48, 380);
+        gs_draw_button(mx + mw - 184, by, 82, 13, "Cancel", 0);
+        gs_add_hit(ui, mx + mw - 184, by, 82, 13, 999);
+        gs_draw_button(mx + mw - 96, by, 82, 13, "Send", 1);
+        gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
+    } else if (scr == OYK_GSOS_SCR_YAPP_DOWNLOAD) {
+        gs_draw_text(lx, ty + 8,
+                     "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming/" OYK_FIXTURE_YAPP_DN_FILE,
+                     GS_CLR_FG, GS_CLR_BG, 72);
+        gs_draw_text(lx, ty + 24, "Progress: 64% (16384 / 25600 bytes)", GS_CLR_FG, GS_CLR_BG, 64);
+        gs_draw_button(mx + mw - 96, by, 82, 13, "Cancel", 1);
         gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
     } else if (scr == OYK_GSOS_SCR_TERMINATE) {
         int tx[4];
@@ -949,16 +1029,24 @@ static void gs_draw_modal(OykGsosUiState *ui) {
                              (pval == 2U) ? GS_CLR_BG : ((pval == 3U) ? GS_CLR_FG : GS_CLR_ACCENT));
             }
         }
-        tx = lx + 74;
-        tc = 56;
-        gs_draw_text(tx, ty + 8,  "OYK Amateur Radio Packet Node (GPL-3.0-or-later)",
-                     GS_CLR_FG, GS_CLR_BG, tc);
-        gs_draw_text(tx, ty + 20, "Protocols: AX.25 / KISS / AXUDP / AXIP / BBS / YAPP",
-                     GS_CLR_FG, GS_CLR_BG, tc);
-        gs_draw_text(tx, ty + 32, "Platform: Apple IIGS GS/OS (65C816 QuickDraw II)",
-                     GS_CLR_FG, GS_CLR_BG, tc);
-        gs_draw_text(tx, ty + 46, "Hotkeys: 1..8 Settings Tabs | Esc Close Modal",
-                     GS_CLR_FG, GS_CLR_BG, tc);
+        {
+            const char *p = oyk_gsos_about_summary();
+            int ay = ty + 4;
+            tx = lx + 74;
+            tc = 58;
+            while (*p && ay < by - 8) {
+                const char *nl = strchr(p, '\n');
+                char ln[72];
+                size_t len = nl ? (size_t)(nl - p) : strlen(p);
+                if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
+                memcpy(ln, p, len);
+                ln[len] = '\0';
+                if (ln[0]) gs_draw_text(tx, ay, ln, GS_CLR_FG, GS_CLR_BG, tc);
+                ay += 10;
+                if (!nl) break;
+                p = nl + 1;
+            }
+        }
         gs_draw_button(mx + mw - 96, by, 82, 13, "OK", 1);
         gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
     } else {
@@ -1001,30 +1089,33 @@ typedef struct {
     const char *bmp_path;
 } GsosGalleryStep;
 
-static const GsosGalleryStep kGallerySteps[23] = {
-    { OYK_GSOS_SCR_MAIN,       0, 0, "/OYKOUT/GMAIN.BMP" },
-    { OYK_GSOS_SCR_MENU,       0, 0, "/OYKOUT/GMENU.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   0, 0, "/OYKOUT/GSET1.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   1, 0, "/OYKOUT/GSET2.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   2, 0, "/OYKOUT/GSET3.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   3, 0, "/OYKOUT/GSET4.BMP" },
-    { OYK_GSOS_SCR_PEERS,      4, 0, "/OYKOUT/GPEER.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   5, 0, "/OYKOUT/GSET6.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   6, 0, "/OYKOUT/GSET7.BMP" },
-    { OYK_GSOS_SCR_ADD_IFACE,  0, 0, "/OYKOUT/GADD1.BMP" },
-    { OYK_GSOS_SCR_ADD_IFACE,  0, 1, "/OYKOUT/GADD2.BMP" },
-    { OYK_GSOS_SCR_ADD_IFACE,  0, 2, "/OYKOUT/GADD3.BMP" },
-    { OYK_GSOS_SCR_ADD_IFACE,  0, 3, "/OYKOUT/GADD4.BMP" },
-    { OYK_GSOS_SCR_EDIT_IFACE, 0, 0, "/OYKOUT/GEDTI.BMP" },
-    { OYK_GSOS_SCR_EDIT_PEER,  0, 0, "/OYKOUT/GEDTP.BMP" },
-    { OYK_GSOS_SCR_TERMINATE,  0, 0, "/OYKOUT/GTERM.BMP" },
-    { OYK_GSOS_SCR_BAN,        0, 0, "/OYKOUT/GBAN.BMP"  },
-    { OYK_GSOS_SCR_EXIT_PEERS, 0, 0, "/OYKOUT/GEXIT.BMP" },
-    { OYK_GSOS_SCR_SETTINGS,   7, 0, "/OYKOUT/GTHME.BMP" },
-    { OYK_GSOS_SCR_TERMINAL,   0, 0, "/OYKOUT/GTML.BMP"  },
-    { OYK_GSOS_SCR_TERM_HELP,  0, 0, "/OYKOUT/GTMLH.BMP" },
-    { OYK_GSOS_SCR_FILES,      0, 0, "/OYKOUT/GFILE.BMP" },
-    { OYK_GSOS_SCR_ABOUT,      0, 0, "/OYKOUT/GABT.BMP"  }
+static const GsosGalleryStep kGallerySteps[26] = {
+    { OYK_GSOS_SCR_MAIN,          0, 0, "/OYKOUT/GMAIN.BMP"  },
+    { OYK_GSOS_SCR_MENU,          0, 0, "/OYKOUT/GMENU.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      0, 0, "/OYKOUT/GSET1.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      1, 0, "/OYKOUT/GSET2.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      2, 0, "/OYKOUT/GSET3.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      3, 0, "/OYKOUT/GSET4.BMP"  },
+    { OYK_GSOS_SCR_PEERS,         4, 0, "/OYKOUT/GPEER.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      5, 0, "/OYKOUT/GSET6.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      6, 0, "/OYKOUT/GSET7.BMP"  },
+    { OYK_GSOS_SCR_ADD_IFACE,     0, 0, "/OYKOUT/GADD1.BMP"  },
+    { OYK_GSOS_SCR_ADD_IFACE,     0, 1, "/OYKOUT/GADD2.BMP"  },
+    { OYK_GSOS_SCR_ADD_IFACE,     0, 2, "/OYKOUT/GADD3.BMP"  },
+    { OYK_GSOS_SCR_ADD_IFACE,     0, 3, "/OYKOUT/GADD4.BMP"  },
+    { OYK_GSOS_SCR_EDIT_IFACE,    0, 0, "/OYKOUT/GEDTI.BMP"  },
+    { OYK_GSOS_SCR_EDIT_PEER,     0, 0, "/OYKOUT/GEDTP.BMP"  },
+    { OYK_GSOS_SCR_BANS,          0, 0, "/OYKOUT/GBANS.BMP"  },
+    { OYK_GSOS_SCR_KICK,          0, 0, "/OYKOUT/GKICK.BMP"  },
+    { OYK_GSOS_SCR_BAN,           0, 0, "/OYKOUT/GBAN.BMP"   },
+    { OYK_GSOS_SCR_EXIT_PEERS,    0, 0, "/OYKOUT/GEXIT.BMP"  },
+    { OYK_GSOS_SCR_SETTINGS,      7, 0, "/OYKOUT/GTHME.BMP"  },
+    { OYK_GSOS_SCR_TERMINAL,      0, 0, "/OYKOUT/GTML.BMP"   },
+    { OYK_GSOS_SCR_TERM_HELP,     0, 0, "/OYKOUT/GTMLH.BMP"  },
+    { OYK_GSOS_SCR_FILES,         0, 0, "/OYKOUT/GFILE.BMP"  },
+    { OYK_GSOS_SCR_YAPP_UPLOAD,   0, 0, "/OYKOUT/GYAPPU.BMP" },
+    { OYK_GSOS_SCR_YAPP_DOWNLOAD, 0, 0, "/OYKOUT/GYAPPD.BMP" },
+    { OYK_GSOS_SCR_ABOUT,         0, 0, "/OYKOUT/GABT.BMP"   }
 };
 
 #ifdef __VBCC__
@@ -1052,6 +1143,12 @@ static void gs_apply_menu_action(OykGsosUiState *ui, int action) {
         gs_redraw(ui);
     } else if (action == OYK_GSOS_ACT_TERMINATE) {
         ui->active_screen = OYK_GSOS_SCR_TERMINATE;
+        gs_redraw(ui);
+    } else if (action == OYK_GSOS_ACT_BANS) {
+        ui->active_screen = OYK_GSOS_SCR_BANS;
+        gs_redraw(ui);
+    } else if (action == OYK_GSOS_ACT_KICK) {
+        ui->active_screen = OYK_GSOS_SCR_KICK;
         gs_redraw(ui);
     } else if (action == OYK_GSOS_ACT_BAN) {
         ui->active_screen = OYK_GSOS_SCR_BAN;
@@ -1179,7 +1276,7 @@ int oyk_gsos_ui_run(OykGsosNode *node, OykGsosNetState *net, int ui_test_mode) {
         oyk_gsos_node_seed_demo(node);
         ui->draft_cfg = node->cfg;
         oyk_gsos_wiz_init(&ui->wiz, &node->cfg);
-        for (i = 0; i < 23; ++i) {
+        for (i = 0; i < 26; ++i) {
             ui->active_screen = kGallerySteps[i].scr;
             ui->settings_tab = kGallerySteps[i].tab;
             ui->wiz.step = kGallerySteps[i].wiz_step;
@@ -1233,13 +1330,6 @@ int oyk_gsos_ui_run(OykGsosNode *node, OykGsosNetState *net, int ui_test_mode) {
                             ui->active_screen, ui->active_screen == OYK_GSOS_SCR_MENU)) {
                         ui->running = 0;
                     }
-                } else if ((ui->active_screen == OYK_GSOS_SCR_SETTINGS ||
-                            ui->active_screen == OYK_GSOS_SCR_PEERS ||
-                            ui->active_screen == OYK_GSOS_SCR_THEME) &&
-                           ch >= '1' && ch <= '8') {
-                    ui->active_screen = OYK_GSOS_SCR_SETTINGS;
-                    ui->settings_tab = ch - '1';
-                    gs_redraw(ui);
                 }
             }
         }

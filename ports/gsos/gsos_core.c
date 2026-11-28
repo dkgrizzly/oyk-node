@@ -56,8 +56,8 @@ const OykGsosMenuItem *oyk_gsos_node_menu_item(int idx) {
         case 4:  g_menu_tmp.action = OYK_GSOS_ACT_FILES;          g_menu_tmp.label = "Manage Files Area...";       g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
         case 5:  g_menu_tmp.action = OYK_GSOS_ACT_RIG;            g_menu_tmp.label = "Radio Control...";           g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
         case 6:  g_menu_tmp.action = OYK_GSOS_ACT_SETTINGS;       g_menu_tmp.label = "Settings...";                g_menu_tmp.mac_label = g_menu_tmp.label; g_menu_tmp.shortcut_key = ','; return &g_menu_tmp;
-        case 7:  g_menu_tmp.action = OYK_GSOS_ACT_TERMINATE;      g_menu_tmp.label = "Terminate Connection...";    g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
-        case 8:  g_menu_tmp.action = OYK_GSOS_ACT_BAN;            g_menu_tmp.label = "Ban / Unban Callsign...";    g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
+        case 7:  g_menu_tmp.action = OYK_GSOS_ACT_BANS;           g_menu_tmp.label = "Kick / Ban Users...";        g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
+        case 8:  g_menu_tmp.action = OYK_GSOS_ACT_ABOUT;          g_menu_tmp.label = "About OYK NODE...";          g_menu_tmp.mac_label = g_menu_tmp.label; return &g_menu_tmp;
         case 9:  g_menu_tmp.action = OYK_GSOS_ACT_NONE;           g_menu_tmp.label = "-"; g_menu_tmp.mac_label = "-"; g_menu_tmp.is_separator = 1; return &g_menu_tmp;
         case 10: g_menu_tmp.action = OYK_GSOS_ACT_EXIT;           g_menu_tmp.label = "Exit"; g_menu_tmp.mac_label = "Quit"; g_menu_tmp.shortcut_key = 'Q'; return &g_menu_tmp;
         default: return NULL;
@@ -72,8 +72,10 @@ const char *oyk_gsos_screen_title(int screen_id) {
         case OYK_GSOS_SCR_EDIT_IFACE:    return "Edit Interface";
         case OYK_GSOS_SCR_PEERS:         return "Peers";
         case OYK_GSOS_SCR_EDIT_PEER:     return "Edit Peer";
-        case OYK_GSOS_SCR_TERMINATE:     return "Terminate Active Connection";
-        case OYK_GSOS_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_GSOS_SCR_TERMINATE:     return "Kick Connected User";
+        case OYK_GSOS_SCR_BANS:          return "Existing Bans";
+        case OYK_GSOS_SCR_KICK:          return "Kick Connected User";
+        case OYK_GSOS_SCR_BAN:           return "Ban Callsign";
         case OYK_GSOS_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
         case OYK_GSOS_SCR_THEME:         return "Theme Settings";
         case OYK_GSOS_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
@@ -112,6 +114,25 @@ int oyk_gsos_global_hotkey_allowed(int screen_id, int menu_open) {
     return (!oyk_gsos_is_modal_screen(screen_id) && !menu_open) ? 1 : 0;
 }
 
+const char *oyk_gsos_status_text(const OykGsosNode *node) {
+    int lvl = node ? node->status_level : 0;
+    if (lvl >= OYK_STATUS_ERROR) return OYK_STATUS_TEXT_ERROR;
+    if (lvl == OYK_STATUS_WARN)  return OYK_STATUS_TEXT_WARN;
+    return OYK_STATUS_TEXT_READY;
+}
+
+const char *oyk_gsos_about_summary(void) {
+    return OYK_ABOUT_LINE1 "\n"
+           OYK_ABOUT_STD_C89 "\n"
+           OYK_ABOUT_MODULES "\n"
+           OYK_ABOUT_RADIO_STD "\n"
+           OYK_ABOUT_DATA_PROTO "\n"
+           OYK_ABOUT_GW_NONE "\n"
+           OYK_ABOUT_COPYRIGHT "\n"
+           OYK_ABOUT_LICENSE "\n"
+           OYK_NOTICE_GSOS;
+}
+
 int oyk_gsos_table_column_count(int table_id) {
     switch (table_id) {
         case OYK_GSOS_TBL_IFACES:         return 5;
@@ -122,7 +143,7 @@ int oyk_gsos_table_column_count(int table_id) {
         case OYK_GSOS_TBL_BANS:           return 5;
         case OYK_GSOS_TBL_FILES_INCOMING: return 3;
         case OYK_GSOS_TBL_FILES_APPROVED: return 2;
-        case OYK_GSOS_TBL_THEME:          return 4;
+        case OYK_GSOS_TBL_THEME:          return 3;
         default:                          return 0;
     }
 }

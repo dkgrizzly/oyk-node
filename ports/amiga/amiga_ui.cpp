@@ -4,6 +4,7 @@
 #include "amiga_ui.hpp"
 #include "amiga_capture.hpp"
 #include "oyk_logo_data.hpp"
+#include "oyk_meta.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,15 +103,15 @@ struct OykAmigaUiState {
 };
 
 #ifdef __AMIGA__
-static struct NewMenu s_am_newmenu[16];
-static char s_am_item_labels[12][36];
-static struct Menu s_am_ks13_menus[2];
-static struct MenuItem s_am_ks13_items[12];
-static struct IntuiText s_am_ks13_texts[12];
+static struct NewMenu s_am_newmenu[20];
+static char s_am_item_labels[14][36];
+static struct Menu s_am_ks13_menus[3];
+static struct MenuItem s_am_ks13_items[14];
+static struct IntuiText s_am_ks13_texts[14];
 
 static void am_install_menus(OykAmigaUiState* ui) {
     if (!ui || !ui->win || ui->menu_strip) return;
-    const int n_cnt = oyk_gui_node_menu_count();
+    const int n_cnt = oyk_gui_node_menu_count_ex(1, 0);
     if (ui->has_gadtools && ui->gt_lib && ui->scr) {
         ui->vi = GetVisualInfoA(ui->scr, NULL);
         if (ui->vi) {
@@ -120,7 +121,7 @@ static void am_install_menus(OykAmigaUiState* ui) {
             s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Node");
             ++idx;
             for (int i = 0; i < n_cnt && i < 11 && idx < 13; ++i) {
-                const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+                const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
                 if (!mi) continue;
                 s_am_newmenu[idx].nm_Type = NM_ITEM;
                 if (mi->is_separator) {
@@ -133,10 +134,17 @@ static void am_install_menus(OykAmigaUiState* ui) {
                 ++idx;
             }
             s_am_newmenu[idx].nm_Type = NM_TITLE;
+            s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Window");
+            ++idx;
+            s_am_newmenu[idx].nm_Type = NM_ITEM;
+            s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Operator Console");
+            s_am_newmenu[idx].nm_UserData = reinterpret_cast<APTR>(static_cast<LONG>(OYK_ACT_WIN_BASE));
+            ++idx;
+            s_am_newmenu[idx].nm_Type = NM_TITLE;
             s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Help");
             ++idx;
             s_am_newmenu[idx].nm_Type = NM_ITEM;
-            s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("About OYK-Node...");
+            s_am_newmenu[idx].nm_Label = const_cast<STRPTR>(oyk_gui_help_menu_label());
             s_am_newmenu[idx].nm_UserData = reinterpret_cast<APTR>(static_cast<LONG>(OYK_ACT_ABOUT));
             ++idx;
             s_am_newmenu[idx].nm_Type = NM_END;
@@ -163,7 +171,7 @@ static void am_install_menus(OykAmigaUiState* ui) {
     memset(s_am_ks13_items, 0, sizeof(s_am_ks13_items));
     memset(s_am_ks13_texts, 0, sizeof(s_am_ks13_texts));
     for (int i = 0; i < n_cnt && i < 11; ++i) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
         am_copy(s_am_item_labels[i], sizeof(s_am_item_labels[i]),
                 (mi && !mi->is_separator) ? mi->label : "------------------------");
         s_am_ks13_texts[i].FrontPen = 0;
@@ -180,11 +188,20 @@ static void am_install_menus(OykAmigaUiState* ui) {
     s_am_ks13_texts[11].FrontPen = 0;
     s_am_ks13_texts[11].BackPen = 1;
     s_am_ks13_texts[11].DrawMode = JAM1;
-    s_am_ks13_texts[11].IText = const_cast<char*>("About OYK-Node...");
+    s_am_ks13_texts[11].IText = const_cast<char*>("Operator Console");
     s_am_ks13_items[11].Width = 152;
     s_am_ks13_items[11].Height = 10;
     s_am_ks13_items[11].Flags = ITEMTEXT | ITEMENABLED | HIGHCOMP;
     s_am_ks13_items[11].ItemFill = reinterpret_cast<APTR>(&s_am_ks13_texts[11]);
+
+    s_am_ks13_texts[12].FrontPen = 0;
+    s_am_ks13_texts[12].BackPen = 1;
+    s_am_ks13_texts[12].DrawMode = JAM1;
+    s_am_ks13_texts[12].IText = const_cast<char*>(oyk_gui_help_menu_label());
+    s_am_ks13_items[12].Width = 152;
+    s_am_ks13_items[12].Height = 10;
+    s_am_ks13_items[12].Flags = ITEMTEXT | ITEMENABLED | HIGHCOMP;
+    s_am_ks13_items[12].ItemFill = reinterpret_cast<APTR>(&s_am_ks13_texts[12]);
 
     s_am_ks13_menus[0].NextMenu = &s_am_ks13_menus[1];
     s_am_ks13_menus[0].LeftEdge = 4;
@@ -194,12 +211,20 @@ static void am_install_menus(OykAmigaUiState* ui) {
     s_am_ks13_menus[0].MenuName = "Node";
     s_am_ks13_menus[0].FirstItem = &s_am_ks13_items[0];
 
+    s_am_ks13_menus[1].NextMenu = &s_am_ks13_menus[2];
     s_am_ks13_menus[1].LeftEdge = 64;
-    s_am_ks13_menus[1].Width = 52;
+    s_am_ks13_menus[1].Width = 64;
     s_am_ks13_menus[1].Height = 10;
     s_am_ks13_menus[1].Flags = MENUENABLED;
-    s_am_ks13_menus[1].MenuName = "Help";
+    s_am_ks13_menus[1].MenuName = "Window";
     s_am_ks13_menus[1].FirstItem = &s_am_ks13_items[11];
+
+    s_am_ks13_menus[2].LeftEdge = 136;
+    s_am_ks13_menus[2].Width = 52;
+    s_am_ks13_menus[2].Height = 10;
+    s_am_ks13_menus[2].Flags = MENUENABLED;
+    s_am_ks13_menus[2].MenuName = "Help";
+    s_am_ks13_menus[2].FirstItem = &s_am_ks13_items[12];
 
     SetMenuStrip(ui->win, &s_am_ks13_menus[0]);
     ui->menu_strip = &s_am_ks13_menus[0];
@@ -613,25 +638,19 @@ static void am_draw_console(OykAmigaUiState* ui) {
     /* Repaint entire window client interior (full-screen background repaint on theme change) */
     am_fill_rect(ui, cx, cy, cw, ch, ui->pen_bg);
 
-    /* Top Status Banner with canonical header + right incoming badge */
+    /* Top Status Banner with canonical header */
     char cs[16], al[16], hdr[128];
     oyk_format_callsign(&cfg.callsign, cs, sizeof(cs));
     oyk_format_callsign(&cfg.alias, al, sizeof(al));
-    sprintf(hdr, "OYK PACKET NODE: %s (%s) | Up: 0s | Conns: %d",
+    sprintf(hdr, OYK_PRODUCT_NAME ": %s (%s) | Up: 0s | Conns: %d",
             cs, al, node->total_active_connections());
-    const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
-    int pill_w = static_cast<int>(strlen(pill)) * 8 + 8;
     int bx = cx + 6;
     int bw = cw - 12;
     int by_top = cy + 2;
     am_fill_rect(ui, bx, by_top, bw, 13, ui->pen_status_bg);
     am_bevel_box(ui, bx, by_top, bw, 13, 0);
     am_draw_text(ui, bx + 6, by_top + 2, hdr, ui->pen_status_fg, ui->pen_status_bg,
-                 (bw - pill_w - 16) / 8);
-    am_fill_rect(ui, bx + bw - 4 - pill_w, by_top + 1, pill_w, 11, ui->pen_panel);
-    am_bevel_box(ui, bx + bw - 4 - pill_w, by_top + 1, pill_w, 11, 0);
-    am_draw_text(ui, bx + bw - pill_w, by_top + 2, pill, ui->pen_fg, ui->pen_panel,
-                 static_cast<int>(strlen(pill)));
+                 (bw - 12) / 8);
 
     int y0 = by_top + 16;
     int half = (bw - 6) / 2;
@@ -717,12 +736,19 @@ static void am_draw_console(OykAmigaUiState* ui) {
         }
     }
 
-    am_draw_button(ui, bx,       bar_y, 78, 15, "Terminal", 1); am_add_hit(ui, bx,       bar_y, 78, 15, OYK_SCR_TERMINAL);
-    am_draw_button(ui, bx + 84,  bar_y, 64, 15, "Files",    0); am_add_hit(ui, bx + 84,  bar_y, 64, 15, OYK_SCR_FILES);
-    am_draw_button(ui, bx + 154, bar_y, 78, 15, "Settings", 0); am_add_hit(ui, bx + 154, bar_y, 78, 15, OYK_SCR_SETTINGS);
-    am_draw_text(ui, bx + 244, bar_y + 3,
-                 ui->is_private_screen ? "Screen:PRIVATE" : "Screen:Workbench (Priv:OFF)",
-                 ui->pen_fg, ui->pen_bg, (bw - 248) / 8);
+    am_draw_button(ui, bx,       bar_y, 74, 15, "Terminal", 1); am_add_hit(ui, bx,       bar_y, 74, 15, OYK_SCR_TERMINAL);
+    am_draw_button(ui, bx + 78,  bar_y, 60, 15, "Files",    0); am_add_hit(ui, bx + 78,  bar_y, 60, 15, OYK_SCR_FILES);
+    am_draw_button(ui, bx + 142, bar_y, 74, 15, "Settings", 0); am_add_hit(ui, bx + 142, bar_y, 74, 15, OYK_SCR_SETTINGS);
+    am_draw_text(ui, bx + 226, bar_y + 3, oyk_gui_status_text(node->status_level()),
+                 ui->pen_fg, ui->pen_bg, 20);
+    {
+        const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
+        int pill_w = static_cast<int>(strlen(pill)) * 8 + 8;
+        am_fill_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, 13, ui->pen_panel);
+        am_bevel_box(ui, bx + bw - pill_w, bar_y + 1, pill_w, 13, 0);
+        am_draw_text(ui, bx + bw - pill_w + 4, bar_y + 3, pill, ui->pen_fg, ui->pen_panel,
+                     static_cast<int>(strlen(pill)));
+    }
 }
 
 static void am_sync_modal_window(OykAmigaUiState* ui) {
@@ -854,14 +880,10 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         int tw = bw / 8;
         for (int t = 0; t < oyk_gui_settings_tab_count(); ++t) {
             int sel = (t == active_tab);
-            const char* tt = oyk_gui_settings_tab_title(t);
-            if (strcmp(tt, "Interfaces") == 0) tt = "Ifaces";
-            else if (strcmp(tt, "Printer") == 0) tt = "Prn";
-            else if (strcmp(tt, "Theme") == 0 && tw < 68) tt = "Thm";
-            sprintf(buf, "%d:%s", t + 1, tt);
+            const char* tt = oyk_gui_settings_tab_title_ex(t, 1, 0, (tw < 68) ? 1 : 0);
             am_fill_rect(ui, tx, ty, tw - 2, 13, sel ? ui->pen_accent : ui->pen_panel);
             am_bevel_box(ui, tx, ty, tw - 2, 13, sel ? 1 : 0);
-            am_draw_text(ui, tx + 3, ty + 2, buf,
+            am_draw_text(ui, tx + 3, ty + 2, tt,
                          sel ? ui->pen_accent_fg : ui->pen_fg,
                          sel ? ui->pen_accent : ui->pen_panel, (tw - 5) / 8);
             am_add_hit(ui, tx, ty, tw - 2, 13, 100 + t);
@@ -871,18 +893,19 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         if (active_tab == 0) {
             oyk_format_callsign(&cfg.callsign, cs, sizeof(cs));
             oyk_format_callsign(&cfg.alias, al, sizeof(al));
-            am_draw_field_row(ui, lx, ty + 20, "Callsign:", cs, 96, 130);
-            am_draw_field_row(ui, lx + 250, ty + 20, "Alias:", al, 64, 130);
+            am_draw_field_row(ui, lx, ty + 20, "Callsign:", cs, 84, 108);
+            am_draw_field_row(ui, lx + 204, ty + 20, "Alias:", al, 54, 96);
+            sprintf(nbuf, "%u", static_cast<unsigned int>(cfg.terminal_ssid));
+            am_draw_field_row(ui, lx + 368, ty + 20, "Term SSID:", nbuf, 84, 52);
             am_draw_checkbox(ui, lx, ty + 38, cfg.accept_incoming,
                              "Accept Incoming Connections", ui->pen_fg, 32);
             am_add_hit(ui, lx, ty + 38, 260, 12, 302);
             am_draw_checkbox(ui, lx, ty + 53, cfg.amiga_private_screen,
                              "Own Private Screen (Default: OFF / Workbench)", ui->pen_fg, 48);
             am_add_hit(ui, lx, ty + 53, 400, 12, 301);
-            sprintf(buf, "Display: %dx%dx%d (%d clr)  Theme: %s (%s)",
+            sprintf(buf, "Display: %dx%dx%d (%d clr)  Theme: %s",
                     ui->scr_w, ui->scr_h, ui->scr_depth, ui->scr_colors,
-                    ui->theme_ctrl.active_name,
-                    ui->locked_to_native ? "Native Lock" : "Unlocked");
+                    ui->theme_ctrl.active_name);
             am_draw_text(ui, lx, ty + 70, buf, ui->pen_fg, ui->pen_panel, bw / 8);
         } else if (active_tab == 1) {
             am_draw_checkbox(ui, lx, ty + 20, cfg.bbs_enabled,
@@ -969,24 +992,22 @@ static void am_draw_modal(OykAmigaUiState* ui) {
             am_draw_button(ui, lx + 28, ty + 18, 24, 14, ">", 0);
             am_add_hit(ui, lx + 28, ty + 18, 24, 14, 402);
             if (ui->locked_to_native) {
-                sprintf(buf, "Theme: native (Locked: OS Native %d clr < 32)", ui->scr_colors);
+                sprintf(buf, "Theme: native (OS Native %d clr)", ui->scr_colors);
             } else {
-                sprintf(buf, "Theme: %s (Whole-Screen Live Preview, %d clr)",
-                        ui->theme_ctrl.active_name, ui->scr_colors);
+                sprintf(buf, "Theme: %s", ui->theme_ctrl.active_name);
             }
             am_draw_text(ui, lx + 60, ty + 21, buf, ui->pen_fg, ui->pen_panel, (bw - 64) / 8);
-            am_draw_text(ui, lx, ty + 36, "Role             Key         Color    Preview",
+            am_draw_text(ui, lx, ty + 36, "Role                Color      Preview",
                          ui->pen_fg, ui->pen_panel, bw / 8);
             for (int i = 0; i < 8; ++i) {
                 int ry = ty + 48 + i * 11;
-                sprintf(buf, "%-16s %-11s #%06lX",
+                sprintf(buf, "%-18s  #%06lX",
                         oyk_theme_role_label(i),
-                        oyk_theme_role_key(i),
                         static_cast<unsigned long>(ui->active_theme.colors[i] & 0xFFFFFFUL));
-                am_draw_text(ui, lx, ry, buf, ui->pen_fg, ui->pen_panel, 46);
+                am_draw_text(ui, lx, ry, buf, ui->pen_fg, ui->pen_panel, 34);
                 int sw_pen = am_swatch_pen_for_role(ui, i);
-                am_fill_rect(ui, lx + 350, ry + 1, 68, 9, sw_pen);
-                am_bevel_box(ui, lx + 350, ry + 1, 68, 9, 0);
+                am_fill_rect(ui, lx + 250, ry + 1, 68, 9, sw_pen);
+                am_bevel_box(ui, lx + 250, ry + 1, 68, 9, 0);
             }
         }
         am_draw_button(ui, mx + mw - 164, by, 72, 15, "Cancel", 0);
@@ -1085,6 +1106,57 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_add_hit(ui, mx + mw - 164, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Save", 1);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+    } else if (scr == OYK_SCR_BANS) {
+        int bcol_x[4] = { lx + 2, lx + 82, lx + 206, lx + 304 };
+        const char* bcol_h[4] = {
+            oyk_gui_table_column(OYK_TBL_BANS, 0),
+            oyk_gui_table_column(OYK_TBL_BANS, 1),
+            oyk_gui_table_column(OYK_TBL_BANS, 2),
+            oyk_gui_table_column(OYK_TBL_BANS, 4)
+        };
+        int bcol_w[4] = { 10, 16, 12, 22 };
+        am_draw_listview_header(ui, lx, ty + 4, bw, 4, bcol_x, bcol_h, ui->pen_bg, ui->pen_fg);
+        for (int i = 0; i < ui->node->ban_count() && i < 5; ++i) {
+            const OykBanEntry& be = ui->node->ban_entry(i);
+            const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
+            am_draw_listview_row(ui, lx, ty + 18 + i * 11, bw, 10, (i == ui->sel_ban),
+                                 4, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
+        }
+        am_draw_button(ui, lx,       by, 68, 15, "Unban",   0);
+        am_draw_button(ui, lx + 74,  by, 74, 15, "Kick...", 0);
+        am_add_hit(ui, lx + 74,  by, 74, 15, OYK_SCR_KICK);
+        am_draw_button(ui, lx + 154, by, 68, 15, "Ban...",  0);
+        am_add_hit(ui, lx + 154, by, 68, 15, OYK_SCR_BAN);
+        am_draw_button(ui, mx + mw - 84, by, 72, 15, "Close", 1);
+        am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (scr == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        int kx[2] = { lx + 2, lx + 168 };
+        const char* kh[2] = {
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0),
+            oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1)
+        };
+        int kw[2] = { 14, 12 };
+        am_draw_listview_header(ui, lx, ty + 2, bw, 2, kx, kh, ui->pen_bg, ui->pen_fg);
+        for (int u = 0; u < kbp.user_count && u < 3; ++u) {
+            const char* cells[2] = { kbp.users[u].callsign, kbp.users[u].since_hms };
+            am_draw_listview_row(ui, lx, ty + 16 + u * 11, bw, 10, (u == 0),
+                                 2, kx, cells, kw, ui->pen_panel, ui->pen_fg);
+        }
+        am_draw_field_row(ui, lx, ty + 52, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 80, 120);
+        am_draw_field_row(ui, lx + 216, ty + 52, "Reason:",
+                          (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR",
+                          64, 196);
+        if (scr == OYK_SCR_BAN) {
+            am_draw_checkbox(ui, lx, ty + 70, 0, "Hard Ban", ui->pen_fg, 16);
+            am_draw_field_row(ui, lx + 140, ty + 68, "Duration:", "permanent", 80, 100);
+        }
+        am_draw_button(ui, mx + mw - 168, by, 72, 15, "Cancel", 0);
+        am_add_hit(ui, mx + mw - 168, by, 72, 15, 999);
+        am_draw_button(ui, mx + mw - 88, by, 76, 15, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
+        am_add_hit(ui, mx + mw - 88, by, 76, 15, 999);
     } else if (scr == OYK_SCR_TERMINATE) {
         int tx[4] = { lx + 2, lx + 48, lx + 156, lx + 250 };
         const char* th[4] = {
@@ -1110,27 +1182,21 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_draw_button(ui, mx + mw - 188, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 188, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 108, by, 96, 15, "Terminate", 1);
-    } else if (scr == OYK_SCR_BAN) {
-        int bcol_x[5] = { lx + 2, lx + 80, lx + 204, lx + 290, lx + 344 };
-        const char* bcol_h[5] = { "Callsign", "Banned At", "Lift At", "Flags", "Reason" };
-        int bcol_w[5] = { 10, 16, 11, 7, 24 };
-        am_draw_field_row(ui, lx, ty + 2, "Callsign:", "N0BAD", 80, 100);
-        am_draw_field_row(ui, lx + 190, ty + 2, "Reason:", "Beacon flood", 64, 150);
-        am_draw_field_row(ui, lx + 414, ty + 2, "Dur:", "7d", 40, 56);
-        am_draw_checkbox(ui, lx, ty + 18, 1, "Hard Ban (Drop AX.25)", ui->pen_fg, 24);
-        am_draw_checkbox(ui, lx + 230, ty + 18, 0, "Allow Appeal", ui->pen_fg, 16);
-        am_draw_listview_header(ui, lx, ty + 35, bw, 5, bcol_x, bcol_h, ui->pen_bg, ui->pen_fg);
-        for (int i = 0; i < ui->node->ban_count() && i < 3; ++i) {
-            const OykBanEntry& be = ui->node->ban_entry(i);
-            char fl[12];
-            sprintf(fl, "0x%02lX", static_cast<unsigned long>(be.flags));
-            const char* cells[5] = { be.key, be.banned_at, be.lift_at, fl, be.reason };
-            am_draw_listview_row(ui, lx, ty + 48 + i * 11, bw, 10, (i == ui->sel_ban),
-                                 5, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
-        }
-        am_draw_button(ui, mx + mw - 176, by, 72, 15, "Close", 0);
-        am_add_hit(ui, mx + mw - 176, by, 72, 15, 999);
-        am_draw_button(ui, mx + mw - 96, by, 84, 15, "Add Ban", 1);
+    } else if (scr == OYK_SCR_YAPP_UPLOAD) {
+        am_draw_text(ui, lx, ty + 8, "Select file to upload via YAPP:", ui->pen_fg, ui->pen_panel, bw / 8);
+        am_draw_field_row(ui, lx, ty + 26, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
+        am_draw_button(ui, mx + mw - 168, by, 72, 15, "Cancel", 0);
+        am_add_hit(ui, mx + mw - 168, by, 72, 15, 999);
+        am_draw_button(ui, mx + mw - 88, by, 76, 15, "Send", 1);
+        am_add_hit(ui, mx + mw - 88, by, 76, 15, 999);
+    } else if (scr == OYK_SCR_YAPP_DOWNLOAD) {
+        am_draw_text(ui, lx, ty + 8,
+                     "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming/" OYK_FIXTURE_YAPP_DN_FILE,
+                     ui->pen_fg, ui->pen_panel, bw / 8);
+        am_draw_text(ui, lx, ty + 26, "Progress: 64% (16384 / 25600 bytes)",
+                     ui->pen_fg, ui->pen_panel, bw / 8);
+        am_draw_button(ui, mx + mw - 88, by, 76, 15, "Cancel", 1);
+        am_add_hit(ui, mx + mw - 88, by, 76, 15, 999);
     } else if (scr == OYK_SCR_EXIT_PEERS) {
         sprintf(buf, "%d auto-learned peer(s) found during session.",
                 ui->node->auto_learned_peer_count());
@@ -1221,14 +1287,24 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         }
         const int tx = lx + 74;
         const int tc = (bw > 74) ? ((bw - 74) / 8) : 16;
-        am_draw_text(ui, tx, ty + 8,  "OYK Amateur Radio Packet Node (GPL-3.0-or-later)",
-                     ui->pen_fg, ui->pen_panel, tc);
-        am_draw_text(ui, tx, ty + 22, "Protocols: AX.25 / KISS / AXUDP / AXIP / BBS / YAPP",
-                     ui->pen_fg, ui->pen_panel, tc);
-        am_draw_text(ui, tx, ty + 36, "Platform: Amiga Workbench (Intuition + serial.device)",
-                     ui->pen_fg, ui->pen_panel, tc);
-        am_draw_text(ui, tx, ty + 52, "Hotkeys: 1..8 Settings Tabs | Esc Close Modal",
-                     ui->pen_fg, ui->pen_panel, tc);
+        char abuf[1024];
+        oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                  OYK_ABOUT_GW_ALL, OYK_NOTICE_AMIGA,
+                                  abuf, sizeof(abuf));
+        const char* p = abuf;
+        int ay = ty + 4;
+        while (*p && ay < by - 8) {
+            const char* nl = strchr(p, '\n');
+            char ln[96];
+            size_t len = nl ? static_cast<size_t>(nl - p) : strlen(p);
+            if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
+            memcpy(ln, p, len);
+            ln[len] = '\0';
+            if (ln[0]) am_draw_text(ui, tx, ay, ln, ui->pen_fg, ui->pen_panel, tc);
+            ay += 10;
+            if (!nl) break;
+            p = nl + 1;
+        }
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "OK", 1);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
     } else {
@@ -1299,7 +1375,7 @@ static int am_open_display(OykAmigaUiState* ui, int use_private, int force_depth
             ns.BlockPen = 1;
             ns.ViewModes = HIRES;
             ns.Type = CUSTOMSCREEN;
-            ns.DefaultTitle = const_cast<STRPTR>("OYK Amateur Radio Packet Node");
+            ns.DefaultTitle = const_cast<STRPTR>(OYK_PRODUCT_NAME);
             ui->owned_scr = OpenScreen(&ns);
         }
         ui->scr = ui->owned_scr;
@@ -1326,7 +1402,7 @@ static int am_open_display(OykAmigaUiState* ui, int use_private, int force_depth
     nw.BlockPen = 1;
     nw.IDCMPFlags = IDCMP_CLOSEWINDOW | IDCMP_VANILLAKEY | IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW | IDCMP_MENUPICK;
     nw.Flags = WFLG_DRAGBAR | WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_ACTIVATE | WFLG_SMART_REFRESH;
-    nw.Title = const_cast<STRPTR>("OYK Amateur Radio Packet Node");
+    nw.Title = const_cast<STRPTR>(OYK_PRODUCT_NAME);
     nw.Screen = ui->scr;
     nw.Type = ui->scr ? (ui->owned_scr ? CUSTOMSCREEN : PUBLICSCREEN) : WBENCHSCREEN;
     if (!ui->scr && ui->exec_ver < 36) nw.Type = WBENCHSCREEN;
@@ -1453,30 +1529,33 @@ struct AmGalleryStep {
     const char* bmp_path;
 };
 
-static const AmGalleryStep kAmGallery[23] = {
-    { OYK_SCR_MAIN,       0, 0, "DH0:AM_MAIN.BMP" },
-    { OYK_SCR_MENU,       0, 0, "DH0:AM_MENU.BMP" },
-    { OYK_SCR_SETTINGS,   0, 0, "DH0:AM_SET1.BMP" },
-    { OYK_SCR_SETTINGS,   1, 0, "DH0:AM_SET2.BMP" },
-    { OYK_SCR_SETTINGS,   2, 0, "DH0:AM_SET3.BMP" },
-    { OYK_SCR_SETTINGS,   3, 0, "DH0:AM_SET4.BMP" },
-    { OYK_SCR_PEERS,      4, 0, "DH0:AM_PEER.BMP" },
-    { OYK_SCR_SETTINGS,   5, 0, "DH0:AM_SET6.BMP" },
-    { OYK_SCR_SETTINGS,   6, 0, "DH0:AM_SET7.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 0, "DH0:AM_ADD1.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 1, "DH0:AM_ADD2.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 2, "DH0:AM_ADD3.BMP" },
-    { OYK_SCR_ADD_IFACE,  0, 3, "DH0:AM_ADD4.BMP" },
-    { OYK_SCR_EDIT_IFACE, 0, 0, "DH0:AM_EDTI.BMP" },
-    { OYK_SCR_EDIT_PEER,  0, 0, "DH0:AM_EDTP.BMP" },
-    { OYK_SCR_TERMINATE,  0, 0, "DH0:AM_TERM.BMP" },
-    { OYK_SCR_BAN,        0, 0, "DH0:AM_BAN.BMP"  },
-    { OYK_SCR_EXIT_PEERS, 0, 0, "DH0:AM_EXIT.BMP" },
-    { OYK_SCR_SETTINGS,   7, 0, "DH0:AM_THME.BMP" },
-    { OYK_SCR_TERMINAL,   0, 0, "DH0:AM_TML.BMP"  },
-    { OYK_SCR_TERM_HELP,  0, 0, "DH0:AM_TMLH.BMP" },
-    { OYK_SCR_FILES,      0, 0, "DH0:AM_FILE.BMP" },
-    { OYK_SCR_ABOUT,      0, 0, "DH0:AM_ABT.BMP"  }
+static const AmGalleryStep kAmGallery[26] = {
+    { OYK_SCR_MAIN,          0, 0, "DH0:AM_MAIN.BMP"  },
+    { OYK_SCR_MENU,          0, 0, "DH0:AM_MENU.BMP"  },
+    { OYK_SCR_SETTINGS,      0, 0, "DH0:AM_SET1.BMP"  },
+    { OYK_SCR_SETTINGS,      1, 0, "DH0:AM_SET2.BMP"  },
+    { OYK_SCR_SETTINGS,      2, 0, "DH0:AM_SET3.BMP"  },
+    { OYK_SCR_SETTINGS,      3, 0, "DH0:AM_SET4.BMP"  },
+    { OYK_SCR_PEERS,         4, 0, "DH0:AM_PEER.BMP"  },
+    { OYK_SCR_SETTINGS,      5, 0, "DH0:AM_SET6.BMP"  },
+    { OYK_SCR_SETTINGS,      6, 0, "DH0:AM_SET7.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 0, "DH0:AM_ADD1.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 1, "DH0:AM_ADD2.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 2, "DH0:AM_ADD3.BMP"  },
+    { OYK_SCR_ADD_IFACE,     0, 3, "DH0:AM_ADD4.BMP"  },
+    { OYK_SCR_EDIT_IFACE,    0, 0, "DH0:AM_EDTI.BMP"  },
+    { OYK_SCR_EDIT_PEER,     0, 0, "DH0:AM_EDTP.BMP"  },
+    { OYK_SCR_BANS,          0, 0, "DH0:AM_BANS.BMP"  },
+    { OYK_SCR_KICK,          0, 0, "DH0:AM_KICK.BMP"  },
+    { OYK_SCR_BAN,           0, 0, "DH0:AM_BAN.BMP"   },
+    { OYK_SCR_EXIT_PEERS,    0, 0, "DH0:AM_EXIT.BMP"  },
+    { OYK_SCR_SETTINGS,      7, 0, "DH0:AM_THME.BMP"  },
+    { OYK_SCR_TERMINAL,      0, 0, "DH0:AM_TML.BMP"   },
+    { OYK_SCR_TERM_HELP,     0, 0, "DH0:AM_TMLH.BMP"  },
+    { OYK_SCR_FILES,         0, 0, "DH0:AM_FILE.BMP"  },
+    { OYK_SCR_YAPP_UPLOAD,   0, 0, "DH0:AM_YAPPU.BMP" },
+    { OYK_SCR_YAPP_DOWNLOAD, 0, 0, "DH0:AM_YAPPD.BMP" },
+    { OYK_SCR_ABOUT,         0, 0, "DH0:AM_ABT.BMP"   }
 };
 
 int oyk_amiga_ui_run(OykPortableNode* node,
@@ -1529,7 +1608,7 @@ int oyk_amiga_ui_run(OykPortableNode* node,
     if (ui_test_mode) {
         am_seed_demo_node(ui);
         ui->draft_cfg = node->config();
-        for (int i = 0; i < 23; ++i) {
+        for (int i = 0; i < 26; ++i) {
             ui->active_screen = kAmGallery[i].scr;
             ui->settings_tab = kAmGallery[i].tab;
             ui->wiz.step = kAmGallery[i].wiz_step;
@@ -1588,9 +1667,11 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                             int inum = ITEMNUM(mcode);
                             int act_id = OYK_ACT_NONE;
                             if (mnum == 0) {
-                                const OykGuiMenuItem* gi = oyk_gui_node_menu_item(inum);
+                                const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(inum, 1, 0);
                                 if (gi) act_id = gi->action;
                             } else if (mnum == 1 && inum == 0) {
+                                ui->active_screen = OYK_SCR_MAIN;
+                            } else if (mnum == 2 && inum == 0) {
                                 act_id = OYK_ACT_ABOUT;
                             }
                             if (act_id == OYK_ACT_ALLOW_INCOMING) {
@@ -1606,6 +1687,10 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                             } else if (act_id == OYK_ACT_SETTINGS) {
                                 ui->settings_tab = 0;
                                 ui->active_screen = OYK_SCR_SETTINGS;
+                            } else if (act_id == OYK_ACT_BANS) {
+                                ui->active_screen = OYK_SCR_BANS;
+                            } else if (act_id == OYK_ACT_KICK) {
+                                ui->active_screen = OYK_SCR_KICK;
                             } else if (act_id == OYK_ACT_TERMINATE) {
                                 ui->active_screen = OYK_SCR_TERMINATE;
                             } else if (act_id == OYK_ACT_BAN) {
@@ -1681,13 +1766,6 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                         }
                     } else if ((code == 'q' || code == 'Q') && ui->active_screen == OYK_SCR_MAIN) {
                         ui->running = 0;
-                    } else if ((ui->active_screen == OYK_SCR_SETTINGS ||
-                                ui->active_screen == OYK_SCR_PEERS ||
-                                ui->active_screen == OYK_SCR_THEME) &&
-                               code >= '1' && code <= '8') {
-                        ui->active_screen = OYK_SCR_SETTINGS;
-                        ui->settings_tab = static_cast<int>(code - '1');
-                        am_redraw(ui);
                     }
                 } else if (cls == IDCMP_REFRESHWINDOW) {
                     struct Window* rw = (from_modal && ui->modal_win) ? ui->modal_win : ui->win;

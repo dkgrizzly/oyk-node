@@ -5,7 +5,7 @@
 #include "oyk_mac_icons.r"
 
 resource 'MBAR' (128) {
-    { 128, 129, 130, 131, 132, 133 };
+    { 128, 131, 132, 133 };
 };
 
 resource 'MENU' (128) {
@@ -15,39 +15,8 @@ resource 'MENU' (128) {
     enabled,
     apple,
     {
-        "About OYK Packet Node...", noIcon, noKey, noMark, plain;
-        "-",                        noIcon, noKey, noMark, plain;
-    };
-};
-
-resource 'MENU' (129) {
-    129,
-    textMenuProc,
-    0x7FFFFFF7,
-    enabled,
-    "File",
-    {
-        "Open Config...",        noIcon, "O",   noMark, plain;
-        "Save Config",           noIcon, "S",   noMark, plain;
-        "Manage Files Area...",  noIcon, noKey, noMark, plain;
-        "-",                     noIcon, noKey, noMark, plain;
-        "Quit",                  noIcon, "Q",   noMark, plain;
-    };
-};
-
-resource 'MENU' (130) {
-    130,
-    textMenuProc,
-    0x7FFFFFFD,
-    enabled,
-    "Edit",
-    {
-        "Undo",  noIcon, "Z", noMark, plain;
-        "-",     noIcon, noKey, noMark, plain;
-        "Cut",   noIcon, "X", noMark, plain;
-        "Copy",  noIcon, "C", noMark, plain;
-        "Paste", noIcon, "V", noMark, plain;
-        "Clear", noIcon, noKey, noMark, plain;
+        "About OYK NODE...", noIcon, noKey, noMark, plain;
+        "-",                 noIcon, noKey, noMark, plain;
     };
 };
 
@@ -65,10 +34,9 @@ resource 'MENU' (131) {
         "Manage Files Area...",       noIcon, noKey, noMark, plain;
         "Radio Control...",           noIcon, noKey, noMark, plain;
         "Settings...",                noIcon, ",",   noMark, plain;
-        "Terminate Connection...",    noIcon, noKey, noMark, plain;
-        "Ban / Unban Callsign...",    noIcon, noKey, noMark, plain;
+        "Kick / Ban Users...",        noIcon, noKey, noMark, plain;
         "-",                          noIcon, noKey, noMark, plain;
-        "Quit",                       noIcon, "Q",   noMark, plain;
+        "Exit",                       noIcon, "Q",   noMark, plain;
     };
 };
 
@@ -80,9 +48,6 @@ resource 'MENU' (132) {
     "Window",
     {
         "Operator Console",   noIcon, "1", noMark, plain;
-        "Local Terminal",     noIcon, "2", noMark, plain;
-        "Manage Files Area",  noIcon, "3", noMark, plain;
-        "Radio Control",      noIcon, "4", noMark, plain;
     };
 };
 
@@ -93,8 +58,7 @@ resource 'MENU' (133) {
     enabled,
     "Help",
     {
-        "Terminal Hotkeys (^A ?)", noIcon, "?", noMark, plain;
-        "About OYK Packet Node...", noIcon, noKey, noMark, plain;
+        "About...",           noIcon, noKey, noMark, plain;
     };
 };
 
@@ -126,7 +90,7 @@ resource 'vers' (1) {
     0x00,
     verUS,
     "1.0",
-    "OYK Amateur Radio Packet Node 1.0"
+    "OYK NODE 1.0"
 };
 
 resource 'SIZE' (-1) {
