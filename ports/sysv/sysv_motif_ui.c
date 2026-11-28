@@ -48,6 +48,7 @@ typedef struct {
     Widget        conn_list;
     Widget        log_list;
     Widget        footer_row;
+    Widget        status_lbl;
     Widget        modal_shell;
     Widget        modal_dlg;
     Widget        menu_popup;
@@ -60,6 +61,8 @@ typedef struct {
     Pixel         px_hdr_fg;
     Pixel         px_allow_bg;
     Pixel         px_deny_bg;
+    Pixel         px_warn_fg;
+    Pixel         px_err_fg;
     Pixel         px_panel_bg;
     Pixel         px_sel_bg;
     Pixel         px_sel_fg;
@@ -94,6 +97,8 @@ static void apply_theme_colors(MotifUiCtx *ctx) {
     ctx->px_hdr_fg   = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_HEADER_FG]);
     ctx->px_allow_bg = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_OK]);
     ctx->px_deny_bg  = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_ERROR]);
+    ctx->px_warn_fg  = alloc_rgb_pixel(ctx->dpy, 0xB7791FUL);
+    ctx->px_err_fg   = alloc_rgb_pixel(ctx->dpy, 0xB71C1CUL);
     ctx->px_panel_bg = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_PANEL_BG]);
     ctx->px_sel_bg   = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_SELECTION_BG]);
     ctx->px_sel_fg   = alloc_rgb_pixel(ctx->dpy, pal.colors[OYK_SYSV_TR_SELECTION_FG]);
@@ -180,6 +185,14 @@ static void refresh_main_console(MotifUiCtx *ctx) {
                                    n->cfg.accept_incoming, 0, hdr, sizeof(hdr));
     set_label_text(ctx->header_lbl, hdr);
     set_label_text(ctx->pill_lbl, oyk_sysv_format_incoming_pill(n->cfg.accept_incoming, 0));
+    if (ctx->status_lbl) {
+        int slvl;
+        Pixel sc;
+        set_label_text(ctx->status_lbl, oyk_sysv_status_text(n));
+        slvl = n->status_level;
+        sc = (slvl >= 2) ? ctx->px_err_fg : ((slvl == 1) ? ctx->px_warn_fg : ctx->px_fg);
+        XtVaSetValues(ctx->status_lbl, XmNbackground, ctx->px_bg, XmNforeground, sc, NULL);
+    }
 
     rc = 0;
     sprintf(rbufs[rc], "%-8s %-11s %-4s %-6s %s", "Port", "Type", "Conn", "Status", "RX/TX");
@@ -319,36 +332,64 @@ static void add_labeled_field(Widget parent, const char *label, const char *val)
 static void add_theme_preview_rows(Widget parent, MotifUiCtx *ctx,
                                    const OykSysvThemeConfig *pal) {
     Widget hdr;
-    char buf[160];
+    Widget col_row;
+    Widget c0;
+    Widget c1;
+    Widget c2;
+    char buf[120];
     int i;
-    sprintf(buf, "Theme: < %s >   (Whole-Screen Live Preview active)", pal->name);
+    sprintf(buf, "Theme: < %s >", pal->name);
     hdr = XtVaCreateManagedWidget("thdr", xmLabelWidgetClass, parent,
-                                  XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg, NULL);
+                                  XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
+                                  XmNalignment, XmALIGNMENT_BEGINNING, NULL);
     set_label_text(hdr, buf);
+    col_row = XmCreateRowColumn(parent, "tcolrow", NULL, 0);
+    XtVaSetValues(col_row, XmNorientation, XmHORIZONTAL, XmNspacing, 8,
+                  XmNbackground, ctx->px_bg, NULL);
+    c0 = XtVaCreateManagedWidget("tc0", xmLabelWidgetClass, col_row,
+                                 XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg,
+                                 XmNwidth, 160, XmNrecomputeSize, False,
+                                 XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+    c1 = XtVaCreateManagedWidget("tc1", xmLabelWidgetClass, col_row,
+                                 XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg,
+                                 XmNwidth, 96, XmNrecomputeSize, False,
+                                 XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+    c2 = XtVaCreateManagedWidget("tc2", xmLabelWidgetClass, col_row,
+                                 XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg,
+                                 XmNwidth, 60, XmNrecomputeSize, False,
+                                 XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+    set_label_text(c0, oyk_sysv_table_column(OYK_SYSV_TBL_THEME, 0));
+    set_label_text(c1, oyk_sysv_table_column(OYK_SYSV_TBL_THEME, 1));
+    set_label_text(c2, oyk_sysv_table_column(OYK_SYSV_TBL_THEME, 2));
+    XtManageChild(col_row);
     for (i = 0; i < 8; ++i) {
         Widget row;
         Widget lbl;
+        Widget hx_lbl;
         Widget sw;
-        char line[64];
+        char hx[16];
         row = XmCreateRowColumn(parent, "trow", NULL, 0);
         XtVaSetValues(row, XmNorientation, XmHORIZONTAL, XmNspacing, 8,
                       XmNbackground, ctx->px_bg, NULL);
-        sprintf(line, "%-14s %-12s #%06lX",
-                oyk_sysv_theme_role_name(i),
-                oyk_sysv_theme_role_key(i),
-                (unsigned long)(pal->colors[i] & 0xFFFFFFUL));
+        sprintf(hx, "#%06lX", (unsigned long)(pal->colors[i] & 0xFFFFFFUL));
         lbl = XtVaCreateManagedWidget("tlbl", xmLabelWidgetClass, row,
                                       XmNbackground, ctx->px_bg,
                                       XmNforeground, ctx->px_fg,
-                                      XmNwidth, 310, XmNrecomputeSize, False,
+                                      XmNwidth, 160, XmNrecomputeSize, False,
                                       XmNalignment, XmALIGNMENT_BEGINNING, NULL);
-        set_label_text(lbl, line);
+        set_label_text(lbl, oyk_sysv_theme_role_name(i));
+        hx_lbl = XtVaCreateManagedWidget("thxlbl", xmLabelWidgetClass, row,
+                                         XmNbackground, ctx->px_bg,
+                                         XmNforeground, ctx->px_fg,
+                                         XmNwidth, 96, XmNrecomputeSize, False,
+                                         XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+        set_label_text(hx_lbl, hx);
         sw = XtVaCreateManagedWidget("tswatch", xmLabelWidgetClass, row,
                                      XmNbackground, alloc_rgb_pixel(ctx->dpy, pal->colors[i]),
                                      XmNforeground, ctx->px_fg,
                                      XmNborderWidth, 1,
                                      XmNborderColor, ctx->px_fg,
-                                     XmNwidth, 44, XmNheight, 14,
+                                     XmNwidth, 60, XmNheight, 14,
                                      XmNrecomputeSize, False, NULL);
         set_label_text(sw, "      ");
         XtManageChild(row);
@@ -362,6 +403,7 @@ static void populate_node_menu(Widget menu_rc, const MotifUiCtx *ctx, int styled
     for (i = 0; i < oyk_sysv_node_menu_count(); ++i) {
         const OykSysvMenuItem *it;
         it = oyk_sysv_node_menu_item(i);
+        if (!it || it->action == OYK_SYSV_ACT_ABOUT) continue;
         if (it->is_separator) {
             XtManageChild(XmCreateSeparator(menu_rc, "msep", NULL, 0));
         } else {
@@ -446,14 +488,18 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         char alias_s[16];
         tabs = XmCreateRowColumn(box, "tabs", NULL, 0);
         XtVaSetValues(tabs, XmNorientation, XmHORIZONTAL, XmNbackground, ctx->px_bg, NULL);
-        for (i = 0; i < 8; ++i) {
+        for (i = 0; i < oyk_sysv_settings_tab_count(); ++i) {
             Widget tb;
+            const char *raw_t;
+            const char *colon;
+            raw_t = oyk_sysv_settings_tab_title(i);
+            colon = strchr(raw_t, ':');
             tb = XmCreatePushButton(tabs, "tab", NULL, 0);
             XtVaSetValues(tb,
                           XmNbackground, (i == app->settings_tab) ? ctx->px_sel_bg : ctx->px_panel_bg,
                           XmNforeground, (i == app->settings_tab) ? ctx->px_sel_fg : ctx->px_fg,
                           NULL);
-            set_label_text(tb, oyk_sysv_settings_tab_title(i));
+            set_label_text(tb, colon ? (colon + 1) : raw_t);
             XtManageChild(tb);
         }
         XtManageChild(tabs);
@@ -465,6 +511,8 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             oyk_sysv_format_callsign(&app->node.cfg.alias, alias_s, sizeof(alias_s));
             add_labeled_field(box, "Node Callsign:", call_s);
             add_labeled_field(box, "Node Alias:", alias_s);
+            sprintf(buf, "%u", (unsigned int)app->node.cfg.terminal_ssid);
+            add_labeled_field(box, "Terminal SSID (0-15):", buf);
             cb = XmCreateToggleButton(box, "Accept Incoming Connections", NULL, 0);
             XmToggleButtonSetState(cb, app->node.cfg.accept_incoming ? True : False, False);
             XtVaSetValues(cb, XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg, NULL);
@@ -598,6 +646,58 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         add_labeled_field(box, "Callsign:", app->node.cfg.peers[0].callsign);
         add_labeled_field(box, "Interface:", app->node.cfg.peers[0].interface_id);
         add_labeled_field(box, "Host:", app->node.cfg.peers[0].host);
+    } else if (app->screen == OYK_SYSV_SCR_BANS) {
+        Widget lst;
+        const char *rows[8];
+        char rb[8][96];
+        int rc;
+        rc = 0;
+        sprintf(rb[rc++], "%-10s %-10s %-10s %s", "Callsign", "Type", "Lift At", "Reason");
+        rows[0] = rb[0];
+        for (i = 0; i < app->node.ban_count && rc < 8; ++i) {
+            sprintf(rb[rc], "%-10.10s %-10s %-10.10s %s",
+                    app->node.bans[i].key,
+                    (app->node.bans[i].flags & 1U) ? "Hard" : "Soft",
+                    app->node.bans[i].lift_at,
+                    app->node.bans[i].reason);
+            rows[rc] = rb[rc];
+            ++rc;
+        }
+        lst = XmCreateScrolledList(box, "blst", NULL, 0);
+        XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
+        list_set_rows(lst, rows, rc);
+        XtManageChild(lst);
+    } else if (app->screen == OYK_SYSV_SCR_KICK || app->screen == OYK_SYSV_SCR_BAN) {
+        Widget lst;
+        const char *rows[8];
+        char rb[8][64];
+        int rc;
+        rc = 0;
+        sprintf(rb[rc++], "%-12s %s", "Callsign", "Since");
+        rows[0] = rb[0];
+        for (i = 0; i < OYK_SYSV_MAX_SESSIONS && rc < 8; ++i) {
+            if (app->node.sessions[i].state == 2 &&
+                !app->node.sessions[i].is_local_term &&
+                !app->node.sessions[i].is_outbound) {
+                sprintf(rb[rc], "%-12.12s %s",
+                        app->node.sessions[i].callsign,
+                        app->node.sessions[i].since_hms);
+                rows[rc] = rb[rc];
+                ++rc;
+            }
+        }
+        lst = XmCreateScrolledList(box, "kbulst", NULL, 0);
+        XtVaSetValues(lst, XmNvisibleItemCount, 4, XmNbackground, ctx->px_panel_bg, NULL);
+        list_set_rows(lst, rows, rc);
+        XtManageChild(lst);
+        add_labeled_field(box, "Callsign:", OYK_FIXTURE_REMOTE_BASE);
+        if (app->screen == OYK_SYSV_SCR_BAN) {
+            add_labeled_field(box, "Reason:", "BANNED BY OPERATOR");
+            add_labeled_field(box, "Ban Type:", "Soft");
+            add_labeled_field(box, "Duration:", "permanent");
+        } else {
+            add_labeled_field(box, "Reason:", "KICKED BY OPERATOR");
+        }
     } else if (app->screen == OYK_SYSV_SCR_TERMINATE) {
         Widget lst;
         const char *rows[8];
@@ -620,9 +720,19 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
         list_set_rows(lst, rows, rc);
         XtManageChild(lst);
-    } else if (app->screen == OYK_SYSV_SCR_BAN) {
-        add_labeled_field(box, "Callsign:", app->node.bans[0].key);
-        add_labeled_field(box, "Reason:", app->node.bans[0].reason);
+    } else if (app->screen == OYK_SYSV_SCR_YAPP_UPLOAD) {
+        add_labeled_field(box, "Select File:", OYK_FIXTURE_YAPP_UP_PATH);
+    } else if (app->screen == OYK_SYSV_SCR_YAPP_DOWNLOAD) {
+        Widget lbl;
+        sprintf(buf, "Receiving: %s -> incoming/%s\nProgress: %d%% (%lu / %lu bytes)",
+                OYK_FIXTURE_YAPP_DN_FILE, OYK_FIXTURE_YAPP_DN_FILE,
+                OYK_FIXTURE_YAPP_DN_PCT,
+                (unsigned long)OYK_FIXTURE_YAPP_DN_BYTES,
+                (unsigned long)OYK_FIXTURE_YAPP_DN_TOTAL);
+        lbl = XtVaCreateManagedWidget("ydnlbl", xmLabelWidgetClass, box,
+                                      XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
+                                      XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+        set_label_text(lbl, buf);
     } else if (app->screen == OYK_SYSV_SCR_EXIT_PEERS) {
         Widget lbl;
         sprintf(buf, "%d auto-learned peer(s) pending. Save before exit?",
@@ -715,12 +825,12 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
                                           XmNwidth, 76, XmNheight, 76,
                                           XmNbackground, ctx->px_bg, NULL);
         XtAddCallback(logo_da, XmNexposeCallback, on_about_expose, ctx);
-        sprintf(about_buf, "%.380s\n\n%.100s", oyk_sysv_about_summary(), app->node.platform_label);
         info_lbl = XtVaCreateManagedWidget("abtxt", xmLabelWidgetClass, row,
                                            XmNalignment, XmALIGNMENT_BEGINNING,
                                            XmNbackground, ctx->px_bg,
                                            XmNforeground, ctx->px_fg, NULL);
-        set_label_text(info_lbl, about_buf);
+        set_label_text(info_lbl, oyk_sysv_about_summary());
+        (void)about_buf;
         XtManageChild(row);
     }
 
@@ -732,7 +842,15 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
                   XmNtopOffset, 10,
                   XmNrightAttachment, XmATTACH_FORM,
                   XmNbottomAttachment, XmATTACH_FORM, NULL);
-    if (app->screen == OYK_SYSV_SCR_EXIT_PEERS) {
+    if (app->screen == OYK_SYSV_SCR_BANS) {
+        static const char * const ban_btns[4] = { "Unban", "Kick...", "Ban...", "Close" };
+        for (i = 0; i < 4; ++i) {
+            b = XmCreatePushButton(btn_row, "banb", NULL, 0);
+            set_label_text(b, ban_btns[i]);
+            XtAddCallback(b, XmNactivateCallback, on_close_modal_cb, ctx);
+            XtManageChild(b);
+        }
+    } else if (app->screen == OYK_SYSV_SCR_EXIT_PEERS) {
         static const char * const ex_btns[4] = { "Save & Exit", "Discard", "Review Peers", "Cancel" };
         for (i = 0; i < 4; ++i) {
             b = XmCreatePushButton(btn_row, "exb", NULL, 0);
@@ -807,15 +925,16 @@ static void flush_events_and_wait_ack(MotifUiCtx *ctx, const char *screen_name) 
 }
 
 static void run_motif_test_sequence(MotifUiCtx *ctx) {
-    static const char * const screens[23] = {
+    static const char * const screens[26] = {
         "main", "menu", "settings", "settings_bbs", "settings_chat",
         "settings_ifaces", "peers", "settings_rig", "settings_printer",
         "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-        "edit_iface", "edit_peer", "terminate", "ban", "exit",
-        "settings_theme", "terminal", "terminal_help", "files", "about"
+        "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+        "settings_theme", "terminal", "terminal_help", "files",
+        "yapp_upload", "yapp_download", "about"
     };
     int step;
-    for (step = 0; step < 23; ++step) {
+    for (step = 0; step < 26; ++step) {
         ctx->test_step = step;
         oyk_sysv_tui_setup_screen(ctx->app, screens[step]);
         if (strcmp(screens[step], "settings_theme") == 0) {
@@ -849,7 +968,7 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
 
     g_mui.top_shell = XtVaAppInitialize(&g_mui.xt_app, "OykNodeMotif", NULL, 0,
                                         &argc, argv, NULL,
-                                        XmNtitle, "OYK Amateur Radio Packet Node",
+                                        XmNtitle, OYK_PRODUCT_NAME,
                                         XmNwidth, 930,
                                         XmNheight, 580,
                                         XmNx, 32,
@@ -874,26 +993,42 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
                                                  g_mui.menu_bar,
                                                  XmNmnemonic, 'N',
                                                  XmNsubMenuId, g_mui.node_menu, NULL);
+    {
+        Widget win_menu;
+        Widget win_item;
+        Widget help_menu;
+        Widget help_item;
+        Widget help_cascade;
+        win_menu = XmCreatePulldownMenu(g_mui.menu_bar, "window_menu", NULL, 0);
+        win_item = XmCreatePushButton(win_menu, "w_main", NULL, 0);
+        set_label_text(win_item, "Operator Console");
+        XtAddCallback(win_item, XmNactivateCallback, on_close_modal_cb, &g_mui);
+        XtManageChild(win_item);
+        XtVaCreateManagedWidget("Window", xmCascadeButtonWidgetClass,
+                                g_mui.menu_bar,
+                                XmNmnemonic, 'W',
+                                XmNsubMenuId, win_menu, NULL);
+
+        help_menu = XmCreatePulldownMenu(g_mui.menu_bar, "help_menu", NULL, 0);
+        help_item = XmCreatePushButton(help_menu, "h_about", NULL, 0);
+        set_label_text(help_item, "About...");
+        XtAddCallback(help_item, XmNactivateCallback, on_menu_item_cb, (XtPointer)(long)OYK_SYSV_ACT_ABOUT);
+        XtManageChild(help_item);
+        help_cascade = XtVaCreateManagedWidget("Help", xmCascadeButtonWidgetClass,
+                                               g_mui.menu_bar,
+                                               XmNmnemonic, 'H',
+                                               XmNsubMenuId, help_menu, NULL);
+        XtVaSetValues(g_mui.menu_bar, XmNmenuHelpWidget, help_cascade, NULL);
+    }
     XtManageChild(g_mui.menu_bar);
 
     g_mui.main_form = XmCreateRowColumn(g_mui.main_win, "work", NULL, 0);
     XtVaSetValues(g_mui.main_form, XmNorientation, XmVERTICAL, XmNspacing, 6,
                   XmNmarginWidth, 8, XmNmarginHeight, 8, NULL);
 
-    hdr_row = XmCreateForm(g_mui.main_form, "hdr_row", NULL, 0);
-    g_mui.header_lbl = XtVaCreateManagedWidget("hdr_lbl", xmLabelWidgetClass, hdr_row,
-                                               XmNtopAttachment, XmATTACH_FORM,
-                                               XmNbottomAttachment, XmATTACH_FORM,
-                                               XmNleftAttachment, XmATTACH_FORM,
+    g_mui.header_lbl = XtVaCreateManagedWidget("hdr_lbl", xmLabelWidgetClass, g_mui.main_form,
                                                XmNalignment, XmALIGNMENT_BEGINNING, NULL);
-    g_mui.pill_lbl = XtVaCreateManagedWidget("pill_lbl", xmLabelWidgetClass, hdr_row,
-                                             XmNtopAttachment, XmATTACH_FORM,
-                                             XmNbottomAttachment, XmATTACH_FORM,
-                                             XmNrightAttachment, XmATTACH_FORM,
-                                             XmNmarginWidth, 8, NULL);
-    XtVaSetValues(g_mui.header_lbl, XmNrightAttachment, XmATTACH_WIDGET,
-                  XmNrightWidget, g_mui.pill_lbl, NULL);
-    XtManageChild(hdr_row);
+    (void)hdr_row;
 
     top_row = XmCreateRowColumn(g_mui.main_form, "top_row", NULL, 0);
     XtVaSetValues(top_row, XmNorientation, XmHORIZONTAL, XmNspacing, 8, NULL);
@@ -942,6 +1077,23 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
         }
     }
     XtManageChild(g_mui.footer_row);
+    {
+        Widget status_row;
+        status_row = XmCreateForm(g_mui.main_form, "status_row", NULL, 0);
+        g_mui.status_lbl = XtVaCreateManagedWidget("st_lbl", xmLabelWidgetClass, status_row,
+                                                   XmNtopAttachment, XmATTACH_FORM,
+                                                   XmNbottomAttachment, XmATTACH_FORM,
+                                                   XmNleftAttachment, XmATTACH_FORM,
+                                                   XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+        g_mui.pill_lbl = XtVaCreateManagedWidget("pill_lbl", xmLabelWidgetClass, status_row,
+                                                 XmNtopAttachment, XmATTACH_FORM,
+                                                 XmNbottomAttachment, XmATTACH_FORM,
+                                                 XmNrightAttachment, XmATTACH_FORM,
+                                                 XmNmarginWidth, 8, NULL);
+        XtVaSetValues(g_mui.status_lbl, XmNrightAttachment, XmATTACH_WIDGET,
+                      XmNrightWidget, g_mui.pill_lbl, NULL);
+        XtManageChild(status_row);
+    }
 
     XtManageChild(g_mui.main_form);
     XmMainWindowSetAreas(g_mui.main_win, g_mui.menu_bar, NULL, NULL, NULL, g_mui.main_form);

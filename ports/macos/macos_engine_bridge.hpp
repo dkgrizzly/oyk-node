@@ -67,6 +67,7 @@ struct OykMacOsSnapshot {
     oyk_u32 uptime_seconds;
     int accept_incoming;
     int manual_deny_incoming;
+    int status_level;
     int active_connections;
     int iface_count;
     OykMacOsIfaceSnap ifaces[OYK_MAX_INTERFACES];
@@ -120,6 +121,7 @@ public:
     void set_term_rx_callback(OykMacOsTermRxFn cb, void* ctx);
 
     int terminate_session(oyk_u32 session_id, char* msg_out, size_t cap);
+    int kick_callsign(const char* call_spec, const char* reason, char* msg_out, size_t cap);
     int ban_callsign(const char* call_spec, const char* lift_spec,
                      oyk_u32 flags, const char* reason,
                      char* msg_out, size_t cap);

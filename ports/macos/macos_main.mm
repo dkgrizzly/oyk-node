@@ -14,6 +14,7 @@
 
 #include "macos_engine_bridge.hpp"
 #include "oyk_gui.hpp"
+#include "oyk_meta.h"
 #include "oyk_logo_data.hpp"
 #include "oyk_term.hpp"
 
@@ -74,6 +75,8 @@ static oyk_u32 oyk_u32_from_nscolor(NSColor* c, oyk_u32 fallback) {
     OykMacOsEngine* engine_;
     NSWindow* mainWindow_;
     NSTextField* bannerLabel_;
+    NSTextField* statusLabel_;
+    NSTextField* incomingBadge_;
     NSScrollView* consoleScrollView_;
     NSTextView* consoleTextView_;
     NSToolbar* toolbar_;
@@ -213,8 +216,8 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
             oyk_u32 col = activeTheme_.colors[r];
             char hx[12];
             oyk_theme_format_hex(col, hx, sizeof(hx));
-            NSString* rowStr = [NSString stringWithFormat:@"%-16s  %-14s  %s",
-                                oyk_theme_role_label(r), oyk_theme_role_key(r), hx];
+            NSString* rowStr = [NSString stringWithFormat:@"%-20s  %-10s",
+                                oyk_theme_role_label(r), hx];
             if (r < static_cast<int>([themeRoleLabels_ count])) {
                 NSTextField* lbl = [themeRoleLabels_ objectAtIndex:static_cast<NSUInteger>(r)];
                 BOOL sel = (r == themeSelectedRole_);
@@ -287,46 +290,15 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
 - (void)buildMenuBar {
     NSMenu* menubar = [[[NSMenu alloc] initWithTitle:@"MainMenu"] autorelease];
 
-    /* 1. Application Menu ("OYK Node") */
+    /* 1. "OYK NODE" Application Menu containing the canonical Node menu actions */
     NSMenuItem* appItem = [[[NSMenuItem alloc] init] autorelease];
-    NSMenu* appMenu = [[[NSMenu alloc] initWithTitle:@"OYK Node"] autorelease];
-    [appMenu addItemWithTitle:@"About OYK Packet Node..." action:@selector(showAbout:) keyEquivalent:@""];
-    [appMenu addItem:[NSMenuItem separatorItem]];
-    [appMenu addItemWithTitle:@"Settings..." action:@selector(openSettings:) keyEquivalent:@","];
-    [appMenu addItem:[NSMenuItem separatorItem]];
-    [appMenu addItemWithTitle:@"Quit OYK Node" action:@selector(requestExit:) keyEquivalent:@"q"];
-    [appItem setSubmenu:appMenu];
-    [menubar addItem:appItem];
-
-    /* 2. File Menu */
-    NSMenuItem* fileItem = [[[NSMenuItem alloc] init] autorelease];
-    NSMenu* fileMenu = [[[NSMenu alloc] initWithTitle:@"File"] autorelease];
-    [fileMenu addItemWithTitle:@"Open Config..." action:@selector(openConfigPanel:) keyEquivalent:@"o"];
-    [fileMenu addItemWithTitle:@"Manage Files Area..." action:@selector(openFiles:) keyEquivalent:@""];
-    [fileMenu addItem:[NSMenuItem separatorItem]];
-    [fileMenu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
-    [fileItem setSubmenu:fileMenu];
-    [menubar addItem:fileItem];
-
-    /* 3. Edit Menu */
-    NSMenuItem* editItem = [[[NSMenuItem alloc] init] autorelease];
-    NSMenu* editMenu = [[[NSMenu alloc] initWithTitle:@"Edit"] autorelease];
-    [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
-    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
-    [editMenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
-    [editMenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
-    [editItem setSubmenu:editMenu];
-    [menubar addItem:editItem];
-
-    /* 4. Canonical Node Menu driven by oyk_gui_node_menu_item() */
-    NSMenuItem* nodeTop = [[[NSMenuItem alloc] init] autorelease];
-    NSMenu* nodeMenu = [[[NSMenu alloc] initWithTitle:@"Node"] autorelease];
-    int cnt = oyk_gui_node_menu_count();
+    NSMenu* appMenu = [[[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:OYK_PRODUCT_NAME]] autorelease];
+    int cnt = oyk_gui_node_menu_count_ex(1, 0);
     for (int i = 0; i < cnt; ++i) {
-        const OykGuiMenuItem* gi = oyk_gui_node_menu_item(i);
+        const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(i, 1, 0);
         if (!gi) continue;
         if (gi->is_separator) {
-            [nodeMenu addItem:[NSMenuItem separatorItem]];
+            [appMenu addItem:[NSMenuItem separatorItem]];
             continue;
         }
         NSString* title = [NSString stringWithUTF8String:gi->mac_label];
@@ -341,22 +313,32 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
         [mi setTarget:self];
         if (gi->action == OYK_ACT_ALLOW_INCOMING) allowItem_ = mi;
         if (gi->action == OYK_ACT_DENY_INCOMING) denyItem_ = mi;
-        [nodeMenu addItem:mi];
+        [appMenu addItem:mi];
     }
-    [nodeTop setSubmenu:nodeMenu];
-    [menubar addItem:nodeTop];
+    [appItem setSubmenu:appMenu];
+    [menubar addItem:appItem];
 
-    /* 5. Window & 6. Help */
+    /* 2. Window & 3. Help */
     NSMenuItem* winItem = [[[NSMenuItem alloc] init] autorelease];
     NSMenu* winMenu = [[[NSMenu alloc] initWithTitle:@"Window"] autorelease];
-    [winMenu addItemWithTitle:@"Operator Console" action:@selector(focusConsole:) keyEquivalent:@"1"];
+    {
+        OykGuiWindowItem items[6];
+        int wcnt = oyk_gui_window_menu_items(0, 0, 0, OYK_SCR_MAIN, items, 6);
+        for (int wi = 0; wi < wcnt; ++wi) {
+            [winMenu addItemWithTitle:[NSString stringWithUTF8String:items[wi].label]
+                               action:@selector(focusConsole:)
+                        keyEquivalent:@"1"];
+        }
+    }
     [winItem setSubmenu:winMenu];
     [menubar addItem:winItem];
     [NSApp setWindowsMenu:winMenu];
 
     NSMenuItem* helpItem = [[[NSMenuItem alloc] init] autorelease];
     NSMenu* helpMenu = [[[NSMenu alloc] initWithTitle:@"Help"] autorelease];
-    [helpMenu addItemWithTitle:@"Terminal Hotkeys (^A ?)" action:@selector(showHotkeys:) keyEquivalent:@"?"];
+    [helpMenu addItemWithTitle:[NSString stringWithUTF8String:oyk_gui_help_menu_label()]
+                        action:@selector(showAbout:)
+                 keyEquivalent:@""];
     [helpItem setSubmenu:helpMenu];
     [menubar addItem:helpItem];
 
@@ -372,10 +354,20 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
     oyk_gui_format_console_header(snap->node_callsign, snap->node_alias,
                                   snap->uptime_seconds, snap->active_connections,
                                   snap->accept_incoming, 0, banner, sizeof(banner));
-    char full_banner[200];
-    snprintf(full_banner, sizeof(full_banner), "%s   %s",
-             banner, oyk_gui_format_incoming_pill(snap->accept_incoming, 0));
-    [bannerLabel_ setStringValue:[NSString stringWithUTF8String:full_banner]];
+    [bannerLabel_ setStringValue:[NSString stringWithUTF8String:banner]];
+    if (statusLabel_) {
+        [statusLabel_ setStringValue:[NSString stringWithUTF8String:oyk_gui_status_text(snap->status_level)]];
+        if (snap->status_level >= OYK_STATUS_ERROR) {
+            [statusLabel_ setTextColor:oyk_color_from_u32(0xB71C1CUL)];
+        } else if (snap->status_level == OYK_STATUS_WARN) {
+            [statusLabel_ setTextColor:oyk_color_from_u32(0xB7791FUL)];
+        } else {
+            [statusLabel_ setTextColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_STATUS_FG])];
+        }
+    }
+    if (incomingBadge_) {
+        [incomingBadge_ setStringValue:[NSString stringWithUTF8String:oyk_gui_format_incoming_pill(snap->accept_incoming, 0)]];
+    }
 
     NSMutableString* body = [NSMutableString string];
     [body appendFormat:@"INTERFACES (%s  |  %s  |  %s  |  %s  |  %s)\n",
@@ -522,12 +514,12 @@ static NSImage* oykCreateLogoImage(void) {
     if (scr == OYK_SCR_SETTINGS) {
         [s appendString:@"Tabs: "];
         for (int t = 0; t < oyk_gui_settings_tab_count(); ++t) {
-            [s appendFormat:@"[%d:%s] ", t + 1, oyk_gui_settings_tab_title(t)];
+            [s appendFormat:@"[%s] ", oyk_gui_settings_tab_title_ex(t, 1, 0, 0)];
         }
-        [s appendFormat:@"\n\nCallsign: %s\nAlias:    %s\nIncoming: %s\nEngine:   %s\n",
+        [s appendFormat:@"\n\nCallsign:      %s\nAlias:         %s\nTerminal SSID: %u (0-15)\nIncoming:      %s\n",
                         snap->node_callsign, snap->node_alias,
-                        snap->accept_incoming ? "ALLOW" : "DENY",
-                        engine_->uses_portable_core() ? "Portable C++98 (PowerPC)" : "C++20 NodeEngine"];
+                        static_cast<unsigned int>(engine_->portable_config().terminal_ssid),
+                        snap->accept_incoming ? "ALLOW" : "DENY"];
     } else if (scr == OYK_SCR_ADD_IFACE) {
         [s appendFormat:@"%s\n\nAvailable Drivers:\n", oyk_gui_wiz_step_prompt(&wiz_)];
         int cnt = oyk_gui_wiz_driver_count(wiz_.driver_mask);
@@ -555,17 +547,7 @@ static NSImage* oykCreateLogoImage(void) {
         }
     } else if (scr == OYK_SCR_EDIT_PEER) {
         [s appendString:@"Peer ID:   remote0\nCallsign:  R3MOT-7\nInterface: axudp0\nHost/Port: 12.34.56.78:10093\n"];
-    } else if (scr == OYK_SCR_TERMINATE) {
-        const char* cols[4];
-        oyk_gui_terminate_columns(cols, 4);
-        [s appendFormat:@"%-5s %-12s %-10s %-12s\n\n", cols[0], cols[1], cols[2], cols[3]];
-        for (int i = 0; i < snap->session_count; ++i) {
-            [s appendFormat:@"%-5u %-12s %-10s %-12s\n",
-                            static_cast<unsigned int>(snap->sessions[i].id),
-                            snap->sessions[i].callsign, snap->sessions[i].iface_id,
-                            snap->sessions[i].state];
-        }
-    } else if (scr == OYK_SCR_BAN) {
+    } else if (scr == OYK_SCR_BANS) {
         [s appendFormat:@"%s | %s | %s | %s\n\n",
                         oyk_gui_table_column(OYK_TBL_BANS, 0),
                         oyk_gui_table_column(OYK_TBL_BANS, 1),
@@ -576,13 +558,30 @@ static NSImage* oykCreateLogoImage(void) {
                             snap->bans[i].callsign, snap->bans[i].banned_at,
                             snap->bans[i].lift_at, snap->bans[i].reason];
         }
+        [s appendString:@"\n[ Unban ]  [ Kick... ]  [ Ban... ]  [ Close ]\n"];
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        int is_ban = (scr == OYK_SCR_BAN) ? 1 : 0;
+        [s appendFormat:@"%-12s  %s\n",
+                        oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0),
+                        oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1)];
+        for (int i = 0; i < snap->session_count; ++i) {
+            if (snap->sessions[i].is_local) continue;
+            if (strcmp(snap->sessions[i].direction, "OUT") == 0) continue;
+            [s appendFormat:@"%-12s  %s\n",
+                            snap->sessions[i].callsign, snap->sessions[i].since_hms];
+        }
+        if (is_ban) {
+            [s appendString:@"\nCallsign: R3MOTE\nReason:   BANNED BY OPERATOR\nType:     Soft   Duration: permanent\n"];
+        } else {
+            [s appendString:@"\nCallsign: R3MOTE\nReason:   KICKED BY OPERATOR\n"];
+        }
     } else if (scr == OYK_SCR_EXIT_PEERS) {
         OykGuiExitPrompt ep;
         oyk_gui_build_exit_prompt(snap->auto_learned_count > 0 ? snap->auto_learned_count : 1,
                                   snap->active_connections, &ep);
         [s appendString:[NSString stringWithUTF8String:ep.body]];
     } else if (scr == OYK_SCR_THEME) {
-        [s appendFormat:@"Active Theme: %s\n\n%-16s %-8s %-9s\n",
+        [s appendFormat:@"Active Theme: %s\n\n%-20s  %-10s  %-8s\n",
                         themeCtrl_.active_name,
                         oyk_gui_table_column(OYK_TBL_THEME, 0),
                         oyk_gui_table_column(OYK_TBL_THEME, 1),
@@ -590,9 +589,18 @@ static NSImage* oykCreateLogoImage(void) {
         for (int r = 0; r < OYK_THEME_COLOR_COUNT; ++r) {
             char hx[12];
             oyk_theme_format_hex(activeTheme_.colors[r], hx, sizeof(hx));
-            [s appendFormat:@"%-16s %-8s %-9s\n",
-                            oyk_theme_role_label(r), oyk_theme_role_key(r), hx];
+            [s appendFormat:@"%-20s  %-10s  [####]\n",
+                            oyk_theme_role_label(r), hx];
         }
+    } else if (scr == OYK_SCR_YAPP_UPLOAD) {
+        [s appendFormat:@"Select file to upload via YAPP:\n\n  %s\n\n[ Send File ]  [ Cancel ]\n",
+                        OYK_FIXTURE_YAPP_UP_PATH];
+    } else if (scr == OYK_SCR_YAPP_DOWNLOAD) {
+        [s appendFormat:@"Receiving: %s -> incoming/%s\n\nProgress: %d%% (%lu / %lu bytes)\n",
+                        OYK_FIXTURE_YAPP_DN_FILE, OYK_FIXTURE_YAPP_DN_FILE,
+                        OYK_FIXTURE_YAPP_DN_PCT,
+                        static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_BYTES),
+                        static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_TOTAL)];
     } else if (scr == OYK_SCR_TERMINAL) {
         [s appendString:@"*** Connected to KR4OYK-1 BBS [EOL:CR]\nWelcome to OYK Packet BBS (YAPP-C).\nBBS> L\n1   248   W3TRM-1  ALL   Welcome to OYK Packet Node\n"];
         [s appendString:@"------------------------------------------------------------------------\n"];
@@ -615,24 +623,30 @@ static NSImage* oykCreateLogoImage(void) {
         [s appendString:@"\n[ Upload... ]  [ Approve -> ]  [ Rename ]  [ New Dir ]  [ Delete ]  [ View ]\n"];
     } else if (scr == OYK_SCR_MENU) {
         [s appendString:@"Node Menu Actions:\n\n"];
-        for (int i = 0; i < oyk_gui_node_menu_count(); ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+        for (int i = 0; i < oyk_gui_node_menu_count_ex(1, 0); ++i) {
+            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
             if (!mi) continue;
             if (mi->is_separator) [s appendString:@"  --------------------------------\n"];
-            else [s appendFormat:@"  %s\n", mi->label];
+            else [s appendFormat:@"  %s\n", mi->mac_label];
         }
     } else if (scr == OYK_SCR_BBS) {
-        [s appendFormat:@"Tabs: [2:BBS] Active\n\nBBS Enabled: true\nBBS Callsign: KR4OYK-1\nBBS Alias:    OYKBBS\nMail Path:    mail\n"];
+        [s appendFormat:@"Tabs: [BBS] Active\n\nBBS Enabled: true\nBBS Callsign: %s\nBBS Alias:    %s\nMail Path:    mail\n",
+                        OYK_FIXTURE_LOCAL_BBS, OYK_FIXTURE_LOCAL_BBS_AL];
     } else if (scr == OYK_SCR_CHAT) {
-        [s appendFormat:@"Tabs: [3:CHAT] Active\n\nChat Enabled: true\nChat Callsign: KR4OYK-2\nChat Alias:    OYKCHT\nTopic:         Lobby\n"];
+        [s appendFormat:@"Tabs: [CHAT] Active\n\nChat Enabled: true\nChat Callsign: %s\nChat Alias:    %s\nTopic:         Lobby\n",
+                        OYK_FIXTURE_LOCAL_CHAT, OYK_FIXTURE_LOCAL_CHAT_AL];
     } else if (scr == OYK_SCR_IFACES) {
-        [s appendFormat:@"Tabs: [4:Ifaces] Active\n\n  axudp0   axudp  127.0.0.1:10093   IN/OUT  SAME=N\n"];
+        [s appendFormat:@"Tabs: [Ifaces] Active\n\n  axudp0   axudp  127.0.0.1:10093   IN/OUT  SAME=N\n"];
     } else if (scr == OYK_SCR_RIG) {
-        [s appendFormat:@"Tabs: [6:Rig] Active\n\nHamlib Enabled: false\nHost: 127.0.0.1   Port: 4532\n"];
+        [s appendFormat:@"Tabs: [Rig] Active\n\nHamlib Enabled: false\nHost: 127.0.0.1   Port: 4532\n"];
     } else if (scr == OYK_SCR_PRINTER) {
-        [s appendFormat:@"Tabs: [7:Prn] Active\n\nProtocol: generic   Baud: 9600   Condensed: false\n"];
+        [s appendFormat:@"Tabs: [Printer] Active\n\nProtocol: generic   Baud: 9600   Condensed: false\n"];
     } else if (scr == OYK_SCR_ABOUT) {
-        [s appendString:[NSString stringWithUTF8String:oyk_gui_about_summary()]];
+        char abuf[1024];
+        oyk_gui_format_about_text(engine_->uses_portable_core() ? OYK_ABOUT_STD_CPP98 : OYK_ABOUT_STD_CPP20,
+                                  OYK_ABOUT_RADIO_STD, OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
+                                  abuf, sizeof(abuf));
+        [s appendString:[NSString stringWithUTF8String:abuf]];
     }
     delete snap;
     return s;
@@ -785,23 +799,16 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
     [themeDelBtn_ setAction:@selector(onThemeDeleteCustom:)];
     [cv addSubview:themeDelBtn_];
 
-    NSTextField* hint = [[[NSTextField alloc] initWithFrame:NSMakeRect(16, h - 66, w - 32, 18)] autorelease];
-    [hint setEditable:NO]; [hint setBezeled:NO]; [hint setDrawsBackground:NO];
-    [hint setFont:[NSFont systemFontOfSize:11.0]];
-    [hint setStringValue:@"Live preview repaints all windows. Built-in themes clone to custom on edit."];
-    [cv addSubview:hint];
-
-    NSTextField* hdr = [[[NSTextField alloc] initWithFrame:NSMakeRect(16, h - 90, w - 32, 18)] autorelease];
+    NSTextField* hdr = [[[NSTextField alloc] initWithFrame:NSMakeRect(16, h - 68, w - 32, 18)] autorelease];
     [hdr setEditable:NO]; [hdr setBezeled:NO]; [hdr setDrawsBackground:NO];
     [hdr setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
-    [hdr setStringValue:[NSString stringWithFormat:@"%-16s  %-14s  %-9s  %s",
+    [hdr setStringValue:[NSString stringWithFormat:@"%-20s  %-10s  %-8s",
                          oyk_gui_table_column(OYK_TBL_THEME, 0),
                          oyk_gui_table_column(OYK_TBL_THEME, 1),
-                         oyk_gui_table_column(OYK_TBL_THEME, 2),
-                         oyk_gui_table_column(OYK_TBL_THEME, 3)]];
+                         oyk_gui_table_column(OYK_TBL_THEME, 2)]];
     [cv addSubview:hdr];
 
-    NSScrollView* sv = [[[NSScrollView alloc] initWithFrame:NSMakeRect(16, 94, w - 32, h - 190)] autorelease];
+    NSScrollView* sv = [[[NSScrollView alloc] initWithFrame:NSMakeRect(16, 94, w - 32, h - 168)] autorelease];
     [sv setHasVerticalScroller:YES];
     [sv setBorderType:NSBezelBorder];
     CGFloat listH = OYK_THEME_COLOR_COUNT * 22.0 + 8.0;
@@ -814,17 +821,17 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
 
     for (int r = 0; r < OYK_THEME_COLOR_COUNT; ++r) {
         CGFloat ry = listH - 22.0 * (r + 1) - 4.0;
-        NSTextField* rowLbl = [[[NSTextField alloc] initWithFrame:NSMakeRect(6, ry, 420, 18)] autorelease];
+        NSTextField* rowLbl = [[[NSTextField alloc] initWithFrame:NSMakeRect(6, ry, 232, 18)] autorelease];
         [rowLbl setEditable:NO]; [rowLbl setBezeled:NO];
         [rowLbl setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
         [docView addSubview:rowLbl];
         [themeRoleLabels_ addObject:rowLbl];
 
-        OykColorSwatchView* sw = [[[OykColorSwatchView alloc] initWithFrame:NSMakeRect(436, ry + 1, 60, 16)] autorelease];
+        OykColorSwatchView* sw = [[[OykColorSwatchView alloc] initWithFrame:NSMakeRect(248, ry + 1, 60, 16)] autorelease];
         [docView addSubview:sw];
         [themeRoleSwatches_ addObject:sw];
 
-        NSButton* selBtn = [[[NSButton alloc] initWithFrame:NSMakeRect(506, ry - 2, 62, 20)] autorelease];
+        NSButton* selBtn = [[[NSButton alloc] initWithFrame:NSMakeRect(322, ry - 2, 62, 20)] autorelease];
         [selBtn setTitle:@"Select"];
         [selBtn setTag:r];
         [selBtn setTarget:self];
@@ -882,34 +889,37 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
 
 - (void)runUiCaptureTour {
     struct CapItem { int scr; int wiz_step; const char* flow; };
-    static const CapItem kFlows[23] = {
-        { OYK_SCR_MAIN,       0, "main"             },
-        { OYK_SCR_MENU,       0, "menu"             },
-        { OYK_SCR_SETTINGS,   0, "settings"         },
-        { OYK_SCR_BBS,        0, "settings_bbs"     },
-        { OYK_SCR_CHAT,       0, "settings_chat"    },
-        { OYK_SCR_IFACES,     0, "settings_ifaces"  },
-        { OYK_SCR_PEERS,      0, "peers"            },
-        { OYK_SCR_RIG,        0, "settings_rig"     },
-        { OYK_SCR_PRINTER,    0, "settings_printer" },
-        { OYK_SCR_ADD_IFACE,  0, "add_iface_1"      },
-        { OYK_SCR_ADD_IFACE,  1, "add_iface_2"      },
-        { OYK_SCR_ADD_IFACE,  2, "add_iface_3"      },
-        { OYK_SCR_ADD_IFACE,  3, "add_iface_4"      },
-        { OYK_SCR_EDIT_IFACE, 0, "edit_iface"       },
-        { OYK_SCR_EDIT_PEER,  0, "edit_peer"        },
-        { OYK_SCR_TERMINATE,  0, "terminate"        },
-        { OYK_SCR_BAN,        0, "ban"              },
-        { OYK_SCR_EXIT_PEERS, 0, "exit"             },
-        { OYK_SCR_THEME,      0, "settings_theme"   },
-        { OYK_SCR_TERMINAL,   0, "terminal"         },
-        { OYK_SCR_TERM_HELP,  0, "terminal_help"    },
-        { OYK_SCR_FILES,      0, "files"            },
-        { OYK_SCR_ABOUT,      0, "about"            }
+    static const CapItem kFlows[26] = {
+        { OYK_SCR_MAIN,          0, "main"             },
+        { OYK_SCR_MENU,          0, "menu"             },
+        { OYK_SCR_SETTINGS,      0, "settings"         },
+        { OYK_SCR_BBS,           0, "settings_bbs"     },
+        { OYK_SCR_CHAT,          0, "settings_chat"    },
+        { OYK_SCR_IFACES,        0, "settings_ifaces"  },
+        { OYK_SCR_PEERS,         0, "peers"            },
+        { OYK_SCR_RIG,           0, "settings_rig"     },
+        { OYK_SCR_PRINTER,       0, "settings_printer" },
+        { OYK_SCR_ADD_IFACE,     0, "add_iface_1"      },
+        { OYK_SCR_ADD_IFACE,     1, "add_iface_2"      },
+        { OYK_SCR_ADD_IFACE,     2, "add_iface_3"      },
+        { OYK_SCR_ADD_IFACE,     3, "add_iface_4"      },
+        { OYK_SCR_EDIT_IFACE,    0, "edit_iface"       },
+        { OYK_SCR_EDIT_PEER,     0, "edit_peer"        },
+        { OYK_SCR_BANS,          0, "bans"             },
+        { OYK_SCR_KICK,          0, "kick"             },
+        { OYK_SCR_BAN,           0, "ban"              },
+        { OYK_SCR_EXIT_PEERS,    0, "exit"             },
+        { OYK_SCR_THEME,         0, "settings_theme"   },
+        { OYK_SCR_TERMINAL,      0, "terminal"         },
+        { OYK_SCR_TERM_HELP,     0, "terminal_help"    },
+        { OYK_SCR_FILES,         0, "files"            },
+        { OYK_SCR_YAPP_UPLOAD,   0, "yapp_upload"      },
+        { OYK_SCR_YAPP_DOWNLOAD, 0, "yapp_download"    },
+        { OYK_SCR_ABOUT,         0, "about"            }
     };
     [self refreshConsole];
     [self captureWindow:mainWindow_ asFlow:@"main"];
-    for (int i = 1; i < 23; ++i) {
+    for (int i = 1; i < 26; ++i) {
         if (kFlows[i].scr == OYK_SCR_THEME) {
             NSWindow* tw = [self presentThemeSettingsWindow];
             int startCount = themePreviewCount_;
@@ -960,7 +970,8 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
         int scr = OYK_SCR_SETTINGS;
         if (act == OYK_ACT_LOCAL_TERM) scr = OYK_SCR_TERMINAL;
         else if (act == OYK_ACT_FILES) scr = OYK_SCR_FILES;
-        else if (act == OYK_ACT_TERMINATE) scr = OYK_SCR_TERMINATE;
+        else if (act == OYK_ACT_BANS) scr = OYK_SCR_BANS;
+        else if (act == OYK_ACT_KICK) scr = OYK_SCR_KICK;
         else if (act == OYK_ACT_BAN) scr = OYK_SCR_BAN;
         else if (act == OYK_ACT_RIG) scr = OYK_SCR_RIG;
         NSWindow* w = [self presentDialogScreen:scr bodyText:[self buildScreenText:scr] height:380.0];
@@ -1074,16 +1085,38 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
     [bannerLabel_ setAutoresizingMask:(NSViewWidthSizable | NSViewMinYMargin)];
     [[mainWindow_ contentView] addSubview:bannerLabel_];
 
-    consoleScrollView_ = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 12, 736, 464)];
+    consoleScrollView_ = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 36, 736, 440)];
     [consoleScrollView_ setHasVerticalScroller:YES];
     [consoleScrollView_ setAutoresizingMask:(NSViewWidthSizable | NSViewHeightSizable)];
-    consoleTextView_ = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 720, 464)];
+    consoleTextView_ = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 720, 440)];
     [consoleTextView_ setEditable:NO];
     [consoleTextView_ setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
     [consoleTextView_ setBackgroundColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_BG])];
     [consoleTextView_ setTextColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_FG])];
     [consoleScrollView_ setDocumentView:consoleTextView_];
     [[mainWindow_ contentView] addSubview:consoleScrollView_];
+
+    statusLabel_ = [[NSTextField alloc] initWithFrame:NSMakeRect(12, 10, 560, 20)];
+    [statusLabel_ setEditable:NO];
+    [statusLabel_ setBezeled:NO];
+    [statusLabel_ setDrawsBackground:YES];
+    [statusLabel_ setBackgroundColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_STATUS_BG])];
+    [statusLabel_ setTextColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_STATUS_FG])];
+    [statusLabel_ setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
+    [statusLabel_ setStringValue:@"Ready."];
+    [statusLabel_ setAutoresizingMask:(NSViewWidthSizable | NSViewMaxYMargin)];
+    [[mainWindow_ contentView] addSubview:statusLabel_];
+
+    incomingBadge_ = [[NSTextField alloc] initWithFrame:NSMakeRect(580, 10, 168, 20)];
+    [incomingBadge_ setEditable:NO];
+    [incomingBadge_ setBezeled:YES];
+    [incomingBadge_ setAlignment:NSCenterTextAlignment];
+    [incomingBadge_ setDrawsBackground:YES];
+    [incomingBadge_ setBackgroundColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_STATUS_BG])];
+    [incomingBadge_ setTextColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_STATUS_FG])];
+    [incomingBadge_ setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
+    [incomingBadge_ setAutoresizingMask:(NSViewMinXMargin | NSViewMaxYMargin)];
+    [[mainWindow_ contentView] addSubview:incomingBadge_];
 
     [self applyThemeToAllWindows];
     [mainWindow_ makeKeyAndOrderFront:nil];

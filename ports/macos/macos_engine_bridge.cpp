@@ -358,6 +358,7 @@ void OykMacOsEngine::get_snapshot(OykMacOsSnapshot* out) const {
     out->uptime_seconds = impl_->node.uptime_seconds();
     out->accept_incoming = impl_->node.accept_incoming();
     out->manual_deny_incoming = impl_->node.manual_deny_incoming();
+    out->status_level = impl_->node.status_level();
     out->active_connections = impl_->node.total_active_connections();
     out->iface_count = impl_->node.iface_count();
     for (int i = 0; i < out->iface_count && i < OYK_MAX_INTERFACES; ++i) {
@@ -468,6 +469,10 @@ void OykMacOsEngine::set_term_rx_callback(OykMacOsTermRxFn cb, void* ctx) {
 
 int OykMacOsEngine::terminate_session(oyk_u32 session_id, char* msg_out, size_t cap) {
     return impl_ ? impl_->node.terminate_session(session_id, msg_out, cap) : 0;
+}
+
+int OykMacOsEngine::kick_callsign(const char* call_spec, const char* reason, char* msg_out, size_t cap) {
+    return impl_ ? impl_->node.kick_callsign(call_spec, reason, msg_out, cap) : 0;
 }
 
 int OykMacOsEngine::ban_callsign(const char* call_spec, const char* lift_spec,
@@ -604,6 +609,7 @@ void OykMacOsEngine::get_snapshot(OykMacOsSnapshot* out) const {
     out->uptime_seconds = static_cast<oyk_u32>(snap.uptime_seconds);
     out->accept_incoming = snap.accept_incoming ? 1 : 0;
     out->manual_deny_incoming = snap.manual_deny_incoming ? 1 : 0;
+    out->status_level = snap.status_level;
     out->active_connections = static_cast<int>(snap.total_active_connections);
     out->iface_count = static_cast<int>(snap.interfaces.size());
     if (out->iface_count > OYK_MAX_INTERFACES) out->iface_count = OYK_MAX_INTERFACES;
@@ -752,6 +758,15 @@ int OykMacOsEngine::terminate_session(oyk_u32 session_id, char* msg_out, size_t 
     if (!impl_ || !impl_->engine) return 0;
     std::string msg;
     bool ok = impl_->engine->terminate_session(session_id, &msg);
+    mb_copy(msg_out, cap, msg.c_str());
+    return ok ? 1 : 0;
+}
+
+int OykMacOsEngine::kick_callsign(const char* call_spec, const char* reason, char* msg_out, size_t cap) {
+    if (!impl_ || !impl_->engine) return 0;
+    std::string msg;
+    bool ok = impl_->engine->kick_callsign(
+        call_spec ? call_spec : "", reason ? reason : "KICKED BY OPERATOR", &msg);
     mb_copy(msg_out, cap, msg.c_str());
     return ok ? 1 : 0;
 }

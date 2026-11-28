@@ -3,6 +3,7 @@
 
 #include "os2_net.hpp"
 #include "oyk_gui.hpp"
+#include "oyk_meta.h"
 #include "oyk_portable.hpp"
 #include "resource.h"
 
@@ -54,16 +55,43 @@ static MRESULT EXPENTRY AboutDlgProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp
             /* Brand contract: solid emblem on left, About text left-aligned in right column */
             WinDrawPointer(hps, 16, rc.yTop - 64, g_pm_icon, DP_NORMAL);
         }
+        char abuf[1024];
+        oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                  OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
+                                  abuf, sizeof(abuf));
         POINTL pt;
         pt.x = 64;
-        pt.y = rc.yTop - 32;
-        GpiCharStringAt(hps, &pt, 32, (PCH)"OYK Packet Node (OS/2 2.0+ PM)  ");
-        pt.y -= 18;
-        GpiCharStringAt(hps, &pt, 32, (PCH)oyk_gui_about_summary());
+        pt.y = rc.yTop - 26;
+        const char* p = abuf;
+        while (*p && pt.y > 24) {
+            const char* nl = strchr(p, '\n');
+            LONG len = nl ? static_cast<LONG>(nl - p) : static_cast<LONG>(strlen(p));
+            if (len > 0) GpiCharStringAt(hps, &pt, len, (PCH)p);
+            pt.y -= 14;
+            if (!nl) break;
+            p = nl + 1;
+        }
         WinEndPaint(hps);
         return (MRESULT)0;
     }
-    return WinDefDlgProc(hwnd, msg, mp1, mp2);
+    return OykPmModalDlgProc(hwnd, msg, mp1, mp2);
+}
+
+static MRESULT EXPENTRY BansDlgProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2) {
+    if (msg == WM_INITDLG && g_pm_node) {
+        HWND lb = WinWindowFromID(hwnd, IDC_BANS_LIST);
+        for (int i = 0; i < g_pm_node->ban_count(); ++i) {
+            WinSendMsg(lb, LM_INSERTITEM, (MPARAM)LIT_END,
+                       (MPARAM)g_pm_node->ban_entry(i).key);
+        }
+    } else if (msg == WM_COMMAND) {
+        USHORT cmd = SHORT1FROMMP(mp1);
+        if (cmd == IDC_BANS_KICK || cmd == IDC_BANS_BAN) {
+            WinDlgBox(HWND_DESKTOP, hwnd, OykPmModalDlgProc, NULLHANDLE, IDD_BAN, NULL);
+            return (MRESULT)TRUE;
+        }
+    }
+    return OykPmModalDlgProc(hwnd, msg, mp1, mp2);
 }
 
 static MRESULT EXPENTRY MainWndProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2) {
@@ -91,11 +119,11 @@ static MRESULT EXPENTRY MainWndProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2
         case IDM_TERMINAL:
             pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_TERMINAL);
             return (MRESULT)0;
-        case IDM_TERMINATE:
-            pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_TERMINATE);
+        case IDM_BANS:
+            pm_run_modal_dlg(hwnd, BansDlgProc, IDD_BANS);
             return (MRESULT)0;
-        case IDM_BAN:
-            pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_BAN);
+        case IDM_WIN_MAIN:
+            WinSetActiveWindow(HWND_DESKTOP, WinQueryWindow(hwnd, QW_PARENT));
             return (MRESULT)0;
         case IDM_EXIT:
             WinPostMsg(hwnd, WM_CLOSE, 0, 0);
@@ -127,6 +155,17 @@ static MRESULT EXPENTRY MainWndProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2
             pt.x = 10;
             pt.y = rc.yTop - 24;
             GpiCharStringAt(hps, &pt, (LONG)strlen(hdr), (PCH)hdr);
+            /* Bottom status bar: severity left, incoming pill right */
+            int slvl = g_pm_node->status_level();
+            const char* stxt = oyk_gui_status_text(slvl);
+            const char* pill = oyk_gui_format_incoming_pill(g_pm_node->accept_incoming(), 0);
+            pt.x = 10;
+            pt.y = 10;
+            GpiSetColor(hps, (slvl >= 2) ? CLR_RED : ((slvl == 1) ? CLR_BROWN : CLR_BLACK));
+            GpiCharStringAt(hps, &pt, (LONG)strlen(stxt), (PCH)stxt);
+            pt.x = (rc.xRight > 160) ? (rc.xRight - 150) : 120;
+            GpiSetColor(hps, g_pm_node->accept_incoming() ? CLR_DARKGREEN : CLR_RED);
+            GpiCharStringAt(hps, &pt, (LONG)strlen(pill), (PCH)pill);
         }
         WinEndPaint(hps);
         return (MRESULT)0;
@@ -162,7 +201,7 @@ int main(int argc, char** argv) {
 
     WinRegisterClass(hab, (PSZ)"OykOs2PmClass", MainWndProc, CS_SIZEREDRAW, 0);
     hwndFrame = WinCreateStdWindow(HWND_DESKTOP, WS_VISIBLE, &flFrameFlags,
-                                   (PSZ)"OykOs2PmClass", (PSZ)"OYK Packet Node (OS/2 PM)",
+                                   (PSZ)"OykOs2PmClass", (PSZ)OYK_PRODUCT_NAME,
                                    0, NULLHANDLE, IDI_OYK_NODE, &hwndClient);
     if (hwndFrame != NULLHANDLE) {
         QMSG qmsg;

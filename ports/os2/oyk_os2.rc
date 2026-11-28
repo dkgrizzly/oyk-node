@@ -17,29 +17,33 @@ BEGIN
         MENUITEM "Manage ~Files Area...",        IDM_FILES
         MENUITEM "~Radio Control...",            IDM_RIG_CONTROL
         MENUITEM "~Settings...",                 IDM_SETTINGS
-        MENUITEM "~Add Interface...",            IDM_ADD_IFACE
-        MENUITEM "~Terminate Connection...",     IDM_TERMINATE
-        MENUITEM "~Ban / Unban Callsign...",     IDM_BAN
+        MENUITEM "~Kick / Ban Users...",         IDM_BANS
         MENUITEM SEPARATOR
         MENUITEM "E~xit",                        IDM_EXIT
     END
+    SUBMENU "~Window", 15
+    BEGIN
+        MENUITEM "~Operator Console",            IDM_WIN_MAIN
+    END
     SUBMENU "~Help", 20
     BEGIN
-        MENUITEM "~About OYK-Node...",           IDM_ABOUT
+        MENUITEM "~About...",                    IDM_ABOUT
     END
 END
 
 DLGTEMPLATE IDD_SETTINGS
 BEGIN
-    DIALOG "Node Settings", IDD_SETTINGS, 20, 20, 260, 196, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
+    DIALOG "Node Settings", IDD_SETTINGS, 20, 20, 260, 212, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
     BEGIN
-        LTEXT "Node Callsign:", -1, 10, 166, 80, 10
-        ENTRYFIELD "", IDC_SET_CALLSIGN, 96, 166, 80, 10, ES_MARGIN
-        LTEXT "Node Alias:", -1, 10, 148, 80, 10
-        ENTRYFIELD "", IDC_SET_ALIAS, 96, 148, 80, 10, ES_MARGIN
+        LTEXT "Node Callsign:", -1, 10, 182, 80, 10
+        ENTRYFIELD "", IDC_SET_CALLSIGN, 96, 182, 80, 10, ES_MARGIN
+        LTEXT "Node Alias:", -1, 10, 164, 80, 10
+        ENTRYFIELD "", IDC_SET_ALIAS, 96, 164, 80, 10, ES_MARGIN
+        LTEXT "Terminal SSID (0-15):", -1, 10, 146, 84, 10
+        ENTRYFIELD "", IDC_SET_TERM_SSID, 96, 146, 34, 10, ES_MARGIN
         AUTOCHECKBOX "Accept Incoming Connections", IDC_SET_INCOMING, 10, 128, 180, 12
-        AUTOCHECKBOX "Enable Internal BBS (-11)", IDC_SET_BBS_EN, 10, 112, 180, 12
-        AUTOCHECKBOX "Enable Multi-User CHAT (-12)", IDC_SET_CHAT_EN, 10, 96, 180, 12
+        AUTOCHECKBOX "Enable Internal BBS", IDC_SET_BBS_EN, 10, 112, 180, 12
+        AUTOCHECKBOX "Enable Multi-User CHAT", IDC_SET_CHAT_EN, 10, 96, 180, 12
         AUTOCHECKBOX "Enable Rig Control (rigctld)", IDC_SET_RIG_EN, 10, 80, 180, 12
         AUTOCHECKBOX "Enable Direct Printer Log", IDC_SET_PRN_EN, 10, 64, 180, 12
         LTEXT "Theme:", -1, 10, 42, 42, 10
@@ -88,24 +92,49 @@ BEGIN
     END
 END
 
-DLGTEMPLATE IDD_TERMINATE
+DLGTEMPLATE IDD_BANS
 BEGIN
-    DIALOG "Terminate Active Connection", IDD_TERMINATE, 24, 24, 240, 130, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
+    DIALOG "Existing Bans", IDD_BANS, 24, 24, 260, 150, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
     BEGIN
-        LISTBOX IDC_TERM_LIST, 10, 34, 220, 80
-        DEFPUSHBUTTON "Terminate", DID_OK, 110, 10, 56, 14
-        PUSHBUTTON "Cancel", DID_CANCEL, 174, 10, 56, 14
+        LISTBOX IDC_BANS_LIST, 10, 34, 240, 100
+        PUSHBUTTON "Unban", IDC_BANS_UNBAN, 10, 10, 50, 14
+        PUSHBUTTON "Kick...", IDC_BANS_KICK, 66, 10, 50, 14
+        PUSHBUTTON "Ban...", IDC_BANS_BAN, 122, 10, 50, 14
+        DEFPUSHBUTTON "Close", DID_CANCEL, 194, 10, 56, 14
     END
 END
 
 DLGTEMPLATE IDD_BAN
 BEGIN
-    DIALOG "Ban / Unban Callsign", IDD_BAN, 24, 24, 260, 160, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
+    DIALOG "Kick / Ban Callsign", IDD_BAN, 24, 24, 270, 186, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
     BEGIN
-        ENTRYFIELD "", IDC_BAN_CALL, 10, 132, 90, 10, ES_MARGIN
-        AUTOCHECKBOX "Hard Ban", IDC_BAN_HARD, 110, 130, 70, 12
-        AUTOCHECKBOX "Allow Appeal", IDC_BAN_APPEAL, 184, 130, 70, 12
-        LISTBOX IDC_BAN_LIST, 10, 34, 240, 86
-        DEFPUSHBUTTON "Close", DID_OK, 194, 10, 56, 14
+        LISTBOX IDC_KB_USERS, 10, 108, 250, 62
+        ENTRYFIELD "", IDC_BAN_CALL, 10, 88, 100, 10, ES_MARGIN
+        ENTRYFIELD "", IDC_BAN_REASON, 10, 68, 250, 10, ES_MARGIN
+        AUTOCHECKBOX "Hard Ban", IDC_BAN_HARD, 10, 48, 70, 12
+        AUTOCHECKBOX "Allow Appeal", IDC_BAN_APPEAL, 86, 48, 80, 12
+        ENTRYFIELD "", IDC_BAN_LIFT, 172, 48, 88, 10, ES_MARGIN
+        DEFPUSHBUTTON "Confirm", DID_OK, 140, 10, 56, 14
+        PUSHBUTTON "Cancel", DID_CANCEL, 202, 10, 56, 14
+    END
+END
+
+DLGTEMPLATE IDD_YAPP_UP
+BEGIN
+    DIALOG "YAPP Upload - Select File", IDD_YAPP_UP, 30, 30, 240, 90, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
+    BEGIN
+        LTEXT "files/bulletins/welcome.txt", -1, 10, 54, 220, 12
+        DEFPUSHBUTTON "Send File", DID_OK, 114, 10, 56, 14
+        PUSHBUTTON "Cancel", DID_CANCEL, 176, 10, 54, 14
+    END
+END
+
+DLGTEMPLATE IDD_YAPP_DL
+BEGIN
+    DIALOG "YAPP Download Transfer", IDD_YAPP_DL, 30, 30, 240, 90, WS_VISIBLE, FCF_SYSMENU | FCF_TITLEBAR
+    BEGIN
+        LTEXT "Receiving: fieldday_log.txt -> incoming/fieldday_log.txt", -1, 10, 56, 220, 12
+        LTEXT "Progress: 64% (16384 / 25600 bytes)", -1, 10, 38, 220, 12
+        DEFPUSHBUTTON "Cancel", DID_CANCEL, 176, 10, 54, 14
     END
 END

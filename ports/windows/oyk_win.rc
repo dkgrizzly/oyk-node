@@ -21,57 +21,61 @@ BEGIN
         MENUITEM "Manage &Files Area...",        IDM_APPROVE_FILES
         MENUITEM "&Radio Control...",            IDM_RIG_CONTROL
         MENUITEM "&Settings...",                 IDM_SETTINGS
-        MENUITEM "&Terminate Connection...",     IDM_TERMINATE
-        MENUITEM "&Ban / Unban Callsign...",     IDM_BAN
+        MENUITEM "&Kick / Ban Users...",         IDM_BANS
         MENUITEM SEPARATOR
         MENUITEM "E&xit",                        IDM_EXIT
     END
+    POPUP "&Window"
+    BEGIN
+        MENUITEM "&Main Console",                IDM_WIN_MAIN
+    END
     POPUP "&Help"
     BEGIN
-        MENUITEM "&About OYK-Node...",           IDM_ABOUT
+        MENUITEM "&About...",                    IDM_ABOUT
     END
 END
 
-IDD_TERMINATE DIALOG 20, 20, 260, 140
+IDD_BANS DIALOG 20, 20, 300, 176
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Terminate Active Connection"
+CAPTION "Existing Bans"
 FONT 8, "MS Sans Serif"
 BEGIN
-    LTEXT           "Select an active connection to terminate:", -1, 8, 8, 244, 10
-    LISTBOX         IDC_TERM_LIST, 8, 22, 244, 88, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
-    DEFPUSHBUTTON   "Terminate", IDOK, 134, 118, 56, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 196, 118, 56, 14
+    LTEXT           "Existing Bans:", -1, 8, 8, 140, 10
+    LISTBOX         IDC_BANS_LIST, 8, 20, 284, 124, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    PUSHBUTTON      "&Unban", IDC_BANS_UNBAN, 8, 154, 54, 14
+    PUSHBUTTON      "&Kick...", IDC_BANS_KICK, 66, 154, 54, 14
+    PUSHBUTTON      "&Ban...", IDC_BANS_BAN, 124, 154, 54, 14
+    DEFPUSHBUTTON   "Close", IDCANCEL, 236, 154, 56, 14
 END
 
-IDD_BAN DIALOG 20, 20, 296, 224
+IDD_BAN DIALOG 20, 20, 304, 212
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Ban / Unban Callsign (banlist.cfg)"
+CAPTION "Ban Callsign"
 FONT 8, "MS Sans Serif"
 BEGIN
-    LTEXT           "Callsign:", -1, 8, 10, 40, 10
-    EDITTEXT        IDC_BAN_CALL, 52, 8, 84, 12, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
-    CHECKBOX        "Hard Ban", IDC_BAN_HARD, 146, 9, 55, 10, BS_AUTOCHECKBOX | WS_TABSTOP
-    CHECKBOX        "Appeal Allowed", IDC_BAN_APPEAL, 206, 9, 78, 10, BS_AUTOCHECKBOX | WS_TABSTOP
+    LTEXT           "Active Inbound Users (Callsign / Since):", -1, 8, 8, 220, 10
+    LISTBOX         IDC_KB_USERS, 8, 20, 288, 74, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
 
-    LTEXT           "Lift At:", -1, 8, 28, 40, 10
-    EDITTEXT        IDC_BAN_LIFT, 52, 26, 94, 12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
-    LTEXT           "(permanent, 30m, 12h, 7d, YYYY-MM-DD)", -1, 152, 28, 138, 10
+    LTEXT           "Callsign:", -1, 8, 102, 46, 10
+    EDITTEXT        IDC_BAN_CALL, 58, 100, 106, 12, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
 
-    LTEXT           "Reason:", -1, 8, 46, 40, 10
-    EDITTEXT        IDC_BAN_REASON, 52, 44, 236, 12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT           "Reason:", -1, 8, 120, 46, 10
+    EDITTEXT        IDC_BAN_REASON, 58, 118, 238, 12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
 
-    PUSHBUTTON      "&Ban Callsign", IDC_BAN_ADD, 52, 62, 72, 14
-    PUSHBUTTON      "&Unban Selected", IDC_BAN_REMOVE, 132, 62, 76, 14
+    LTEXT           "Ban Type:", IDC_KB_L_TYPE, 8, 138, 46, 10
+    COMBOBOX        IDC_BAN_TYPE, 58, 136, 72, 48, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Duration:", IDC_KB_L_LIFT, 138, 138, 34, 10
+    EDITTEXT        IDC_BAN_LIFT, 174, 136, 122, 12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    CHECKBOX        "Appeal Allowed", IDC_BAN_APPEAL, 58, 154, 90, 11, BS_AUTOCHECKBOX | WS_TABSTOP
 
-    LTEXT           "Active Bans:", -1, 8, 82, 120, 10
-    LISTBOX         IDC_BAN_LIST, 8, 94, 280, 102, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
-
-    DEFPUSHBUTTON   "Close", IDCANCEL, 232, 202, 56, 14
+    LTEXT           "", IDC_KB_ERR, 8, 170, 288, 10
+    DEFPUSHBUTTON   "&Ban", IDOK, 178, 188, 56, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 240, 188, 56, 14
 END
 
 IDD_TERMINAL DIALOG 12, 12, 360, 232
 STYLE WS_OVERLAPPEDWINDOW
-CAPTION "OYK Local Packet Terminal (YAPP)"
+CAPTION "Local Terminal"
 FONT 8, "MS Sans Serif"
 BEGIN
     LTEXT           "Port:", IDC_LTERM_LBL_PORT, 6, 9, 20, 10
@@ -117,7 +121,7 @@ END
 
 IDD_SETTINGS DIALOG 12, 12, 348, 238
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "OYK Node Settings"
+CAPTION "Node Settings"
 FONT 8, "MS Sans Serif"
 BEGIN
     /* Top Tab Bar matching 8 canonical Settings tabs */
@@ -136,7 +140,9 @@ BEGIN
     LTEXT           "Node Callsign (CALL-SSID):", IDC_SET_L_CALL, 14, 36, 92, 10
     EDITTEXT        IDC_SET_CALL, 110, 34, 110, 13, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
     LTEXT           "Node Alias:", IDC_SET_L_ALIAS, 14, 53, 92, 10
-    EDITTEXT        IDC_SET_ALIAS, 110, 51, 110, 13, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    EDITTEXT        IDC_SET_ALIAS, 110, 51, 88, 13, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT           "Terminal SSID (0-15):", IDC_SET_L_TSSID, 204, 53, 78, 10
+    EDITTEXT        IDC_SET_TERM_SSID, 286, 51, 36, 13, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
     LTEXT           "Welcome Message:", IDC_SET_L_WELC, 14, 70, 92, 10
     EDITTEXT        IDC_SET_WELCOME, 110, 68, 224, 13, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
     LTEXT           "Info Message:", IDC_SET_L_INFO, 14, 87, 92, 10
@@ -225,8 +231,8 @@ BEGIN
     LTEXT           "Theme:", IDC_TH_L_COMBO, 14, 38, 30, 10
     COMBOBOX        IDC_TH_COMBO, 48, 36, 206, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON      "Delete Custom", IDC_TH_DEL, 260, 35, 74, 14
-    LTEXT           "Built-in dark/light/native are never saved; editing clones custom-dark/light.", IDC_TH_HINT, 14, 54, 320, 10
-    LISTBOX         IDC_TH_LIST, 14, 68, 320, 110, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT           "Role                     Color       Preview", IDC_TH_COLHDR, 14, 55, 320, 10
+    LISTBOX         IDC_TH_LIST, 14, 67, 320, 111, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP
     LTEXT           "Color (#RRGGBB):", IDC_TH_L_HEX, 14, 186, 58, 10
     EDITTEXT        IDC_TH_HEX, 74, 184, 62, 13, ES_UPPERCASE | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
     CONTROL         "", IDC_TH_PREVIEW, "STATIC", SS_BLACKFRAME, 142, 184, 24, 13
@@ -368,14 +374,14 @@ BEGIN
     PUSHBUTTON      "Cancel", IDCANCEL, 222, 66, 58, 15
 END
 
-IDD_ABOUT DIALOG 24, 24, 316, 122
+IDD_ABOUT DIALOG 24, 24, 344, 178
 STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "About OYK Amateur Radio Packet Node"
+CAPTION "About OYK NODE"
 FONT 8, "MS Sans Serif"
 BEGIN
     ICON            IDI_OYK_NODE, IDC_ABOUT_LOGO, 12, 14, 44, 44
-    LTEXT           "", IDC_ABOUT_TEXT, 66, 12, 238, 78
-    DEFPUSHBUTTON   "OK", IDOK, 252, 98, 52, 15
+    LTEXT           "", IDC_ABOUT_TEXT, 66, 12, 266, 136
+    DEFPUSHBUTTON   "OK", IDOK, 280, 154, 52, 15
 END
 
 IDD_TERM_HELP DIALOG 24, 24, 316, 198
@@ -396,4 +402,25 @@ BEGIN
     EDITTEXT        IDC_FMP_EDIT, 8, 24, 208, 13, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
     DEFPUSHBUTTON   "OK", IDOK, 102, 48, 54, 15
     PUSHBUTTON      "Cancel", IDCANCEL, 162, 48, 54, 15
+END
+
+IDD_YAPP_UP DIALOG 24, 24, 260, 82
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "YAPP Upload - Select File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Select local file to send via YAPP:", -1, 8, 10, 244, 10
+    EDITTEXT        IDC_YUP_PATH, 8, 24, 244, 13, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    DEFPUSHBUTTON   "&Send File", IDOK, 134, 58, 58, 15
+    PUSHBUTTON      "Cancel", IDCANCEL, 198, 58, 54, 15
+END
+
+IDD_YAPP_DL DIALOG 24, 24, 260, 76
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "YAPP Download"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "", IDC_YDN_FILE, 8, 10, 244, 12
+    LTEXT           "", IDC_YDN_STATUS, 8, 28, 244, 12
+    DEFPUSHBUTTON   "Cancel", IDCANCEL, 198, 52, 54, 15
 END

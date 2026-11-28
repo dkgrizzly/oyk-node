@@ -13,10 +13,13 @@
 #define IDM_APPROVE_FILES   207
 #define IDM_RIG_CONTROL     209
 #define IDM_SETTINGS        208
-#define IDM_TERMINATE       204
-#define IDM_BAN             205
+#define IDM_BANS            205
 #define IDM_EXIT            206
 #define IDM_ABOUT           212
+#define IDM_WIN_MAIN        230
+#define IDM_WIN_TERM        231
+#define IDM_WIN_YAPP_UP     232
+#define IDM_WIN_YAPP_DL     233
 
 /* Main Window Control IDs */
 #define IDC_HEADER_TEXT     301
@@ -28,18 +31,22 @@
 #define IDC_STATUS_TEXT     307
 
 /* Modal Dialog IDs */
-#define IDD_TERMINATE       401
-#define IDC_TERM_LIST       402
+#define IDD_BANS            401
+#define IDC_BANS_LIST       402
+#define IDC_BANS_UNBAN      403
+#define IDC_BANS_KICK       404
+#define IDC_BANS_BAN        405
 
 #define IDD_BAN             410
 #define IDC_BAN_CALL        411
 #define IDC_BAN_REASON      412
-#define IDC_BAN_HARD        413
+#define IDC_BAN_TYPE        413
 #define IDC_BAN_APPEAL      414
-#define IDC_BAN_LIST        415
-#define IDC_BAN_ADD         416
-#define IDC_BAN_REMOVE      417
+#define IDC_KB_ERR          415
+#define IDC_KB_L_TYPE       416
+#define IDC_KB_L_LIFT       417
 #define IDC_BAN_LIFT        418
+#define IDC_KB_USERS        419
 
 #define IDD_TERMINAL        420
 #define IDC_LTERM_PORT      421
@@ -100,6 +107,8 @@
 #define IDC_SET_PR_FILE     512
 #define IDC_SET_L_THFILE    515
 #define IDC_SET_TH_FILE     516
+#define IDC_SET_L_TSSID     517
+#define IDC_SET_TERM_SSID   518
 #define IDC_SET_ACCEPT      464
 
 #define IDC_SET_BBS_EN      465
@@ -256,7 +265,7 @@
 #define IDC_TH_L_HEX        649
 #define IDC_TH_COMBO        651
 #define IDC_TH_DEL          652
-#define IDC_TH_HINT         653
+#define IDC_TH_COLHDR       653
 #define IDC_TH_LIST         654
 #define IDC_TH_HEX          655
 #define IDC_TH_PICK         656
@@ -285,5 +294,12 @@
 #define IDD_FM_PROMPT       680
 #define IDC_FMP_LABEL       681
 #define IDC_FMP_EDIT        682
+
+/* YAPP Transfer Capture / Progress Dialogs */
+#define IDD_YAPP_UP         684
+#define IDC_YUP_PATH        685
+#define IDD_YAPP_DL         686
+#define IDC_YDN_FILE        687
+#define IDC_YDN_STATUS      688
 
 #endif /* OYK_WIN_RESOURCE_H */

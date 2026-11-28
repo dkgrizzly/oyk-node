@@ -28,6 +28,7 @@
 #include "../compat/oyk_printer.hpp"
 #include "../compat/oyk_term.hpp"
 #include "../compat/oyk_gui.hpp"
+#include "../compat/oyk_meta.h"
 #include "resource.h"
 #include "win_service.hpp"
 
@@ -901,15 +902,22 @@ static void refresh_gui() {
     char call_s[16];
     oyk_format_callsign(&g_node.config().callsign, call_s, sizeof(call_s));
 
-    sprintf(buf, "OYK PACKET NODE: %s  |  Uptime: %lus  |  Active Connections: %d  |  Banned: %d",
+    sprintf(buf, "%s: %s  |  Uptime: %lus  |  Active Connections: %d",
+            OYK_PRODUCT_NAME,
             call_s,
             static_cast<unsigned long>(g_node.uptime_seconds()),
-            g_node.total_active_connections(),
-            g_node.ban_count());
+            g_node.total_active_connections());
     update_static_text(g_ctl_header, g_last_header, sizeof(g_last_header), buf);
 
     update_static_text(g_ctl_badge, g_last_badge, sizeof(g_last_badge),
                        oyk_gui_format_incoming_pill(g_node.accept_incoming(), 0));
+    {
+        int slvl = g_node.status_level();
+        if (slvl > 0 || strcmp(g_status_msg, "Ready.") == 0 ||
+            strcmp(g_status_msg, "Warning!") == 0 || strcmp(g_status_msg, "Error!") == 0) {
+            set_status(oyk_gui_status_text(slvl));
+        }
+    }
 
     /* Radio Interfaces (active connections per interface) */
     int n = 0;
@@ -1083,64 +1091,6 @@ static void win_capture_hwnd_bmp(HWND hwnd, const char* tag) {
 }
 #endif
 
-OYK_DLG_RET TerminateDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
-    (void)lp;
-    static oyk_u32 s_ids[OYK_MAX_SESSIONS];
-    static int s_count = 0;
-
-    switch (msg) {
-        case WM_INITDIALOG: {
-            HWND lb = GetDlgItem(hdlg, IDC_TERM_LIST);
-            s_count = 0;
-            for (int i = 0; i < g_node.max_sessions(); ++i) {
-                const OykSession& s = g_node.session_slot(i);
-                if (s.state == OYK_SESS_CONNECTED) {
-                    char cs[12], row[80];
-                    oyk_format_callsign(&s.remote_call, cs, sizeof(cs));
-                    sprintf(row, "#%lu  %s on %s", static_cast<unsigned long>(s.id),
-                            cs, (s.iface_idx >= 0) ? g_node.iface(s.iface_idx).cfg.id : "local");
-                    SendMessage(lb, LB_ADDSTRING, 0, OYK_LPARAM_STR(row));
-                    s_ids[s_count++] = s.id;
-                }
-            }
-            if (s_count > 0) SendMessage(lb, LB_SETCURSEL, 0, 0);
-#if defined(_WIN32) && !defined(OYK_WIN16)
-            if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
-#endif
-            return TRUE;
-        }
-#if defined(_WIN32) && !defined(OYK_WIN16)
-        case WM_TIMER:
-            if (wp == 99) {
-                KillTimer(hdlg, 99);
-                win_capture_hwnd_bmp(hdlg, "terminate");
-                EndDialog(hdlg, IDCANCEL);
-                return TRUE;
-            }
-            break;
-#endif
-        case WM_COMMAND: {
-            WORD id = OYK_CMD_ID(wp, lp);
-            if (id == IDOK) {
-                int sel = static_cast<int>(SendDlgItemMessage(hdlg, IDC_TERM_LIST, LB_GETCURSEL, 0, 0));
-                if (sel >= 0 && sel < s_count) {
-                    char fb[96];
-                    g_node.terminate_session(s_ids[sel], fb, sizeof(fb));
-                    set_status(fb);
-                }
-                EndDialog(hdlg, IDOK);
-                return TRUE;
-            }
-            if (id == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
-                return TRUE;
-            }
-            break;
-        }
-    }
-    return FALSE;
-}
-
 static void fill_ban_listbox(HWND lb) {
     SendMessage(lb, LB_RESETCONTENT, 0, 0);
     for (int i = 0; i < g_node.ban_count(); ++i) {
@@ -1153,14 +1103,228 @@ static void fill_ban_listbox(HWND lb) {
     }
 }
 
-OYK_DLG_RET BanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
+static int               g_kb_mode_ban = 1;
+static OykKickBanPicker  g_kb_picker;
+static HWND              g_kb_dlg = NULL;
+static OykWndProcPtr     g_kb_orig_call_proc = NULL;
+static OykWndProcPtr     g_kb_orig_list_proc = NULL;
+static int               g_kb_updating = 0;
+
+static void kb_sync_ui(HWND hdlg, int sync_edit) {
+    HWND lb = GetDlgItem(hdlg, IDC_KB_USERS);
+    HWND ed = GetDlgItem(hdlg, IDC_BAN_CALL);
+    if (lb) {
+        SendMessage(lb, LB_SETCURSEL,
+                    (g_kb_picker.selected_idx >= 0)
+                        ? static_cast<WPARAM>(g_kb_picker.selected_idx)
+                        : static_cast<WPARAM>(-1),
+                    0);
+    }
+    if (sync_edit && ed) {
+        g_kb_updating = 1;
+        SetWindowText(ed, g_kb_picker.input);
+        if (g_kb_picker.sel_end > g_kb_picker.cursor) {
+            OYK_EDIT_SETSEL(ed, g_kb_picker.cursor, g_kb_picker.sel_end);
+        } else {
+            OYK_EDIT_SETSEL(ed, g_kb_picker.cursor, g_kb_picker.cursor);
+        }
+        g_kb_updating = 0;
+    }
+}
+
+OYK_WND_RET KbCallSubProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SETFOCUS) {
+        oyk_kb_set_focus(&g_kb_picker, OYK_KB_FOCUS_CALLSIGN);
+    } else if (msg == WM_KEYDOWN && g_kb_dlg) {
+        if (wp == VK_UP) {
+            oyk_kb_on_arrow(&g_kb_picker, -1);
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+        if (wp == VK_DOWN) {
+            oyk_kb_on_arrow(&g_kb_picker, 1);
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+        if (wp == VK_BACK || wp == VK_DELETE) {
+            oyk_kb_on_delete(&g_kb_picker, (wp == VK_BACK) ? 1 : 0);
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+    } else if (msg == WM_CHAR && g_kb_dlg) {
+        int ch = static_cast<int>(wp & 0xFF);
+        if (ch >= 32 && ch < 127) {
+            oyk_kb_on_char(&g_kb_picker, static_cast<char>(ch));
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+    }
+    if (g_kb_orig_call_proc) {
+        return CallWindowProc(g_kb_orig_call_proc, hwnd, msg, wp, lp);
+    }
+    return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+OYK_WND_RET KbUsersSubProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SETFOCUS) {
+        oyk_kb_set_focus(&g_kb_picker, OYK_KB_FOCUS_LIST);
+    } else if (msg == WM_KEYDOWN && g_kb_dlg) {
+        if (wp == VK_UP) {
+            oyk_kb_on_arrow(&g_kb_picker, -1);
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+        if (wp == VK_DOWN) {
+            oyk_kb_on_arrow(&g_kb_picker, 1);
+            kb_sync_ui(g_kb_dlg, 1);
+            return 0;
+        }
+    }
+    if (g_kb_orig_list_proc) {
+        return CallWindowProc(g_kb_orig_list_proc, hwnd, msg, wp, lp);
+    }
+    return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+OYK_DLG_RET KickBanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
+    (void)lp;
+    switch (msg) {
+        case WM_INITDIALOG: {
+            g_kb_dlg = hdlg;
+            oyk_kb_init(&g_kb_picker,
+                        g_kb_mode_ban ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK,
+                        6);
+            oyk_kb_populate_from_portable(&g_kb_picker, &g_node);
+            SetWindowText(hdlg, oyk_gui_screen_title(g_kb_mode_ban ? OYK_SCR_BAN : OYK_SCR_KICK));
+            SetDlgItemText(hdlg, IDOK, g_kb_mode_ban ? "&Ban" : "&Kick");
+            SetDlgItemText(hdlg, IDC_BAN_REASON, g_kb_picker.reason);
+            SetDlgItemText(hdlg, IDC_KB_ERR, "");
+            {
+                HWND lb = GetDlgItem(hdlg, IDC_KB_USERS);
+                HWND ed = GetDlgItem(hdlg, IDC_BAN_CALL);
+                if (lb) {
+                    SendMessage(lb, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
+                    SendMessage(lb, LB_RESETCONTENT, 0, 0);
+                    for (int i = 0; i < g_kb_picker.user_count; ++i) {
+                        char row[64];
+                        sprintf(row, "%-12s  %s",
+                                g_kb_picker.users[i].callsign,
+                                g_kb_picker.users[i].since_hms);
+                        SendMessage(lb, LB_ADDSTRING, 0, OYK_LPARAM_STR(row));
+                    }
+                    g_kb_orig_list_proc = OYK_SET_WNDPROC(lb, KbUsersSubProc);
+                }
+                if (ed) {
+                    g_kb_orig_call_proc = OYK_SET_WNDPROC(ed, KbCallSubProc);
+                }
+            }
+            {
+                HWND tcb = GetDlgItem(hdlg, IDC_BAN_TYPE);
+                if (tcb) {
+                    SendMessage(tcb, CB_RESETCONTENT, 0, 0);
+                    SendMessage(tcb, CB_ADDSTRING, 0, OYK_LPARAM_STR("Soft"));
+                    SendMessage(tcb, CB_ADDSTRING, 0, OYK_LPARAM_STR("Hard"));
+                    SendMessage(tcb, CB_SETCURSEL, 0, 0);
+                }
+            }
+            SetDlgItemText(hdlg, IDC_BAN_LIFT, g_kb_picker.duration);
+            CheckDlgButton(hdlg, IDC_BAN_APPEAL, BST_CHECKED);
+            {
+                int show_ban = g_kb_mode_ban ? SW_SHOW : SW_HIDE;
+                ShowWindow(GetDlgItem(hdlg, IDC_KB_L_TYPE), show_ban);
+                ShowWindow(GetDlgItem(hdlg, IDC_BAN_TYPE), show_ban);
+                ShowWindow(GetDlgItem(hdlg, IDC_KB_L_LIFT), show_ban);
+                ShowWindow(GetDlgItem(hdlg, IDC_BAN_LIFT), show_ban);
+                ShowWindow(GetDlgItem(hdlg, IDC_BAN_APPEAL), show_ban);
+            }
+            kb_sync_ui(hdlg, 1);
+#if defined(_WIN32) && !defined(OYK_WIN16)
+            if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
+#endif
+            return TRUE;
+        }
+#if defined(_WIN32) && !defined(OYK_WIN16)
+        case WM_TIMER:
+            if (wp == 99) {
+                KillTimer(hdlg, 99);
+                win_capture_hwnd_bmp(hdlg, g_kb_mode_ban ? "ban" : "kick");
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+#endif
+        case WM_DESTROY: {
+            HWND lb = GetDlgItem(hdlg, IDC_KB_USERS);
+            HWND ed = GetDlgItem(hdlg, IDC_BAN_CALL);
+            if (lb && g_kb_orig_list_proc) (void)OYK_SET_WNDPROC(lb, g_kb_orig_list_proc);
+            if (ed && g_kb_orig_call_proc) (void)OYK_SET_WNDPROC(ed, g_kb_orig_call_proc);
+            g_kb_orig_list_proc = NULL;
+            g_kb_orig_call_proc = NULL;
+            g_kb_dlg = NULL;
+            return TRUE;
+        }
+        case WM_COMMAND: {
+            WORD id = OYK_CMD_ID(wp, lp);
+            WORD ntf = OYK_CMD_NOTIFY(wp, lp);
+            if (id == IDC_KB_USERS && ntf == LBN_SELCHANGE) {
+                int sel = static_cast<int>(SendDlgItemMessage(hdlg, IDC_KB_USERS, LB_GETCURSEL, 0, 0));
+                oyk_kb_select_index(&g_kb_picker, sel);
+                kb_sync_ui(hdlg, 1);
+                return TRUE;
+            }
+            if (id == IDC_BAN_CALL && ntf == EN_CHANGE && !g_kb_updating) {
+                char buf[16];
+                GetDlgItemText(hdlg, IDC_BAN_CALL, buf, sizeof(buf));
+                strncpy(g_kb_picker.input, buf, sizeof(g_kb_picker.input) - 1);
+                g_kb_picker.input[sizeof(g_kb_picker.input) - 1] = '\0';
+                return TRUE;
+            }
+            if (id == IDOK) {
+                char call[16], reason[96], lift[32], fb[96];
+                GetDlgItemText(hdlg, IDC_BAN_CALL, call, sizeof(call));
+                GetDlgItemText(hdlg, IDC_BAN_REASON, reason, sizeof(reason));
+                if (!call[0]) {
+                    SetDlgItemText(hdlg, IDC_KB_ERR, "Enter or select a callsign.");
+                    return TRUE;
+                }
+                if (!g_kb_mode_ban) {
+                    if (g_node.kick_callsign(call, reason, fb, sizeof(fb))) {
+                        set_status(fb);
+                        EndDialog(hdlg, IDOK);
+                    } else {
+                        SetDlgItemText(hdlg, IDC_KB_ERR, fb);
+                    }
+                    return TRUE;
+                }
+                GetDlgItemText(hdlg, IDC_BAN_LIFT, lift, sizeof(lift));
+                oyk_u32 flags = 0;
+                int tsel = static_cast<int>(SendDlgItemMessage(hdlg, IDC_BAN_TYPE, CB_GETCURSEL, 0, 0));
+                if (tsel == 1) flags |= OYK_BAN_HARD_BAN;
+                if (IsDlgButtonChecked(hdlg, IDC_BAN_APPEAL)) flags |= OYK_BAN_APPEAL_ALLOWED;
+                if (g_node.ban_callsign(call, flags, reason, lift, fb, sizeof(fb))) {
+                    set_status(fb);
+                    EndDialog(hdlg, IDOK);
+                } else {
+                    SetDlgItemText(hdlg, IDC_KB_ERR, fb);
+                }
+                return TRUE;
+            }
+            if (id == IDCANCEL) {
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        }
+    }
+    return FALSE;
+}
+
+OYK_DLG_RET BansDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     (void)lp;
     switch (msg) {
         case WM_INITDIALOG:
-            SetDlgItemText(hdlg, IDC_BAN_LIFT, "permanent");
-            SetDlgItemText(hdlg, IDC_BAN_REASON, "Banned by sysop.");
-            CheckDlgButton(hdlg, IDC_BAN_APPEAL, BST_CHECKED);
-            fill_ban_listbox(GetDlgItem(hdlg, IDC_BAN_LIST));
+            SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_BANS));
+            fill_ban_listbox(GetDlgItem(hdlg, IDC_BANS_LIST));
 #if defined(_WIN32) && !defined(OYK_WIN16)
             if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
 #endif
@@ -1169,7 +1333,11 @@ OYK_DLG_RET BanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (wp == 99) {
                 KillTimer(hdlg, 99);
-                win_capture_hwnd_bmp(hdlg, "ban");
+                win_capture_hwnd_bmp(hdlg, "bans");
+                g_kb_mode_ban = 0;
+                DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc);
+                g_kb_mode_ban = 1;
+                DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc);
                 EndDialog(hdlg, IDCANCEL);
                 return TRUE;
             }
@@ -1177,26 +1345,8 @@ OYK_DLG_RET BanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 #endif
         case WM_COMMAND: {
             WORD id = OYK_CMD_ID(wp, lp);
-            if (id == IDC_BAN_ADD) {
-                char call[16], lift[32], reason[96], fb[96];
-                GetDlgItemText(hdlg, IDC_BAN_CALL, call, sizeof(call));
-                GetDlgItemText(hdlg, IDC_BAN_LIFT, lift, sizeof(lift));
-                GetDlgItemText(hdlg, IDC_BAN_REASON, reason, sizeof(reason));
-                oyk_u32 flags = 0;
-                if (IsDlgButtonChecked(hdlg, IDC_BAN_HARD)) flags |= OYK_BAN_HARD_BAN;
-                if (IsDlgButtonChecked(hdlg, IDC_BAN_APPEAL)) flags |= OYK_BAN_APPEAL_ALLOWED;
-                if (g_node.ban_callsign(call, flags, reason, lift, fb, sizeof(fb))) {
-                    SetDlgItemText(hdlg, IDC_BAN_CALL, "");
-                    SetDlgItemText(hdlg, IDC_BAN_LIFT, "permanent");
-                    set_status(fb);
-                    fill_ban_listbox(GetDlgItem(hdlg, IDC_BAN_LIST));
-                } else {
-                    MessageBox(hdlg, fb, "Ban Error", MB_OK | MB_ICONEXCLAMATION);
-                }
-                return TRUE;
-            }
-            if (id == IDC_BAN_REMOVE) {
-                HWND lb = GetDlgItem(hdlg, IDC_BAN_LIST);
+            if (id == IDC_BANS_UNBAN) {
+                HWND lb = GetDlgItem(hdlg, IDC_BANS_LIST);
                 int sel = static_cast<int>(SendMessage(lb, LB_GETCURSEL, 0, 0));
                 if (sel >= 0 && sel < g_node.ban_count()) {
                     char confirm[64];
@@ -1211,6 +1361,21 @@ OYK_DLG_RET BanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return TRUE;
             }
+            if (id == IDC_BANS_KICK) {
+                g_kb_mode_ban = 0;
+                if (DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc) == IDOK) {
+                    refresh_gui();
+                }
+                return TRUE;
+            }
+            if (id == IDC_BANS_BAN) {
+                g_kb_mode_ban = 1;
+                if (DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc) == IDOK) {
+                    fill_ban_listbox(GetDlgItem(hdlg, IDC_BANS_LIST));
+                    refresh_gui();
+                }
+                return TRUE;
+            }
             if (id == IDCANCEL) {
                 EndDialog(hdlg, IDCANCEL);
                 return TRUE;
@@ -1220,6 +1385,62 @@ OYK_DLG_RET BanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return FALSE;
 }
+
+#if defined(_WIN32) && !defined(OYK_WIN16)
+OYK_DLG_RET YappUpTestDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
+    (void)lp;
+    switch (msg) {
+        case WM_INITDIALOG:
+            SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_YAPP_UPLOAD));
+            SetDlgItemText(hdlg, IDC_YUP_PATH, OYK_FIXTURE_YAPP_UP_PATH);
+            if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
+            return TRUE;
+        case WM_TIMER:
+            if (wp == 99) {
+                KillTimer(hdlg, 99);
+                win_capture_hwnd_bmp(hdlg, "yapp_upload");
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        case WM_COMMAND:
+            if (OYK_CMD_ID(wp, lp) == IDOK || OYK_CMD_ID(wp, lp) == IDCANCEL) {
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+    }
+    return FALSE;
+}
+
+OYK_DLG_RET YappDlTestDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
+    (void)lp;
+    switch (msg) {
+        case WM_INITDIALOG:
+            SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_YAPP_DOWNLOAD));
+            SetDlgItemText(hdlg, IDC_YDN_FILE,
+                           "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming\\" OYK_FIXTURE_YAPP_DN_FILE);
+            SetDlgItemText(hdlg, IDC_YDN_STATUS, "Progress: 64% (16384 / 25600 bytes)");
+            if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
+            return TRUE;
+        case WM_TIMER:
+            if (wp == 99) {
+                KillTimer(hdlg, 99);
+                win_capture_hwnd_bmp(hdlg, "yapp_download");
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        case WM_COMMAND:
+            if (OYK_CMD_ID(wp, lp) == IDOK || OYK_CMD_ID(wp, lp) == IDCANCEL) {
+                EndDialog(hdlg, IDCANCEL);
+                return TRUE;
+            }
+            break;
+    }
+    return FALSE;
+}
+#endif
 
 /* ==================== Local Terminal & YAPP Dialog ==================== */
 
@@ -2123,8 +2344,10 @@ static void layout_controls(HWND hwnd, int cw, int ch) {
     const int st_h = 18;
     const int badge_w = 140;
 
-    int hdr_w = cw - badge_w - pad * 3;
+    int hdr_w = cw - pad * 2;
     if (hdr_w < 80) hdr_w = 80;
+    int st_w = cw - badge_w - pad * 3;
+    if (st_w < 80) st_w = 80;
 
     int body_y = pad + hdr_h + pad;
     int body_h = ch - body_y - st_h - pad * 3;
@@ -2153,12 +2376,12 @@ static void layout_controls(HWND hwnd, int cw, int ch) {
 
     SendMessage(hwnd, WM_SETREDRAW, FALSE, 0);
     MoveWindow(g_ctl_header, pad, pad, hdr_w, hdr_h, FALSE);
-    MoveWindow(g_ctl_badge, cw - badge_w - pad, pad, badge_w, hdr_h, FALSE);
     MoveWindow(g_ctl_ifaces, pad, body_y, left_w, top_h, FALSE);
     MoveWindow(g_ctl_heard, g_split_x + OYK_SPLITTER_W, body_y, right_w, top_h, FALSE);
     MoveWindow(g_ctl_sessions, pad, body_y + top_h + pad, cw - pad * 2, mid_h, FALSE);
     MoveWindow(g_ctl_logs, pad, body_y + top_h + mid_h + pad * 2, cw - pad * 2, bot_h, FALSE);
-    MoveWindow(g_ctl_status, pad, st_y, cw - pad * 2, st_h, FALSE);
+    MoveWindow(g_ctl_status, pad, st_y, st_w, st_h, FALSE);
+    MoveWindow(g_ctl_badge, cw - badge_w - pad, st_y, badge_w, st_h, FALSE);
     SendMessage(hwnd, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
@@ -2733,10 +2956,14 @@ OYK_DLG_RET EditPeerDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     (void)lp;
     switch (msg) {
-        case WM_INITDIALOG:
+        case WM_INITDIALOG: {
+            static char about_buf[1024];
             win_apply_window_icon(hdlg);
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_ABOUT));
-            SetDlgItemText(hdlg, IDC_ABOUT_TEXT, oyk_gui_about_summary());
+            oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                      OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
+                                      about_buf, sizeof(about_buf));
+            SetDlgItemText(hdlg, IDC_ABOUT_TEXT, about_buf);
 #if defined(_WIN32) && !defined(OYK_WIN16)
             {
                 HICON hLogo = static_cast<HICON>(LoadImage(
@@ -2749,6 +2976,7 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
 #endif
             return TRUE;
+        }
 #if defined(_WIN32) && !defined(OYK_WIN16)
         case WM_TIMER:
             if (wp == 99) {
@@ -3337,6 +3565,7 @@ static int        g_win_modal_depth = 0;
 static void switch_settings_tab(HWND hdlg, int tab) {
     static const int NODE_IDS[] = {
         IDC_SET_L_CALL, IDC_SET_CALL, IDC_SET_L_ALIAS, IDC_SET_ALIAS,
+        IDC_SET_L_TSSID, IDC_SET_TERM_SSID,
         IDC_SET_L_WELC, IDC_SET_WELCOME, IDC_SET_L_INFO, IDC_SET_INFO,
         IDC_SET_L_LPOL, IDC_SET_LEARN_POL, IDC_SET_L_NWELC, IDC_SET_NEW_WELC,
         IDC_SET_L_IFFILE, IDC_SET_IF_FILE, IDC_SET_L_PRFILE, IDC_SET_PR_FILE,
@@ -3371,7 +3600,7 @@ static void switch_settings_tab(HWND hdlg, int tab) {
         IDC_SET_L_PLVL, IDC_SET_PRN_LVL, IDC_SET_PRN_COND
     };
     static const int THM_IDS[] = {
-        IDC_TH_L_COMBO, IDC_TH_COMBO, IDC_TH_DEL, IDC_TH_HINT, IDC_TH_LIST,
+        IDC_TH_L_COMBO, IDC_TH_COMBO, IDC_TH_DEL, IDC_TH_COLHDR, IDC_TH_LIST,
         IDC_TH_L_HEX, IDC_TH_HEX, IDC_TH_PREVIEW, IDC_TH_PICK, IDC_TH_APPLY_COLOR
     };
 
@@ -3567,6 +3796,8 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             buf[0] = '\0';
             if (g_set_draft.alias.base[0]) oyk_format_callsign(&g_set_draft.alias, buf, sizeof(buf));
             SetDlgItemText(hdlg, IDC_SET_ALIAS, buf);
+            sprintf(buf, "%u", static_cast<unsigned int>(g_set_draft.terminal_ssid));
+            SetDlgItemText(hdlg, IDC_SET_TERM_SSID, buf);
             CheckDlgButton(hdlg, IDC_SET_ACCEPT, g_set_draft.accept_incoming ? 1 : 0);
             SetDlgItemText(hdlg, IDC_SET_WELCOME, g_set_draft.welcome_text);
             SetDlgItemText(hdlg, IDC_SET_INFO, g_set_draft.info_text);
@@ -3662,6 +3893,7 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 win_query_os_native_theme(&os_pal);
                 oyk_gui_theme_set_os_native(&s_set_th_ctrl, &os_pal);
             }
+            SendDlgItemMessage(hdlg, IDC_TH_COLHDR, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
             SendDlgItemMessage(hdlg, IDC_TH_LIST, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
             populate_theme_dialog_combo(hdlg, &g_set_draft, s_set_th_ctrl.active_name, s_set_names, &s_set_n_names);
             populate_theme_dialog_list(hdlg, &s_set_th_ctrl);
@@ -3947,6 +4179,15 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                     MessageBox(hdlg, "Invalid node alias.", "Settings", MB_OK | MB_ICONEXCLAMATION);
                     return TRUE;
                 }
+                {
+                    oyk_u8 tss = 0;
+                    GetDlgItemText(hdlg, IDC_SET_TERM_SSID, buf, sizeof(buf));
+                    if (!oyk_gui_parse_ssid_str(buf, &tss)) {
+                        MessageBox(hdlg, "Terminal SSID must be an integer 0..15.", "Settings", MB_OK | MB_ICONEXCLAMATION);
+                        return TRUE;
+                    }
+                    g_set_draft.terminal_ssid = tss;
+                }
                 g_set_draft.accept_incoming = (IsDlgButtonChecked(hdlg, IDC_SET_ACCEPT) != 0) ? 1 : 0;
                 GetDlgItemText(hdlg, IDC_SET_WELCOME, g_set_draft.welcome_text, sizeof(g_set_draft.welcome_text));
                 GetDlgItemText(hdlg, IDC_SET_INFO, g_set_draft.info_text, sizeof(g_set_draft.info_text));
@@ -3964,12 +4205,14 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 
                 g_set_draft.bbs_enabled = (IsDlgButtonChecked(hdlg, IDC_SET_BBS_EN) != 0) ? 1 : 0;
                 GetDlgItemText(hdlg, IDC_SET_BBS_SSID, buf, sizeof(buf));
-                int bss = atoi(buf);
-                if (bss < 0 || bss > 15) {
-                    MessageBox(hdlg, "BBS SSID must be 0..15.", "Settings", MB_OK | MB_ICONEXCLAMATION);
-                    return TRUE;
+                {
+                    oyk_u8 bss = 0;
+                    if (!oyk_gui_parse_ssid_str(buf, &bss)) {
+                        MessageBox(hdlg, "BBS SSID must be an integer 0..15.", "Settings", MB_OK | MB_ICONEXCLAMATION);
+                        return TRUE;
+                    }
+                    g_set_draft.bbs_ssid = bss;
                 }
-                g_set_draft.bbs_ssid = static_cast<oyk_u8>(bss);
                 GetDlgItemText(hdlg, IDC_SET_BBS_CALL, buf, sizeof(buf));
                 if (!buf[0]) memset(&g_set_draft.bbs_callsign, 0, sizeof(g_set_draft.bbs_callsign));
                 else if (!oyk_parse_callsign_with_default_ssid(buf, g_set_draft.bbs_ssid, &g_set_draft.bbs_callsign)) {
@@ -3992,12 +4235,14 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 
                 g_set_draft.chat_enabled = (IsDlgButtonChecked(hdlg, IDC_SET_CHAT_EN) != 0) ? 1 : 0;
                 GetDlgItemText(hdlg, IDC_SET_CHAT_SSID, buf, sizeof(buf));
-                int css = atoi(buf);
-                if (css < 0 || css > 15) {
-                    MessageBox(hdlg, "CHAT SSID must be 0..15.", "Settings", MB_OK | MB_ICONEXCLAMATION);
-                    return TRUE;
+                {
+                    oyk_u8 css = 0;
+                    if (!oyk_gui_parse_ssid_str(buf, &css)) {
+                        MessageBox(hdlg, "CHAT SSID must be an integer 0..15.", "Settings", MB_OK | MB_ICONEXCLAMATION);
+                        return TRUE;
+                    }
+                    g_set_draft.chat_ssid = css;
                 }
-                g_set_draft.chat_ssid = static_cast<oyk_u8>(css);
                 GetDlgItemText(hdlg, IDC_SET_CHAT_CALL, buf, sizeof(buf));
                 if (!buf[0]) memset(&g_set_draft.chat_callsign, 0, sizeof(g_set_draft.chat_callsign));
                 else if (!oyk_parse_callsign_with_default_ssid(buf, g_set_draft.chat_ssid, &g_set_draft.chat_callsign)) {
@@ -4110,8 +4355,8 @@ static void populate_theme_dialog_list(HWND hdlg, const OykGuiThemeCtrl* ctrl) {
     for (int i = 0; i < OYK_THEME_COLOR_COUNT; ++i) {
         char hx[12], row[80];
         oyk_theme_format_hex(pal.colors[i], hx, sizeof(hx));
-        sprintf(row, "%-16.16s  %-14.14s  %s",
-                oyk_theme_role_label(i), oyk_theme_role_key(i), hx);
+        sprintf(row, "%-22.22s  %-10.10s  [####]",
+                oyk_theme_role_label(i), hx);
         SendMessage(lb, LB_ADDSTRING, 0, OYK_LPARAM_STR(row));
     }
     SendMessage(lb, LB_SETCURSEL, prev_sel, 0);
@@ -4187,10 +4432,21 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
 #endif
 #ifdef WM_CTLCOLORSTATIC
-        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORSTATIC: {
+            HDC hdc = OYK_CAST_HDC(wp);
+            HWND ctl = OYK_CAST_HWND(lp);
+            int slvl = (ctl == g_ctl_status) ? g_node.status_level() : 0;
+            if (ctl == g_ctl_status && slvl > 0) {
+                SetBkMode(hdc, OPAQUE);
+                SetTextColor(hdc, (slvl >= 2) ? RGB(0xB7, 0x1C, 0x1C) : RGB(0xB7, 0x79, 0x1F));
+                if (g_th_custom_active && g_th_stat_br) {
+                    SetBkColor(hdc, g_th_stat_bg_c);
+                    return OYK_RET_BRUSH_WND(g_th_stat_br);
+                }
+                SetBkColor(hdc, GetSysColor(COLOR_BTNFACE));
+                return OYK_RET_BRUSH_WND(GetSysColorBrush(COLOR_BTNFACE));
+            }
             if (g_th_custom_active) {
-                HDC hdc = OYK_CAST_HDC(wp);
-                HWND ctl = OYK_CAST_HWND(lp);
                 SetBkMode(hdc, OPAQUE);
                 if (ctl == g_ctl_header && g_th_hdr_br) {
                     SetTextColor(hdc, g_th_hdr_fg_c);
@@ -4209,7 +4465,26 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             break;
+        }
 #endif
+        case WM_INITMENUPOPUP: {
+            HMENU hm = GetMenu(hwnd);
+            if (hm && GetSubMenu(hm, 1) == reinterpret_cast<HMENU>(wp)) {
+                HMENU wmenu = reinterpret_cast<HMENU>(wp);
+                while (GetMenuItemCount(wmenu) > 0) {
+                    RemoveMenu(wmenu, 0, MF_BYPOSITION);
+                }
+                OykGuiWindowItem items[6];
+                int has_term = (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) ? 1 : 0;
+                int cnt = oyk_gui_window_menu_items(has_term, 0, 0, OYK_SCR_MAIN, items, 6);
+                for (int i = 0; i < cnt; ++i) {
+                    UINT cmd = (items[i].id == OYK_SCR_TERMINAL) ? IDM_WIN_TERM : IDM_WIN_MAIN;
+                    AppendMenuA(wmenu, MF_STRING | (items[i].active ? MF_CHECKED : 0),
+                                cmd, items[i].label);
+                }
+            }
+            break;
+        }
 #ifdef WM_CTLCOLORLISTBOX
         case WM_CTLCOLORLISTBOX:
             if (g_th_custom_active && g_th_panel_br) {
@@ -4317,14 +4592,12 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_settings_initial_tab = 0;
                 win_run_modal_dlg(IDD_SETTINGS, hwnd, (DLGPROC)SettingsDlgProc);
                 refresh_gui();
-                if (g_node.total_active_connections() > 0) {
-                    win_run_modal_dlg(IDD_TERMINATE, hwnd, (DLGPROC)TerminateDlgProc);
-                    refresh_gui();
-                }
-                win_run_modal_dlg(IDD_BAN, hwnd, (DLGPROC)BanDlgProc);
+                win_run_modal_dlg(IDD_BANS, hwnd, (DLGPROC)BansDlgProc);
                 refresh_gui();
                 win_run_modal_dlg(IDD_APPROVE, hwnd, (DLGPROC)ApproveFilesDlgProc);
                 refresh_gui();
+                win_run_modal_dlg(IDD_YAPP_UP, hwnd, (DLGPROC)YappUpTestDlgProc);
+                win_run_modal_dlg(IDD_YAPP_DL, hwnd, (DLGPROC)YappDlTestDlgProc);
                 win_run_modal_dlg(IDD_ABOUT, hwnd, (DLGPROC)AboutDlgProc);
                 refresh_gui();
                 if (!g_lterm_hwnd) {
@@ -4375,16 +4648,19 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_settings_initial_tab = 0;
                 win_run_modal_dlg(IDD_SETTINGS, hwnd, (DLGPROC)SettingsDlgProc);
                 refresh_gui();
-            } else if (id == IDM_TERMINATE) {
-                if (g_node.total_active_connections() == 0) {
-                    set_status("No active connections to terminate.");
-                } else {
-                    win_run_modal_dlg(IDD_TERMINATE, hwnd, (DLGPROC)TerminateDlgProc);
-                    refresh_gui();
-                }
-            } else if (id == IDM_BAN) {
-                win_run_modal_dlg(IDD_BAN, hwnd, (DLGPROC)BanDlgProc);
+            } else if (id == IDM_BANS) {
+                win_run_modal_dlg(IDD_BANS, hwnd, (DLGPROC)BansDlgProc);
                 refresh_gui();
+            } else if (id == IDM_WIN_MAIN) {
+                ShowWindow(hwnd, SW_RESTORE);
+                BringWindowToTop(hwnd);
+                SetActiveWindow(hwnd);
+            } else if (id == IDM_WIN_TERM) {
+                if (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) {
+                    ShowWindow(g_lterm_hwnd, SW_RESTORE);
+                    BringWindowToTop(g_lterm_hwnd);
+                    SetActiveWindow(g_lterm_hwnd);
+                }
             } else if (id == IDM_ABOUT) {
                 win_run_modal_dlg(IDD_ABOUT, hwnd, (DLGPROC)AboutDlgProc);
             } else if (id == IDM_EXIT) {
@@ -4716,11 +4992,11 @@ static int win_run_unit_tests(HINSTANCE hinst) {
     char root_lbl[32] = "";
     if (hm) GetMenuStringA(hm, 0, root_lbl, sizeof(root_lbl), MF_BYPOSITION);
     if (strcmp(root_lbl, "&Node") != 0) ++fail;
-    if (!sub || GetMenuItemCount(sub) != 11) ++fail;
+    if (!sub || GetMenuItemCount(sub) != oyk_gui_node_menu_count_ex(1, 0)) ++fail;
     if (hm) DestroyMenu(hm);
 
     if (oyk_gui_settings_tab_count() != 8 ||
-        oyk_gui_node_menu_count() != 11 ||
+        oyk_gui_node_menu_count_ex(1, 0) != 10 ||
         oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) != 0 ||
         oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) != 1) {
         ++fail;
@@ -4896,7 +5172,7 @@ static int win_init_runtime(HINSTANCE hinst, HINSTANCE hprev, const WinCliOpts* 
 
     g_hwnd_main = CreateWindow(
         "OYKNodeWinClass",
-        "OYK Amateur Radio Packet Node",
+        OYK_PRODUCT_NAME,
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 760, 520,
         NULL, NULL, hinst, NULL);

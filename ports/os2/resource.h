@@ -10,26 +10,29 @@
 #define IDM_ALLOW_INCOMING  201
 #define IDM_DENY_INCOMING   202
 #define IDM_TERMINAL        203
-#define IDM_TERMINATE       204
-#define IDM_BAN             205
+#define IDM_BANS            205
 #define IDM_EXIT            206
 #define IDM_FILES           207
 #define IDM_SETTINGS        208
 #define IDM_RIG_CONTROL     209
 #define IDM_ABOUT           212
 #define IDM_ADD_IFACE       213
+#define IDM_WIN_MAIN        230
+#define IDM_WIN_TERM        231
 
-#define IDD_TERMINATE       401
-#define IDC_TERM_LIST       402
+#define IDD_BANS            401
+#define IDC_BANS_LIST       402
+#define IDC_BANS_UNBAN      403
+#define IDC_BANS_KICK       404
+#define IDC_BANS_BAN        405
 
 #define IDD_BAN             410
 #define IDC_BAN_CALL        411
 #define IDC_BAN_REASON      412
 #define IDC_BAN_HARD        413
 #define IDC_BAN_APPEAL      414
-#define IDC_BAN_LIST        415
-#define IDC_BAN_ADD         416
-#define IDC_BAN_REMOVE      417
+#define IDC_BAN_LIFT        415
+#define IDC_KB_USERS        419
 
 #define IDD_TERMINAL        420
 #define IDC_LTERM_PORT      421
@@ -55,6 +58,7 @@
 #define IDC_SET_CHAT_EN     455
 #define IDC_SET_RIG_EN      456
 #define IDC_SET_PRN_EN      457
+#define IDC_SET_TERM_SSID   458
 #define IDC_THM_SELECT      471
 #define IDC_THM_PREVIEW     472
 
@@ -65,6 +69,8 @@
 #define IDC_WIZ_POLICY      464
 
 #define IDD_EXIT_PEERS      480
+#define IDD_YAPP_UP         485
+#define IDD_YAPP_DL         486
 #define IDD_ABOUT           490
 
 #endif /* OYK_OS2_RESOURCE_H */
