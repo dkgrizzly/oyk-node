@@ -8,7 +8,7 @@ set(AMIGA_GCC_PREFIX "$ENV{HOME}/opt/amiga-gcc" CACHE PATH "Path to installed m6
 find_program(AMIGA_CXX NAMES m68k-amigaos-g++ HINTS "${AMIGA_GCC_PREFIX}/bin")
 
 if(AMIGA_CXX)
-    set(_am_build "${CMAKE_CURRENT_BINARY_DIR}/amiga_out")
+    set(_am_build "${CMAKE_CURRENT_BINARY_DIR}")
     set(_am_app   "${_am_build}/OYKNode")
     set(_am_test  "${_am_build}/OYKTest")
 

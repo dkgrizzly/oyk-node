@@ -174,6 +174,10 @@ if(BUILD_MSDOS_PORT)
                 "PATH=${_ow_dos_bin}:$ENV{PATH}"
                 "INCLUDE=${_ow_dos_root}/h"
                 ${WMAKE_EXE} -f makefile oyknode.exe ${_mtcp_arg}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/ports/dos"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/ports/dos/oyknode.exe"
+                "${CMAKE_BINARY_DIR}/ports/dos/oyknode.exe"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/ports/dos
         COMMENT "Building MS-DOS (8088/V20 + mTCP) executable with OpenWatcom"
     )
@@ -183,6 +187,10 @@ if(BUILD_MSDOS_PORT)
                 "PATH=${_ow_dos_bin}:$ENV{PATH}"
                 "INCLUDE=${_ow_dos_root}/h"
                 ${WMAKE_EXE} -f makefile testdos.exe
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/ports/dos"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/ports/dos/testdos.exe"
+                "${CMAKE_BINARY_DIR}/ports/dos/testdos.exe"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/ports/dos
         COMMENT "Building 16-bit MS-DOS unit test executable (testdos.exe) with OpenWatcom"
     )
@@ -210,6 +218,10 @@ if(BUILD_WIN16_PORT)
                 "PATH=${_ow_win16_bin}:$ENV{PATH}"
                 "INCLUDE=${_ow_win16_root}/h:${_ow_win16_root}/h/win"
                 ${WMAKE_EXE} -f makefile.win16 WATCOM_DIR=${_ow_win16_root}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/ports/win16"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/ports/windows/oykw16.exe"
+                "${CMAKE_BINARY_DIR}/ports/win16/oykw16.exe"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/ports/windows
         COMMENT "Building 16-bit Windows 3.1 executable (oykw16.exe) with OpenWatcom"
     )
@@ -221,13 +233,15 @@ if(BUILD_WINDOWS_PORT)
         add_subdirectory(ports/windows)
     else()
         set(_win_targets "")
+        set(_win_out_dir "${CMAKE_BINARY_DIR}/ports/windows")
+        file(MAKE_DIRECTORY "${_win_out_dir}")
 
         find_program(MINGW64_CXX x86_64-w64-mingw32-g++)
         find_program(MINGW64_WINDRES x86_64-w64-mingw32-windres)
         if(MINGW64_CXX AND MINGW64_WINDRES)
             message(STATUS "Found MinGW-w64 64-bit (${MINGW64_CXX}): enabling oyk-node-win64 (oykw64.exe)")
-            set(_win64_res "${CMAKE_CURRENT_BINARY_DIR}/oyk_win64.res")
-            set(_win64_exe "${CMAKE_CURRENT_BINARY_DIR}/oykw64.exe")
+            set(_win64_res "${_win_out_dir}/oyk_win64.res")
+            set(_win64_exe "${_win_out_dir}/oykw64.exe")
             add_custom_command(
                 OUTPUT "${_win64_res}"
                 COMMAND ${MINGW64_WINDRES}
@@ -287,8 +301,8 @@ if(BUILD_WINDOWS_PORT)
         find_program(MINGW32_WINDRES i686-w64-mingw32-windres)
         if(MINGW32_CXX AND MINGW32_WINDRES)
             message(STATUS "Found MinGW-w64 32-bit (${MINGW32_CXX}): enabling oyk-node-win32 (oykw32.exe)")
-            set(_win32_res "${CMAKE_CURRENT_BINARY_DIR}/oyk_win32.res")
-            set(_win32_exe "${CMAKE_CURRENT_BINARY_DIR}/oykw32.exe")
+            set(_win32_res "${_win_out_dir}/oyk_win32.res")
+            set(_win32_exe "${_win_out_dir}/oykw32.exe")
             add_custom_command(
                 OUTPUT "${_win32_res}"
                 COMMAND ${MINGW32_WINDRES}
@@ -363,6 +377,9 @@ if(BUILD_WINDOWS_PORT)
                             "PATH=${_ow_win32_bin}:$ENV{PATH}"
                             "INCLUDE=${_ow_win32_root}/h:${_ow_win32_root}/h/nt"
                             ${WMAKE_EXE} -f makefile.win32 WATCOM_DIR=${_ow_win32_root}
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                            "${CMAKE_CURRENT_SOURCE_DIR}/ports/windows/oykw32.exe"
+                            "${_win_out_dir}/oykw32.exe"
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/ports/windows
                     COMMENT "Building 32-bit Windows executable with OpenWatcom"
                 )
@@ -378,7 +395,7 @@ endif()
 
 # Optional Teensy 4.1 / IMXRT1060 (TinyTMUX) firmware target - built only if requested
 if(BUILD_TINYTMUX_PORT)
-    set(_tinytmux_build_dir "${CMAKE_CURRENT_BINARY_DIR}/tinytmux")
+    set(_tinytmux_build_dir "${CMAKE_BINARY_DIR}/ports/tinytmux")
     set(_tinytmux_cmake_args "")
     if(DEFINED OYK_TINYTMUX_FETCH_QNETHERNET)
         list(APPEND _tinytmux_cmake_args "-DOYK_TINYTMUX_FETCH_QNETHERNET=${OYK_TINYTMUX_FETCH_QNETHERNET}")
@@ -426,9 +443,9 @@ if(BUILD_PICO_PORT)
     endif()
     set(PICO_BOARDS pico_w pico2_w waveshare_core2350b pimoroni_pga2350)
     set(_pico_board_targets)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pico")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ports/pico")
     foreach(_pb IN LISTS PICO_BOARDS)
-        set(_pb_dir "${CMAKE_CURRENT_BINARY_DIR}/pico/${_pb}")
+        set(_pb_dir "${CMAKE_BINARY_DIR}/ports/pico/${_pb}")
         add_custom_target(oyk-pico-${_pb}
             COMMAND ${CMAKE_COMMAND} -S "${CMAKE_CURRENT_SOURCE_DIR}/ports/pico"
                     -B "${_pb_dir}"
@@ -437,7 +454,7 @@ if(BUILD_PICO_PORT)
             COMMAND ${CMAKE_COMMAND} --build "${_pb_dir}" -j
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${_pb_dir}/oyk-pico-${_pb}.uf2"
-                    "${CMAKE_CURRENT_BINARY_DIR}/pico/oyk-pico-${_pb}.uf2"
+                    "${CMAKE_BINARY_DIR}/ports/pico/oyk-pico-${_pb}.uf2"
             COMMENT "Building Raspberry Pi Pico UF2 firmware for ${_pb}"
         )
         list(APPEND _pico_board_targets oyk-pico-${_pb})
@@ -462,7 +479,7 @@ if(BUILD_ESP32C6_PORT)
     endif()
     add_custom_target(oyk-esp32c6
         COMMAND /usr/bin/env bash -lc
-                "IDF_TOOLS_PATH='${_esp_tools_dir}' source '${_esp_idf_dir}/export.sh' >/dev/null && cd '${CMAKE_CURRENT_SOURCE_DIR}/ports/esp32c6' && idf.py set-target esp32c6 && idf.py build && mkdir -p '${CMAKE_CURRENT_BINARY_DIR}/esp32c6' && cp -f build/oyk-esp32c6-unit_c6l.bin '${CMAKE_CURRENT_BINARY_DIR}/esp32c6/oyk-esp32c6-unit_c6l.bin'"
+                "IDF_TOOLS_PATH='${_esp_tools_dir}' source '${_esp_idf_dir}/export.sh' >/dev/null && cd '${CMAKE_CURRENT_SOURCE_DIR}/ports/esp32c6' && idf.py set-target esp32c6 && idf.py build && mkdir -p '${CMAKE_BINARY_DIR}/ports/esp32c6' && cp -f build/oyk-esp32c6-unit_c6l.bin '${CMAKE_BINARY_DIR}/ports/esp32c6/oyk-esp32c6-unit_c6l.bin'"
         COMMENT "Building ESP32-C6 (M5Stack Unit C6L) firmware via ESP-IDF"
     )
 endif()

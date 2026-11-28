@@ -8,7 +8,7 @@ set(MINTELF_PREFIX "$ENV{HOME}/opt/mintelf" CACHE PATH "Path to installed m68k-a
 find_program(ATARI_CXX NAMES m68k-atari-mintelf-g++ HINTS "${MINTELF_PREFIX}/usr/bin")
 
 if(ATARI_CXX)
-    set(_at_build "${CMAKE_CURRENT_BINARY_DIR}/atarist_out")
+    set(_at_build "${CMAKE_CURRENT_BINARY_DIR}")
     set(_at_app   "${_at_build}/OYKNODE.PRG")
     set(_at_test  "${_at_build}/OYKTEST.PRG")
 

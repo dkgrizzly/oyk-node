@@ -8,7 +8,7 @@ set(VBCC_PREFIX "$ENV{HOME}/opt/vbcc" CACHE PATH "Path to installed vbcc 65816 t
 find_program(VBCC_VC NAMES vc HINTS "${VBCC_PREFIX}/bin")
 
 if(VBCC_VC)
-    set(_gs_build "${CMAKE_CURRENT_BINARY_DIR}/gsos_out")
+    set(_gs_build "${CMAKE_CURRENT_BINARY_DIR}")
     set(_gs_app   "${_gs_build}/OYKNODE.SYS16")
     set(_gs_test  "${_gs_build}/OYKTEST.SYS16")
 

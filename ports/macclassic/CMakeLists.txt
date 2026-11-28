@@ -11,7 +11,7 @@ find_program(RETRO68_REZ     NAMES Rez                    HINTS "${RETRO68_PREFI
 find_program(RETRO68_MAKEPEF NAMES MakePEF                HINTS "${RETRO68_PREFIX}/bin")
 
 if(RETRO68_68K_CXX AND RETRO68_PPC_CXX AND RETRO68_REZ AND RETRO68_MAKEPEF)
-    set(_mc_build "${CMAKE_CURRENT_BINARY_DIR}/macclassic_out")
+    set(_mc_build "${CMAKE_CURRENT_BINARY_DIR}")
     set(_mc_fat   "${_mc_build}/OYKNode-Fat.bin")
     set(_mc_test  "${_mc_build}/OYKTest.bin")
 
