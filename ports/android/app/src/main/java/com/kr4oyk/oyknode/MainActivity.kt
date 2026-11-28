@@ -17,7 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -34,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Build.VERSION.SDK_INT < 35) {
@@ -58,8 +61,11 @@ class MainActivity : ComponentActivity() {
             var showAddIface by remember { mutableStateOf(false) }
             var editingIface by remember { mutableStateOf<InterfaceConfigState?>(null) }
             var editingPeer by remember { mutableStateOf<PeerConfigState?>(null) }
-            var showTerminate by remember { mutableStateOf(false) }
+            var showBans by remember { mutableStateOf(false) }
+            var showKick by remember { mutableStateOf(false) }
             var showBan by remember { mutableStateOf(false) }
+            var showYappUpload by remember { mutableStateOf(false) }
+            var showYappDownload by remember { mutableStateOf(false) }
             var showAbout by remember { mutableStateOf(false) }
             var showTermHelp by remember { mutableStateOf(false) }
             var termInput by remember { mutableStateOf("") }
@@ -70,7 +76,7 @@ class MainActivity : ComponentActivity() {
             var termLines by remember {
                 mutableStateOf(
                     listOf(
-                        "*** Local Packet Terminal (YAPP / YAPP-C ready)",
+                        "*** Local Packet Terminal (YAPP ready)",
                         "*** Tap Help or Ctrl + A -> Z for hotkeys."
                     )
                 )
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
             var previewTheme by remember { mutableStateOf<Pair<String, List<ThemeConfigState>>?>(null) }
             var showExit by remember { mutableStateOf(false) }
             var acceptIncoming by remember { mutableStateOf(true) }
+            var statusLevel by remember { mutableStateOf(NodeStatusLevel.READY) }
             var sessions by remember { mutableStateOf<List<SessionState>>(emptyList()) }
             var newHeard by remember { mutableStateOf<List<HeardStationState>>(emptyList()) }
             var bans by remember { mutableStateOf<List<BanEntryState>>(emptyList()) }
@@ -202,12 +209,14 @@ class MainActivity : ComponentActivity() {
             OykAndroidTheme(cfg = activePaletteCfg) {
                 val sysDark = isSystemInDarkTheme()
                 val anyModalOpen = showAddIface || editingIface != null || editingPeer != null ||
-                    showTerminate || showBan || showExit || showAbout || showTermHelp
+                    showBans || showKick || showBan || showYappUpload || showYappDownload ||
+                    showExit || showAbout || showTermHelp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .windowInsetsPadding(WindowInsets.displayCutout)
+                        .consumeWindowInsets(WindowInsets.displayCutout)
                         .testTag("safe_cutout_root")
                 ) {
                 when {
@@ -272,6 +281,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onSpecialKey = { keyCode ->
+                            val baseCall = OykKickBanLogic.baseCallsign(cfg.callsign)
                             when (keyCode) {
                                 "UP" -> if (termHistory.isNotEmpty()) {
                                     val nextIdx = if (termHistoryIdx < 0) termHistory.lastIndex else (termHistoryIdx - 1).coerceAtLeast(0)
@@ -287,6 +297,23 @@ class MainActivity : ComponentActivity() {
                                         termInput = ""
                                     }
                                 }
+                                "CTRL_A_B" -> {
+                                    termLines = termLines + listOf(
+                                        "*** Connected to $baseCall-${cfg.bbsSsid} BBS",
+                                        "Welcome to $baseCall-${cfg.bbsSsid} Packet BBS (${cfg.bbsAlias})",
+                                        "Type 'LIST' or 'B' to disconnect."
+                                    )
+                                }
+                                "CTRL_A_T" -> {
+                                    termLines = termLines + listOf(
+                                        "*** Connected to $baseCall-${cfg.chatSsid} CHAT",
+                                        "Topic: ${cfg.chatTopic}"
+                                    )
+                                }
+                                "CTRL_A_L" -> {
+                                    termLines = termLines + "*** Connected to ${cfg.callsign} NODE"
+                                }
+                                "CTRL_A_S", "F3" -> showYappUpload = true
                                 "CTRL_A_E" -> {
                                     termEol = when (termEol) {
                                         "CR" -> "LF"
@@ -313,6 +340,7 @@ class MainActivity : ComponentActivity() {
                         FilesScreen(
                             incomingRoot = incDir,
                             filesRoot = bbsDir,
+                            onUpload = { showYappUpload = true },
                             onBack = { activeScreen = "console" }
                         )
                     }
@@ -322,6 +350,7 @@ class MainActivity : ComponentActivity() {
                         newHeard = newHeard,
                         bans = bans,
                         usbStatus = usbStatus,
+                        statusLevel = statusLevel,
                         nodeRunning = OykNodeService.running,
                         acceptIncoming = acceptIncoming,
                         modalOpen = anyModalOpen,
@@ -336,9 +365,8 @@ class MainActivity : ComponentActivity() {
                                 "Manage Files Area..." -> activeScreen = "files"
                                 "Radio Control..." -> { settingsTab = SettingsTab.RIG; activeScreen = "settings" }
                                 "Settings..." -> { settingsTab = SettingsTab.NODE; activeScreen = "settings" }
-                                "Terminate Connection..." -> showTerminate = true
-                                "Ban / Unban Callsign..." -> showBan = true
-                                "About OYK-Node..." -> showAbout = true
+                                "Kick / Ban Users..." -> showBans = true
+                                "About OYK NODE..." -> showAbout = true
                                 "Exit" -> showExit = true
                             }
                         },
@@ -347,8 +375,9 @@ class MainActivity : ComponentActivity() {
                             settingsTab = t
                             activeScreen = "settings"
                         },
-                        onOpenTerminate = { showTerminate = true },
-                        onOpenBan = { showBan = true },
+                        onOpenBans = { showBans = true },
+                        onOpenAbout = { showAbout = true },
+                        onOpenYappUpload = { showYappUpload = true },
                         onOpenExit = { showExit = true },
                         onQuickUsbConnect = {
                             val devs = usbPpp.listCandidateDevices()
@@ -397,29 +426,77 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-                if (showTerminate) {
-                    TerminateDialog(
-                        sessions = sessions,
-                        onDismiss = { showTerminate = false },
-                        onTerminate = { sid ->
-                            if (NativeNodeBridge.isNativeLoaded()) NativeNodeBridge.nativeTerminateSession(sid)
-                            sessions = sessions.filterNot { it.id == sid }
-                            showTerminate = false
-                        }
-                    )
-                }
-                if (showBan) {
-                    BanDialog(
+                if (showBans) {
+                    BansDialog(
                         bans = bans,
-                        onDismiss = { showBan = false },
-                        onBan = { b ->
-                            if (NativeNodeBridge.isNativeLoaded()) NativeNodeBridge.nativeBanCallsign(b.callsign, b.reason)
-                            bans = bans.filterNot { it.callsign == b.callsign } + b
-                        },
+                        onDismiss = { showBans = false },
+                        onOpenKick = { showBans = false; showKick = true },
+                        onOpenBan = { showBans = false; showBan = true },
                         onUnban = { call ->
                             if (NativeNodeBridge.isNativeLoaded()) NativeNodeBridge.nativeUnbanCallsign(call)
                             bans = bans.filterNot { it.callsign == call }
                         }
+                    )
+                }
+                if (showKick) {
+                    KickBanDialog(
+                        isBan = false,
+                        sessions = sessions,
+                        onDismiss = { showKick = false },
+                        onConfirmKick = { callsign, reason ->
+                            val targetBase = OykKickBanLogic.baseCallsign(callsign)
+                            sessions.filter {
+                                !it.isLocal && !it.isOutbound &&
+                                    OykKickBanLogic.baseCallsign(it.callsign) == targetBase
+                            }.forEach { s ->
+                                if (NativeNodeBridge.isNativeLoaded()) NativeNodeBridge.nativeTerminateSession(s.id)
+                            }
+                            sessions = sessions.filterNot {
+                                !it.isLocal && !it.isOutbound &&
+                                    OykKickBanLogic.baseCallsign(it.callsign) == targetBase
+                            }
+                            showKick = false
+                            sdStatus = "Kicked $targetBase ($reason)"
+                        },
+                        onConfirmBan = { _, _ -> showKick = false }
+                    )
+                }
+                if (showBan) {
+                    KickBanDialog(
+                        isBan = true,
+                        sessions = sessions,
+                        onDismiss = { showBan = false },
+                        onConfirmKick = { _, _ -> showBan = false },
+                        onConfirmBan = { callsign, banEntry ->
+                            val targetBase = OykKickBanLogic.baseCallsign(callsign)
+                            if (NativeNodeBridge.isNativeLoaded()) {
+                                NativeNodeBridge.nativeBanCallsign(targetBase, banEntry.reason)
+                            }
+                            bans = bans.filterNot { it.callsign == targetBase } + banEntry.copy(callsign = targetBase)
+                            sessions = sessions.filterNot {
+                                !it.isLocal && !it.isOutbound &&
+                                    OykKickBanLogic.baseCallsign(it.callsign) == targetBase
+                            }
+                            showBan = false
+                        }
+                    )
+                }
+                if (showYappUpload) {
+                    YappUploadDialog(
+                        onDismiss = { showYappUpload = false },
+                        onSend = { relPath ->
+                            showYappUpload = false
+                            termLines = termLines + "*** YAPP Upload queued: $relPath"
+                        }
+                    )
+                }
+                if (showYappDownload) {
+                    YappDownloadDialog(
+                        fileName = "bulletin.txt",
+                        destRelPath = "incoming/bulletin.txt",
+                        receivedBytes = 16384L,
+                        totalBytes = 25600L,
+                        onDismiss = { showYappDownload = false }
                     )
                 }
                 if (showExit) {

@@ -54,14 +54,15 @@ class OykUiGalleryTest {
 
     private val sampleCfg = NodeConfigState(themeName = "dark")
     private val sampleSessions = listOf(
-        SessionState(1L, "W3TRM-1", "axudp0", "00:05:12", "NODE SHELL")
+        SessionState(1L, "R3MOTE-1", "axudp0", "00:05:12", "NODE SHELL", isLocal = false, isOutbound = false),
+        SessionState(2L, "N0CALL-1", "local", "00:08:01", "LOCAL TERM", isLocal = true, isOutbound = false)
     )
     private val sampleNewHeard = listOf(
-        HeardStationState("W3TRM-1", "axudp0", "18:31:25"),
-        HeardStationState("R3MOT-7", "axudp0", "18:29:04")
+        HeardStationState("R3MOTE-1", "axudp0", "18:31:25"),
+        HeardStationState("R3MOTE-7", "axudp0", "18:29:04")
     )
     private val sampleBans = listOf(
-        BanEntryState("B4NTST", hardBan = false, appealAllowed = true, liftAt = "permanent", reason = "Banned by sysop.")
+        BanEntryState("R3MOTE-9", "2026-11-28 00:00", hardBan = false, appealAllowed = true, liftAt = "permanent", reason = "BANNED BY OPERATOR")
     )
 
     private fun captureComposableToPng(
@@ -142,8 +143,9 @@ class OykUiGalleryTest {
                 acceptIncoming = true,
                 onToggleIncoming = {},
                 onOpenSettings = {},
-                onOpenTerminate = {},
-                onOpenBan = {},
+                onOpenBans = {},
+                onOpenAbout = {},
+                onOpenYappUpload = {},
                 onOpenExit = {},
                 onQuickUsbConnect = {}
             )
@@ -208,15 +210,14 @@ class OykUiGalleryTest {
                     acceptIncoming = true,
                     onToggleIncoming = {},
                     onOpenSettings = {},
-                    onOpenTerminate = {},
-                    onOpenBan = {},
+                    onOpenBans = {},
                     onOpenExit = {},
                     onQuickUsbConnect = {}
                 )
             }
         }
         composeRule.onNodeWithText("Last 5 New Callsigns Heard (MHEARD)").assertIsDisplayed()
-        composeRule.onNodeWithText("1. W3TRM-1 (axudp0)").assertIsDisplayed()
+        composeRule.onNodeWithText("1. R3MOTE-1 (axudp0)").assertIsDisplayed()
     }
 
     @Test
@@ -232,8 +233,9 @@ class OykUiGalleryTest {
                 acceptIncoming = true,
                 onToggleIncoming = {},
                 onOpenSettings = {},
-                onOpenTerminate = {},
-                onOpenBan = {},
+                onOpenBans = {},
+                onOpenAbout = {},
+                onOpenYappUpload = {},
                 onOpenExit = {},
                 onQuickUsbConnect = {}
             )
@@ -252,8 +254,7 @@ class OykUiGalleryTest {
                 onMenuAction = {},
                 onToggleIncoming = {},
                 onOpenSettings = {},
-                onOpenTerminate = {},
-                onOpenBan = {},
+                onOpenBans = {},
                 onOpenExit = {},
                 onQuickUsbConnect = {}
             )
@@ -288,7 +289,9 @@ class OykUiGalleryTest {
         captureSettingsTab("settings_ifaces", SettingsTab.INTERFACES, StoragePermissionState.GRANTED, "")
         captureSettingsTab("peers", SettingsTab.PEERS, StoragePermissionState.GRANTED, "")
         captureSettingsTab("settings_rig", SettingsTab.RIG, StoragePermissionState.GRANTED, "")
-        captureSettingsTab("settings_printer", SettingsTab.PRINTER, StoragePermissionState.GRANTED, "")
+        if (ENABLE_PRINTER) {
+            captureSettingsTab("settings_printer", SettingsTab.PRINTER, StoragePermissionState.GRANTED, "")
+        }
         for (step in 1..4) {
             captureComposableToPng("add_iface_$step") {
                 ModalOverlayFrame {
@@ -316,14 +319,31 @@ class OykUiGalleryTest {
                 )
             }
         }
-        captureComposableToPng("terminate") {
+        captureComposableToPng("bans") {
             ModalOverlayFrame {
-                TerminateCard(sessions = sampleSessions, onDismiss = {}, onTerminate = {})
+                BansCard(bans = sampleBans, onDismiss = {}, onOpenKick = {}, onOpenBan = {}, onUnban = {})
+            }
+        }
+        captureComposableToPng("kick") {
+            ModalOverlayFrame {
+                KickBanCard(
+                    isBan = false,
+                    sessions = sampleSessions,
+                    onDismiss = {},
+                    onConfirmKick = { _, _ -> },
+                    onConfirmBan = { _, _ -> }
+                )
             }
         }
         captureComposableToPng("ban") {
             ModalOverlayFrame {
-                BanCard(bans = sampleBans, onDismiss = {}, onBan = {}, onUnban = {})
+                KickBanCard(
+                    isBan = true,
+                    sessions = sampleSessions,
+                    onDismiss = {},
+                    onConfirmKick = { _, _ -> },
+                    onConfirmBan = { _, _ -> }
+                )
             }
         }
         captureComposableToPng("exit") {
@@ -334,16 +354,16 @@ class OykUiGalleryTest {
         captureSettingsTab("settings_theme", SettingsTab.THEME, StoragePermissionState.GRANTED, "")
         val termSampleLines = listOf(
             "*** Local Packet Terminal (YAPP ready)",
-            "*** Connected to KR4OYK-1 BBS",
-            "Welcome to KR4OYK-1 Packet BBS (OYKNOD)",
-            "KR4OYK-1> LIST",
-            "Msg#  Size  From     Subject",
-            "1     248   W3TRM-1  Welcome to OYK Node",
-            "KR4OYK-1> "
+            "*** Connected to N0CALL-11 BBS",
+            "Welcome to N0CALL-11 Packet BBS (OYKNOD)",
+            "N0CALL-11> LIST",
+            "Msg#  Size  From      Subject",
+            "1     248   R3MOTE-1  Welcome to OYK NODE",
+            "N0CALL-11> "
         )
         captureComposableToPng("terminal") {
             TerminalScreen(
-                remoteLabel = "KR4OYK-1 BBS (LOCAL)",
+                remoteLabel = "N0CALL-11 BBS (N0CALL-1)",
                 lines = termSampleLines,
                 inputText = "R 1",
                 onSend = {},
@@ -353,7 +373,7 @@ class OykUiGalleryTest {
         captureComposableToPng("terminal_help") {
             Box(modifier = Modifier.fillMaxSize()) {
                 TerminalScreen(
-                    remoteLabel = "KR4OYK-1 BBS (LOCAL)",
+                    remoteLabel = "N0CALL-11 BBS (N0CALL-1)",
                     lines = termSampleLines,
                     inputText = "R 1",
                     onSend = {},
@@ -372,7 +392,7 @@ class OykUiGalleryTest {
         }
         val tmpRoot = File(System.getProperty("java.io.tmpdir") ?: "/tmp", "oyk_android_fm_gallery")
         val incDir = File(tmpRoot, "incoming").apply { deleteRecursively(); mkdirs() }
-        File(incDir, "W3TRM-1").apply { mkdirs(); File(this, "fieldday.txt").writeText("FD 2026\n") }
+        File(incDir, "R3MOTE-1").apply { mkdirs(); File(this, "fieldday.txt").writeText("FD 2026\n") }
         val filesDir = File(tmpRoot, "files").apply { deleteRecursively(); mkdirs() }
         File(filesDir, "bulletins").apply { mkdirs(); File(this, "welcome.txt").writeText("Welcome\n") }
         File(filesDir, "readme.txt").writeText("Readme\n")
@@ -382,6 +402,22 @@ class OykUiGalleryTest {
                 filesRoot = filesDir,
                 onBack = {}
             )
+        }
+        captureComposableToPng("yapp_upload") {
+            ModalOverlayFrame {
+                YappUploadCard(onDismiss = {}, onSend = {})
+            }
+        }
+        captureComposableToPng("yapp_download") {
+            ModalOverlayFrame {
+                YappDownloadCard(
+                    fileName = "bulletin.txt",
+                    destRelPath = "incoming/bulletin.txt",
+                    receivedBytes = 16384L,
+                    totalBytes = 25600L,
+                    onDismiss = {}
+                )
+            }
         }
         captureComposableToPng("about") {
             ModalOverlayFrame {
@@ -399,15 +435,16 @@ class OykUiGalleryTest {
                 acceptIncoming = true,
                 onToggleIncoming = {},
                 onOpenSettings = {},
-                onOpenTerminate = {},
-                onOpenBan = {},
+                onOpenBans = {},
+                onOpenAbout = {},
+                onOpenYappUpload = {},
                 onOpenExit = {},
                 onQuickUsbConnect = {}
             )
         }
         captureComposableToPng("terminal_landscape", landscape = true) {
             TerminalScreen(
-                remoteLabel = "KR4OYK-1 BBS (LOCAL)",
+                remoteLabel = "N0CALL-11 BBS (N0CALL-1)",
                 lines = termSampleLines,
                 inputText = "R 1",
                 onSend = {},
@@ -478,8 +515,7 @@ class OykUiGalleryTest {
                     onToggleMenu = { openState.value = !openState.value },
                     onToggleIncoming = {},
                     onOpenSettings = {},
-                    onOpenTerminate = {},
-                    onOpenBan = {},
+                    onOpenBans = {},
                     onOpenExit = {},
                     onQuickUsbConnect = {}
                 )
@@ -501,7 +537,7 @@ class OykUiGalleryTest {
         composeRule.setContent {
             OykAndroidTheme(cfg = sampleCfg) {
                 TerminalScreen(
-                    remoteLabel = "KR4OYK-1 BBS",
+                    remoteLabel = "N0CALL-11 BBS",
                     lines = listOf("*** Connected"),
                     inputText = "",
                     onSend = {},
@@ -513,8 +549,10 @@ class OykUiGalleryTest {
     }
 
     @Test
-    fun settingsHasEightTabsIncludingThemeAndNoMenuDuplicates() {
-        assertEquals(8, SettingsTab.entries.size)
+    fun settingsHasSevenTabsWithoutPrinterIncludingThemeAndNoMenuDuplicates() {
+        assertEquals(7, SettingsTab.visibleTabs.size)
+        assertTrue(!ENABLE_PRINTER)
+        assertTrue(!SettingsTab.visibleTabs.contains(SettingsTab.PRINTER))
         assertEquals("Theme", SettingsTab.THEME.title)
         composeRule.setContent {
             OykAndroidTheme(cfg = sampleCfg) {
@@ -543,8 +581,7 @@ class OykUiGalleryTest {
                     onToggleMenu = { toggled.value = true },
                     onToggleIncoming = {},
                     onOpenSettings = {},
-                    onOpenTerminate = {},
-                    onOpenBan = {},
+                    onOpenBans = {},
                     onOpenExit = {},
                     onQuickUsbConnect = {}
                 )
@@ -581,7 +618,11 @@ class OykUiGalleryTest {
                 )
             }
         }
-        composeRule.onNodeWithText("dark").performClick()
+        composeRule.onNodeWithTag("theme_selector_dropdown").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("dark").let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
         composeRule.waitForIdle()
         assertEquals("dark", previewed.value)
         composeRule.onNodeWithText("Cancel").performScrollTo().performClick()
@@ -590,7 +631,7 @@ class OykUiGalleryTest {
     }
 
     @Test
-    fun consoleCombinesCircularAppIconWithMenuToggle() {
+    fun consoleCombinesCircularAppIconWithMenuToggleAndStatusBar() {
         composeRule.setContent {
             OykAndroidTheme(cfg = sampleCfg) {
                 ConsoleScreen(
@@ -599,12 +640,12 @@ class OykUiGalleryTest {
                     newHeard = sampleNewHeard,
                     bans = sampleBans,
                     usbStatus = "USB PPP ready",
+                    statusLevel = NodeStatusLevel.WARNING,
                     nodeRunning = true,
                     acceptIncoming = true,
                     onToggleIncoming = {},
                     onOpenSettings = {},
-                    onOpenTerminate = {},
-                    onOpenBan = {},
+                    onOpenBans = {},
                     onOpenExit = {},
                     onQuickUsbConnect = {}
                 )
@@ -612,6 +653,35 @@ class OykUiGalleryTest {
         }
         composeRule.onNodeWithTag("node_menu_toggle").assertIsDisplayed()
         composeRule.onNodeWithTag("node_menu_icon_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("status_severity_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("status_incoming_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun kickBanPickerAutocompleteArrowsAndBackspaceWorkCleanly() {
+        val users = OykKickBanLogic.filterInboundUsers(
+            listOf(
+                SessionState(1L, "N0CALL-1", "local", "00:01:00", "LOCAL", isLocal = true, isOutbound = false),
+                SessionState(2L, "R3MOTE-4", "axudp0", "00:02:00", "NODE"),
+                SessionState(3L, "W4ABC-7", "axudp0", "00:03:00", "NODE")
+            )
+        )
+        assertEquals(2, users.size)
+        var st = OykKickBanLogic.PickerState()
+        st = OykKickBanLogic.onTyping(st, "R3", 2, users)
+        assertEquals("R3MOTE", st.input)
+        assertEquals(0, st.selectedIdx)
+        assertEquals(2, st.selStart)
+        assertEquals(6, st.selEnd)
+        // Backspace clears suffix / selection and suppresses loop
+        st = OykKickBanLogic.onTyping(st, "R", 1, users)
+        assertEquals(-1, st.selectedIdx)
+        assertTrue(st.autocompleteSuppressed)
+        // Down arrow wraps & copies base callsign
+        st = OykKickBanLogic.onArrow(st, 1, users)
+        assertEquals("R3MOTE", st.input)
+        st = OykKickBanLogic.onArrow(st, -1, users)
+        assertEquals("W4ABC", st.input)
     }
 
     @Test
@@ -622,7 +692,7 @@ class OykUiGalleryTest {
         composeRule.setContent {
             OykAndroidTheme(cfg = sampleCfg) {
                 TerminalScreen(
-                    remoteLabel = "KR4OYK-1 BBS (LOCAL)",
+                    remoteLabel = "N0CALL-11 BBS (N0CALL-1)",
                     lines = listOf("*** Connected"),
                     inputText = typed.value,
                     onInputChange = { typed.value = it },

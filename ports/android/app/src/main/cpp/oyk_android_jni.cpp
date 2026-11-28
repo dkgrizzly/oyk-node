@@ -5,6 +5,8 @@
 #include <android/log.h>
 #include <arpa/inet.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -84,6 +86,21 @@ Java_com_kr4oyk_oyknode_NativeNodeBridge_nativeStart(JNIEnv* env, jclass, jstrin
         }
         g_config_path = path;
     }
+
+    auto is_ppp_gateway = [](const auto& iface) {
+        std::string low = iface.type;
+        std::transform(low.begin(), low.end(), low.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (low == "ppp") {
+            OYK_LOGI("Deferring PPP gateway '%s' to OykUsbPppTransport / nativePpp",
+                     iface.id.c_str());
+            return true;
+        }
+        return false;
+    };
+    cfg.interfaces.erase(
+        std::remove_if(cfg.interfaces.begin(), cfg.interfaces.end(), is_ppp_gateway),
+        cfg.interfaces.end());
 
     auto engine = std::make_unique<oyk::node::NodeEngine>(cfg);
     std::string start_err;

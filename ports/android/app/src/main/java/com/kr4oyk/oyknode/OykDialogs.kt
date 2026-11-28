@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import java.io.File
@@ -456,74 +458,104 @@ fun EditPeerDialog(
 }
 
 @Composable
-fun TerminateCard(
-    sessions: List<SessionState>,
+fun BansCard(
+    bans: List<BanEntryState>,
     onDismiss: () -> Unit,
-    onTerminate: (Long) -> Unit
+    onOpenKick: () -> Unit,
+    onOpenBan: () -> Unit,
+    onUnban: (String) -> Unit
 ) {
-    var selectedId by remember { mutableStateOf(sessions.firstOrNull()?.id ?: 0L) }
+    var selectedCall by remember { mutableStateOf(bans.firstOrNull()?.callsign) }
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(modifier = Modifier.padding(18.dp)) {
-            Text("Terminate Active Connection", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
-            if (sessions.isEmpty()) {
-                Text("No active connections.", style = MaterialTheme.typography.bodyMedium)
+            Text("Existing Bans", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            if (bans.isEmpty()) {
+                Text("No active bans.", style = MaterialTheme.typography.bodyMedium)
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
-                    items(sessions) { s ->
+                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    items(bans) { b ->
+                        val sel = b.callsign == selectedCall
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedId = s.id }
-                                .padding(vertical = 6.dp),
+                                .background(
+                                    if (sel) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent
+                                )
+                                .clickable { selectedCall = b.callsign }
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = selectedId == s.id, onClick = { selectedId = s.id })
-                            Column {
-                                Text("#${s.id}  ${s.callsign}  (${s.ifaceId})", fontWeight = FontWeight.SemiBold)
-                                Text("${s.sinceHms} - ${s.role}", style = MaterialTheme.typography.bodySmall)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${b.callsign} | ${b.liftAt}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(b.reason, style = MaterialTheme.typography.bodySmall)
                             }
+                            Text(b.bannedAt, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Close") }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = selectedId > 0L,
-                    onClick = { onTerminate(selectedId) },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Terminate Selected") }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(
+                    enabled = selectedCall != null,
+                    onClick = { selectedCall?.let(onUnban) }
+                ) { Text("Unban") }
+                OutlinedButton(onClick = onOpenKick) { Text("Kick...") }
+                OutlinedButton(onClick = onOpenBan) { Text("Ban...") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = onDismiss) { Text("Close") }
             }
         }
     }
 }
 
 @Composable
-fun TerminateDialog(
-    sessions: List<SessionState>,
+fun BansDialog(
+    bans: List<BanEntryState>,
     onDismiss: () -> Unit,
-    onTerminate: (Long) -> Unit
+    onOpenKick: () -> Unit,
+    onOpenBan: () -> Unit,
+    onUnban: (String) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        TerminateCard(sessions, onDismiss, onTerminate)
+        BansCard(bans, onDismiss, onOpenKick, onOpenBan, onUnban)
     }
 }
 
 @Composable
-fun BanCard(
-    bans: List<BanEntryState>,
+fun KickBanCard(
+    isBan: Boolean,
+    sessions: List<SessionState>,
     onDismiss: () -> Unit,
-    onBan: (BanEntryState) -> Unit,
-    onUnban: (String) -> Unit
+    onConfirmKick: (callsign: String, reason: String) -> Unit,
+    onConfirmBan: (callsign: String, banEntry: BanEntryState) -> Unit
 ) {
-    var callsign by remember { mutableStateOf("B4NTST") }
-    var liftSpec by remember { mutableStateOf("permanent") }
-    var reason by remember { mutableStateOf("Banned by sysop.") }
+    val inboundUsers = remember(sessions) { OykKickBanLogic.filterInboundUsers(sessions) }
+    var picker by remember(inboundUsers) {
+        mutableStateOf(
+            if (inboundUsers.isNotEmpty()) {
+                val base = OykKickBanLogic.baseCallsign(inboundUsers.first().callsign)
+                OykKickBanLogic.PickerState(base, base.length, base.length, 0, false)
+            } else {
+                OykKickBanLogic.PickerState()
+            }
+        )
+    }
+    var reason by remember(isBan) {
+        mutableStateOf(if (isBan) "BANNED BY OPERATOR" else "KICKED BY OPERATOR")
+    }
     var hardBan by remember { mutableStateOf(false) }
-    var appealAllowed by remember { mutableStateOf(true) }
+    var duration by remember { mutableStateOf("permanent") }
 
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(
@@ -531,62 +563,220 @@ fun BanCard(
                 .padding(18.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text("Ban / Unban Callsign (banlist.cfg)", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (isBan) "Ban User" else "Kick User",
+                style = MaterialTheme.typography.titleLarge
+            )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = callsign, onValueChange = { callsign = it.uppercase() }, label = { Text("Callsign") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = liftSpec, onValueChange = { liftSpec = it }, label = { Text("Lift At (permanent / 12h / YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Reason") }, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = hardBan, onCheckedChange = { hardBan = it })
-                Text("Hard Ban")
-                Spacer(Modifier.width(12.dp))
-                Checkbox(checked = appealAllowed, onCheckedChange = { appealAllowed = it })
-                Text("Appeal Allowed")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Callsign", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                Text("Since", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
             }
-            Spacer(Modifier.height(8.dp))
-            Text("Active Bans (${bans.size})", style = MaterialTheme.typography.titleSmall)
-            bans.forEach { b ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${b.callsign} [${if (b.hardBan) "HARD" else "SOFT"}] (${b.liftAt})", fontWeight = FontWeight.Medium)
-                        Text(b.reason, style = MaterialTheme.typography.bodySmall)
+            if (inboundUsers.isEmpty()) {
+                Text("No active inbound connections.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(6.dp))
+            } else {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp)) {
+                    inboundUsers.forEachIndexed { idx, s ->
+                        val sel = idx == picker.selectedIdx
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (sel) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    val base = OykKickBanLogic.baseCallsign(s.callsign)
+                                    picker = OykKickBanLogic.PickerState(base, base.length, base.length, idx, false)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(s.callsign, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                            Text(s.sinceHms, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
-                    TextButton(onClick = { onUnban(b.callsign) }) { Text("Unban") }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = TextFieldValue(picker.input, TextRange(picker.selStart, picker.selEnd)),
+                    onValueChange = { tfv ->
+                        picker = OykKickBanLogic.onTyping(picker, tfv.text, tfv.selection.start, inboundUsers)
+                    },
+                    label = { Text("Callsign") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("kick_ban_callsign_input")
+                )
+                OutlinedButton(
+                    onClick = { picker = OykKickBanLogic.onArrow(picker, -1, inboundUsers) },
+                    modifier = Modifier.testTag("kick_ban_prev")
+                ) { Text("\u2191") }
+                OutlinedButton(
+                    onClick = { picker = OykKickBanLogic.onArrow(picker, 1, inboundUsers) },
+                    modifier = Modifier.testTag("kick_ban_next")
+                ) { Text("\u2193") }
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text("Reason") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (isBan) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = hardBan, onCheckedChange = { hardBan = it })
+                        Text("Hard Ban", style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedTextField(
+                        value = duration,
+                        onValueChange = { duration = it },
+                        label = { Text("Duration") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled = callsign.isNotBlank(),
+                    enabled = picker.input.isNotBlank(),
                     onClick = {
-                        onBan(BanEntryState(callsign, hardBan, appealAllowed, liftSpec, reason))
-                    }
-                ) { Text("Ban Callsign") }
+                        val target = OykKickBanLogic.baseCallsign(picker.input)
+                        val msg = reason.ifBlank { if (isBan) "BANNED BY OPERATOR" else "KICKED BY OPERATOR" }
+                        if (isBan) {
+                            onConfirmBan(target, BanEntryState(target, hardBan = hardBan, appealAllowed = false, liftAt = duration.ifBlank { "permanent" }, reason = msg))
+                        } else {
+                            onConfirmKick(target, msg)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text(if (isBan) "Ban" else "Kick") }
             }
         }
     }
 }
 
 @Composable
-fun BanDialog(
-    bans: List<BanEntryState>,
+fun KickBanDialog(
+    isBan: Boolean,
+    sessions: List<SessionState>,
     onDismiss: () -> Unit,
-    onBan: (BanEntryState) -> Unit,
-    onUnban: (String) -> Unit
+    onConfirmKick: (callsign: String, reason: String) -> Unit,
+    onConfirmBan: (callsign: String, banEntry: BanEntryState) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        BanCard(bans, onDismiss, onBan, onUnban)
+        KickBanCard(isBan, sessions, onDismiss, onConfirmKick, onConfirmBan)
     }
 }
 
+@Composable
+fun YappUploadCard(
+    candidates: List<String> = listOf("files/bulletins/welcome.txt", "files/readme.txt", "incoming/fieldday.txt"),
+    onDismiss: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var selected by remember { mutableStateOf(candidates.firstOrNull() ?: "files/bulletins/welcome.txt") }
+    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text("YAPP Upload", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            Text("Select file to upload via YAPP:", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(6.dp))
+            candidates.forEach { rel ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (selected == rel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .clickable { selected = rel }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = selected == rel, onClick = { selected = rel })
+                    Text(rel, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { onSend(selected) }) { Text("Send") }
+            }
+        }
+    }
+}
+
+@Composable
+fun YappUploadDialog(
+    onDismiss: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        YappUploadCard(onDismiss = onDismiss, onSend = onSend)
+    }
+}
+
+@Composable
+fun YappDownloadCard(
+    fileName: String,
+    destRelPath: String,
+    receivedBytes: Long,
+    totalBytes: Long,
+    onDismiss: () -> Unit
+) {
+    val pct = if (totalBytes > 0L) ((receivedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text("YAPP Download", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(10.dp))
+            Text("Receiving: $fileName -> $destRelPath", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Text("Progress: $pct% ($receivedBytes / $totalBytes bytes)", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(onClick = onDismiss) { Text("Cancel") }
+            }
+        }
+    }
+}
+
+@Composable
+fun YappDownloadDialog(
+    fileName: String,
+    destRelPath: String,
+    receivedBytes: Long,
+    totalBytes: Long,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        YappDownloadCard(fileName, destRelPath, receivedBytes, totalBytes, onDismiss)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeSettingsCard(
     cfg: NodeConfigState,
@@ -597,6 +787,7 @@ fun ThemeSettingsCard(
 ) {
     var selectedName by remember { mutableStateOf(cfg.themeName.ifBlank { "native" }) }
     var customs by remember { mutableStateOf(cfg.customThemes) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val allNames = remember(customs) {
         listOf("native", "dark", "light") + customs.map { it.name }
     }
@@ -619,27 +810,50 @@ fun ThemeSettingsCard(
 
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(modifier = Modifier.padding(18.dp)) {
-            Text("Theme Settings", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Built-in native/dark/light are never written; editing clones custom-dark or custom-light.",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("Theme", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(8.dp))
+            ExposedDropdownMenuBox(
+                expanded = menuExpanded,
+                onExpandedChange = { menuExpanded = !menuExpanded }
+            ) {
+                OutlinedTextField(
+                    value = selectedName,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Theme") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                        .testTag("theme_selector_dropdown")
+                )
+                ExposedDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    allNames.forEach { nm ->
+                        DropdownMenuItem(
+                            text = { Text(nm) },
+                            onClick = {
+                                selectedName = nm
+                                menuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                allNames.take(4).forEach { nm ->
-                    FilterChip(
-                        selected = selectedName.equals(nm, true),
-                        onClick = { selectedName = nm },
-                        label = { Text(nm, maxLines = 1, softWrap = false) }
-                    )
-                }
+                Text("Role", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                Text("Color", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(78.dp))
+                Text("Preview", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(56.dp))
             }
-            Spacer(Modifier.height(8.dp))
             Column(modifier = Modifier.fillMaxWidth()) {
                 ThemeRole.entries.forEach { role ->
                     val colHex = activePalette.colors[role] ?: "#10141A"
@@ -651,19 +865,19 @@ fun ThemeSettingsCard(
                                 selectedRole = role
                                 hexInput = colHex
                             }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "${role.label} (${role.key})",
+                            role.label,
                             fontWeight = if (selectedRole == role) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(colHex, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(end = 8.dp))
+                        Text(colHex, fontFamily = FontFamily.Monospace, modifier = Modifier.width(78.dp))
                         Box(
                             modifier = Modifier
-                                .size(28.dp, 18.dp)
+                                .width(56.dp)
+                                .height(18.dp)
                                 .background(swatch, RoundedCornerShape(4.dp))
                                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
                         )
@@ -678,7 +892,7 @@ fun ThemeSettingsCard(
                 OutlinedTextField(
                     value = hexInput,
                     onValueChange = { hexInput = it },
-                    label = { Text("Color #RRGGBB (${selectedRole.key})") },
+                    label = { Text("Color #RRGGBB (${selectedRole.label})") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -736,7 +950,7 @@ fun ExitCard(
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                if (autoLearnedCount > 0) "Auto-Learned Peers ($autoLearnedCount)" else "Exit OYK Packet Node",
+                if (autoLearnedCount > 0) "Auto-Learned Peers ($autoLearnedCount)" else "Exit OYK NODE",
                 style = MaterialTheme.typography.titleLarge
             )
             Spacer(Modifier.height(10.dp))
@@ -745,7 +959,7 @@ fun ExitCard(
                     "$autoLearnedCount auto-learned peer(s) were added during this session. " +
                         "Save them to your peers configuration, discard them, or review in Peers?"
                 } else {
-                    "Shut down OYK Packet Node and disconnect all active sessions?"
+                    "Shut down OYK NODE and disconnect all active sessions?"
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -911,9 +1125,8 @@ fun NodeMenuDrawerContent(
         "Manage Files Area...",
         "Radio Control...",
         "Settings...",
-        "Terminate Connection...",
-        "Ban / Unban Callsign...",
-        "About OYK-Node...",
+        "Kick / Ban Users...",
+        "About OYK NODE...",
         "Exit"
     )
     Column(
@@ -929,7 +1142,7 @@ fun NodeMenuDrawerContent(
         )
         Spacer(Modifier.height(8.dp))
         entries.forEachIndexed { idx, label ->
-            if (idx == 2 || idx == 9) {
+            if (idx == 2 || idx == 8) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             TextButton(
@@ -950,7 +1163,7 @@ fun AboutCard(
 ) {
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-            Text("About OYK Amateur Radio Packet Node", style = MaterialTheme.typography.titleLarge)
+            Text("About OYK NODE", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -959,18 +1172,23 @@ fun AboutCard(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_oyk_logo),
-                    contentDescription = "OYK Node Logo",
+                    contentDescription = "OYK NODE Logo",
                     modifier = Modifier.size(64.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Station: $callsign ($alias)", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "OYK Amateur Radio Packet Node (OYK-Node)\n" +
+                        "OYK NODE, An Amateur Radio Packet Node by KR4OYK\n" +
+                            "Implemented in modular C++20 and Kotlin (Jetpack Compose).\n" +
+                            "Modules: Node, BBS, CHAT, Local Terminal\n" +
+                            "Radio Interface Protocols: AX.25, KISS, AXUDP, AXIP\n" +
+                            "Network Gateway Protocols: PPP, USB-NCM\n" +
+                            "Data Protocols: YAPP\n" +
                             "Copyright (C) 2026 KR4OYK - David Kuder\n" +
-                            "License: GPL-3.0-or-later\n" +
-                            "AX.25 v2.2 / KISS / AXUDP / AXIP / Telnet / YAPP / Hamlib",
-                        style = MaterialTheme.typography.bodyMedium
+                            "Licensed for redistribution under GPL-3.0-or-later.\n" +
+                            "Contains portions under copyright from AndroidX / Jetpack Compose contributors (Apache-2.0).",
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }

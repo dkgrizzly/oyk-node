@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 KR4OYK - David Kuder -->
 
-# OYK Packet Node — Android Port (`ports/android/`)
+# OYK NODE — Android Port (`ports/android/`)
 
 Jetpack Compose / Material 3 UI paired with the native C++20 `NodeEngine` via JNI (`ports/android/app/src/main/cpp/`).
 
@@ -38,7 +38,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 ./gradlew :app:assembleSideloadRelease --no-daemon
 ./gradlew :app:bundlePlayStoreRelease --no-daemon
 
-# Host Robolectric & Jetpack Compose Unit Tests (all 8 Settings tabs, MHEARD, modal preemption, gallery captures)
+# Host Robolectric & Jetpack Compose Unit Tests (7 mobile Settings tabs omitting Printer, MHEARD, Kick/Ban autocomplete, modal preemption, gallery captures)
 ./gradlew :app:testPlayStoreDebugUnitTest --no-daemon
 ```
 

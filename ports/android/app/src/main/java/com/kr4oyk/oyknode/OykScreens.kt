@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions as ComposeKeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +65,7 @@ fun OnboardingPermissionScreen(
                 modifier = Modifier.size(48.dp)
             )
             Spacer(Modifier.height(16.dp))
-            Text("Welcome to OYK Packet Node", style = MaterialTheme.typography.headlineSmall)
+            Text("Welcome to OYK NODE", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
             Text(
                 "Why we ask for SD Card / Storage Access:",
@@ -71,7 +73,7 @@ fun OnboardingPermissionScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "OYK Packet Node stores your active node configuration inside Android's private app storage. " +
+                "OYK NODE stores your active node configuration inside Android's private app storage. " +
                     "We only request SD card (or shared storage) access when you tap Import or Export configuration in Settings.",
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -106,6 +108,7 @@ fun ConsoleScreen(
     newHeard: List<HeardStationState> = emptyList(),
     bans: List<BanEntryState>,
     usbStatus: String,
+    statusLevel: NodeStatusLevel = NodeStatusLevel.READY,
     nodeRunning: Boolean,
     acceptIncoming: Boolean,
     modalOpen: Boolean = false,
@@ -114,16 +117,17 @@ fun ConsoleScreen(
     onMenuAction: (String) -> Unit = {},
     onToggleIncoming: () -> Unit,
     onOpenSettings: (SettingsTab) -> Unit,
-    onOpenTerminate: () -> Unit,
-    onOpenBan: () -> Unit,
+    onOpenBans: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
+    onOpenYappUpload: () -> Unit = {},
     onOpenExit: () -> Unit,
     onQuickUsbConnect: () -> Unit
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val badgeBg = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
-        Color(0xFFE2E8F0)
+        Color(0xFFF8FAFC)
     } else {
-        Color(0xFFBAE6FD)
+        Color(0xFF0F172A)
     }
 
     Scaffold(
@@ -144,7 +148,7 @@ fun ConsoleScreen(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(badgeBg)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                                 .testTag("node_menu_icon_badge"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -159,16 +163,16 @@ fun ConsoleScreen(
                 title = {
                     Column {
                         Text(
-                            "${cfg.callsign} (${cfg.alias})",
+                            "OYK NODE — ${cfg.callsign} (${cfg.alias})",
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (isLandscape) {
-                                "Conn: ${sessions.size} | IN: ${if (acceptIncoming) "ALLOW" else "DENY"} | USB: $usbStatus"
+                                "Conns: ${sessions.size} | Uptime: 0s | USB: $usbStatus"
                             } else {
-                                "Conn: ${sessions.size} | IN: ${if (acceptIncoming) "ALLOW" else "DENY"}"
+                                "Conns: ${sessions.size} | Uptime: 0s"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
@@ -177,11 +181,8 @@ fun ConsoleScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onToggleIncoming) {
-                        Icon(
-                            if (acceptIncoming) Icons.Default.Wifi else Icons.Default.WifiOff,
-                            contentDescription = "Toggle Incoming"
-                        )
+                    IconButton(onClick = onOpenAbout) {
+                        Icon(Icons.Default.Info, contentDescription = "About")
                     }
                     IconButton(onClick = { onOpenSettings(SettingsTab.NODE) }) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
@@ -193,6 +194,53 @@ fun ConsoleScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            val statusColor = when (statusLevel) {
+                NodeStatusLevel.READY -> MaterialTheme.colorScheme.onSurfaceVariant
+                NodeStatusLevel.WARNING -> Color(0xFFF59E0B)
+                NodeStatusLevel.ERROR -> MaterialTheme.colorScheme.error
+            }
+            val pillColor = if (acceptIncoming) Color(0xFF15803D) else MaterialTheme.colorScheme.error
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth().testTag("console_status_bar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        statusLevel.label,
+                        color = statusColor,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.testTag("status_severity_text")
+                    )
+                    Surface(
+                        color = pillColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .border(1.dp, pillColor, RoundedCornerShape(6.dp))
+                            .clickable(onClick = onToggleIncoming)
+                            .testTag("status_incoming_pill")
+                    ) {
+                        Text(
+                            text = if (acceptIncoming) "INCOMING: ALLOW" else "INCOMING: DENY",
+                            color = pillColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
         }
     ) { pad ->
         Box(modifier = Modifier.fillMaxSize().padding(pad)) {
@@ -207,18 +255,18 @@ fun ConsoleScreen(
                 ) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AssistChip(
-                                onClick = onOpenTerminate,
-                                label = { Text("Terminate") },
-                                leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) }
+                                onClick = onOpenBans,
+                                label = { Text("Kick / Ban (${bans.size})") },
+                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) }
                             )
                             AssistChip(
-                                onClick = onOpenBan,
-                                label = { Text("Ban (${bans.size})") },
-                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) }
+                                onClick = onOpenYappUpload,
+                                label = { Text("YAPP Upload") },
+                                leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null) }
                             )
                             AssistChip(
                                 onClick = onQuickUsbConnect,
@@ -362,7 +410,7 @@ private fun EventLogConsoleCard(cfg: NodeConfigState, modifier: Modifier = Modif
             Text("Status & Event Log", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             Text("[INFO] Active theme: ${cfg.themeName}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            Text("[INFO] Config storage: internal filesDir/oyk/node.cfg", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            Text("[INFO] Config: node.cfg", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             Text("[INFO] Listening AXUDP on 0.0.0.0:10093", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -460,8 +508,7 @@ fun TerminalScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
-                    .padding(horizontal = 4.dp),
+                    .height(36.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
@@ -478,11 +525,11 @@ fun TerminalScreen(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
                 )
                 TextButton(
                     onClick = onOpenHelp,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.height(30.dp)
                 ) {
                     Text("Help", style = MaterialTheme.typography.labelMedium)
@@ -495,7 +542,7 @@ fun TerminalScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .background(Color(0xFF0F172A))
-                .padding(horizontal = 4.dp, vertical = 3.dp)
+                .padding(horizontal = 2.dp, vertical = 2.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -535,9 +582,9 @@ fun TerminalScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 4.dp, vertical = 3.dp),
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -709,6 +756,7 @@ fun FilesScreen(
     approvedFiles: List<Pair<String, String>> = emptyList(),
     incomingRoot: File? = null,
     filesRoot: File? = null,
+    onUpload: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -853,7 +901,7 @@ fun FilesScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedButton(onClick = { refreshNonce++ }) { Text("Upload") }
+                OutlinedButton(onClick = { onUpload(); refreshNonce++ }) { Text("Upload") }
                 Button(onClick = {
                     val e = incEntries.getOrNull(incSel)
                     if (incomingRoot != null && filesRoot != null && e != null && !e.isDir) {
@@ -935,8 +983,10 @@ fun SettingsScreen(
         }
     ) { pad ->
         Column(modifier = Modifier.fillMaxSize().padding(pad)) {
-            ScrollableTabRow(selectedTabIndex = tab.ordinal) {
-                SettingsTab.entries.forEach { t ->
+            val tabs = SettingsTab.visibleTabs
+            val selIdx = tabs.indexOf(tab).coerceAtLeast(0)
+            ScrollableTabRow(selectedTabIndex = selIdx) {
+                tabs.forEach { t ->
                     Tab(
                         selected = tab == t,
                         onClick = { tab = t },
@@ -963,6 +1013,17 @@ fun SettingsScreen(
                             value = cfg.alias,
                             onValueChange = { onUpdateCfg(cfg.copy(alias = it.uppercase())) },
                             label = { Text("Node Alias") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = cfg.terminalSsid.toString(),
+                            onValueChange = { raw ->
+                                val d = raw.filter { it.isDigit() }
+                                val v = d.toIntOrNull()
+                                if (v != null && v in 0..15) onUpdateCfg(cfg.copy(terminalSsid = v))
+                            },
+                            label = { Text("Terminal SSID (0-15)") },
+                            keyboardOptions = ComposeKeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -1029,8 +1090,13 @@ fun SettingsScreen(
                         )
                         OutlinedTextField(
                             value = cfg.bbsSsid.toString(),
-                            onValueChange = { onUpdateCfg(cfg.copy(bbsSsid = it.toIntOrNull() ?: cfg.bbsSsid)) },
+                            onValueChange = { raw ->
+                                val d = raw.filter { it.isDigit() }
+                                val v = d.toIntOrNull()
+                                if (v != null && v in 0..15) onUpdateCfg(cfg.copy(bbsSsid = v))
+                            },
                             label = { Text("BBS SSID (0-15)") },
+                            keyboardOptions = ComposeKeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1046,6 +1112,17 @@ fun SettingsScreen(
                             value = cfg.chatAlias,
                             onValueChange = { onUpdateCfg(cfg.copy(chatAlias = it.uppercase())) },
                             label = { Text("Chat Alias") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = cfg.chatSsid.toString(),
+                            onValueChange = { raw ->
+                                val d = raw.filter { it.isDigit() }
+                                val v = d.toIntOrNull()
+                                if (v != null && v in 0..15) onUpdateCfg(cfg.copy(chatSsid = v))
+                            },
+                            label = { Text("Chat SSID (0-15)") },
+                            keyboardOptions = ComposeKeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -1077,24 +1154,13 @@ fun SettingsScreen(
                         )
                     }
                     SettingsTab.PRINTER -> {
-                        OutlinedTextField(
-                            value = cfg.printerProtocol,
-                            onValueChange = { onUpdateCfg(cfg.copy(printerProtocol = it)) },
-                            label = { Text("Printer Protocol (generic / mx80 / escp2)") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = cfg.printerBaud.toString(),
-                            onValueChange = { onUpdateCfg(cfg.copy(printerBaud = it.toIntOrNull() ?: cfg.printerBaud)) },
-                            label = { Text("Serial Baud Rate") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = cfg.printerCondensed,
-                                onCheckedChange = { onUpdateCfg(cfg.copy(printerCondensed = it)) }
+                        if (ENABLE_PRINTER) {
+                            OutlinedTextField(
+                                value = cfg.printerProtocol,
+                                onValueChange = { onUpdateCfg(cfg.copy(printerProtocol = it)) },
+                                label = { Text("Printer Protocol (generic / mx80 / escp2)") },
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            Text("Condensed Print Mode (ESC SI)")
                         }
                     }
                     SettingsTab.INTERFACES -> {

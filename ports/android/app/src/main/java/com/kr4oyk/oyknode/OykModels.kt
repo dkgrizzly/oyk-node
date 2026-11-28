@@ -5,6 +5,14 @@ package com.kr4oyk.oyknode
 
 import java.io.File
 
+const val ENABLE_PRINTER: Boolean = false
+
+enum class NodeStatusLevel(val label: String) {
+    READY("Ready."),
+    WARNING("Warning!"),
+    ERROR("Error!")
+}
+
 /**
  * UI, configuration, and node runtime state models mirroring the C++20/C++98 OYK-Node schema.
  */
@@ -150,7 +158,9 @@ data class SessionState(
     val callsign: String,
     val ifaceId: String,
     val sinceHms: String,
-    val role: String
+    val role: String,
+    val isLocal: Boolean = false,
+    val isOutbound: Boolean = false
 )
 
 data class HeardStationState(
@@ -161,6 +171,7 @@ data class HeardStationState(
 
 data class BanEntryState(
     val callsign: String,
+    val bannedAt: String = "2026-11-28 00:00",
     val hardBan: Boolean,
     val appealAllowed: Boolean,
     val liftAt: String,
@@ -168,10 +179,11 @@ data class BanEntryState(
 )
 
 data class NodeConfigState(
-    val callsign: String = "KR4OYK-7",
+    val callsign: String = "N0CALL-7",
     val alias: String = "OYKNOD",
-    val infoText: String = "OYK Packet Node (Android)",
-    val welcomeText: String = "Welcome to KR4OYK-7 Packet Node",
+    val infoText: String = "OYK NODE (Android)",
+    val welcomeText: String = "Welcome to N0CALL-7 OYK NODE",
+    val terminalSsid: Int = 1,
     val banlistFile: String = "banlist.cfg",
     val interfacesFile: String = "interfaces.cfg",
     val peersFile: String = "peers.cfg",
@@ -218,8 +230,8 @@ data class NodeConfigState(
     val peers: List<PeerConfigState> = listOf(
         PeerConfigState(
             id = "remote0",
-            callsign = "R3MOT-7",
-            description = "Remote PoPT Node",
+            callsign = "R3MOTE-7",
+            description = "Remote Packet Node",
             ifaceId = "axudp0",
             host = "12.34.56.78",
             port = 10093
@@ -242,7 +254,99 @@ enum class SettingsTab(val title: String) {
     PEERS("Peers"),
     RIG("Rig"),
     PRINTER("Prn"),
-    THEME("Theme")
+    THEME("Theme");
+
+    companion object {
+        val visibleTabs: List<SettingsTab> =
+            entries.filter { ENABLE_PRINTER || it != PRINTER }
+    }
+}
+
+object OykKickBanLogic {
+    fun baseCallsign(call: String): String {
+        val t = call.trim().uppercase()
+        val dash = t.indexOf('-')
+        return if (dash >= 0) t.substring(0, dash) else t
+    }
+
+    fun filterInboundUsers(sessions: List<SessionState>): List<SessionState> =
+        sessions.filter { !it.isLocal && !it.isOutbound }
+
+    data class PickerState(
+        val input: String = "",
+        val selStart: Int = 0,
+        val selEnd: Int = 0,
+        val selectedIdx: Int = -1,
+        val autocompleteSuppressed: Boolean = false
+    )
+
+    fun onTyping(
+        prev: PickerState,
+        newText: String,
+        newCursor: Int,
+        users: List<SessionState>
+    ): PickerState {
+        val upper = newText.uppercase()
+        val isDelete = upper.length < prev.input.length
+        if (isDelete) {
+            return PickerState(
+                input = upper,
+                selStart = newCursor.coerceIn(0, upper.length),
+                selEnd = newCursor.coerceIn(0, upper.length),
+                selectedIdx = -1,
+                autocompleteSuppressed = true
+            )
+        }
+        if (prev.autocompleteSuppressed && upper.isEmpty()) {
+            return PickerState(input = "", selStart = 0, selEnd = 0, selectedIdx = -1, autocompleteSuppressed = false)
+        }
+        val prefix = upper.substring(0, newCursor.coerceIn(0, upper.length))
+        val matchIdx = if (prefix.isNotEmpty()) {
+            users.indexOfFirst { baseCallsign(it.callsign).startsWith(prefix) }
+        } else {
+            -1
+        }
+        if (matchIdx >= 0) {
+            val base = baseCallsign(users[matchIdx].callsign)
+            return PickerState(
+                input = base,
+                selStart = prefix.length,
+                selEnd = base.length,
+                selectedIdx = matchIdx,
+                autocompleteSuppressed = false
+            )
+        }
+        return PickerState(
+            input = upper,
+            selStart = newCursor.coerceIn(0, upper.length),
+            selEnd = newCursor.coerceIn(0, upper.length),
+            selectedIdx = -1,
+            autocompleteSuppressed = false
+        )
+    }
+
+    fun onArrow(prev: PickerState, delta: Int, users: List<SessionState>): PickerState {
+        if (users.isEmpty() || delta == 0) return prev
+        val nextIdx = if (prev.selectedIdx < 0) {
+            val prefix = prev.input.trim().uppercase()
+            val prefIdx = if (prefix.isNotEmpty()) {
+                users.indexOfFirst { baseCallsign(it.callsign).startsWith(prefix) }
+            } else {
+                -1
+            }
+            if (prefIdx >= 0) prefIdx else if (delta > 0) 0 else users.lastIndex
+        } else {
+            (prev.selectedIdx + delta + users.size) % users.size
+        }
+        val base = baseCallsign(users[nextIdx].callsign)
+        return PickerState(
+            input = base,
+            selStart = base.length,
+            selEnd = base.length,
+            selectedIdx = nextIdx,
+            autocompleteSuppressed = false
+        )
+    }
 }
 
 object PeerValidator {

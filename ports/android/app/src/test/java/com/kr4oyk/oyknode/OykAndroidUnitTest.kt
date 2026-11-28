@@ -38,7 +38,8 @@ class OykAndroidUnitTest {
             }
         )
         val cfg = NodeConfigState(
-            callsign = "KR4OYK-7",
+            callsign = "N0CALL-7",
+            terminalSsid = 1,
             themesFile = "themes.cfg",
             themeName = cloneName,
             interfacesFile = "interfaces.cfg",
@@ -57,6 +58,7 @@ class OykAndroidUnitTest {
         assertFalse(themesTxt.contains("[theme native]"))
 
         val reloaded = repo.parseConfigBundle(savedNode)
+        assertEquals(1, reloaded.terminalSsid)
         assertEquals("custom-dark", reloaded.themeName)
         assertEquals("themes.cfg", reloaded.themesFile)
         assertEquals(1, reloaded.customThemes.size)

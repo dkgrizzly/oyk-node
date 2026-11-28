@@ -104,6 +104,7 @@ class OykConfigRepository(private val context: Context) {
         sb.append("[node]\n")
         sb.append("callsign = ${cfg.callsign}\n")
         sb.append("alias = ${cfg.alias}\n")
+        sb.append("terminal_ssid = ${cfg.terminalSsid.coerceIn(0, 15)}\n")
         sb.append("welcome = ${cfg.welcomeText}\n")
         sb.append("info = ${cfg.infoText}\n")
         sb.append("banlist = ${cfg.banlistFile}\n")
@@ -274,6 +275,10 @@ class OykConfigRepository(private val context: Context) {
                     "node" -> when (key) {
                         "callsign" -> cfg = cfg.copy(callsign = valRaw)
                         "alias" -> cfg = cfg.copy(alias = valRaw)
+                        "terminal_ssid" -> {
+                            val v = valRaw.toIntOrNull()
+                            if (v != null && v in 0..15) cfg = cfg.copy(terminalSsid = v)
+                        }
                         "welcome" -> cfg = cfg.copy(welcomeText = valRaw)
                         "info" -> cfg = cfg.copy(infoText = valRaw)
                         "banlist" -> cfg = cfg.copy(banlistFile = valRaw)

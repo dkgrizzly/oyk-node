@@ -228,7 +228,7 @@ def check_native_and_android_parity(errors):
     if "Last 5 New Callsigns Heard" not in android_tests or "MHEARD" not in android_tests:
         errors.append("Android OykUiGalleryTest.kt: missing MHEARD unit-test coverage")
     for req_test in (
-        "settingsHasEightTabsIncludingThemeAndNoMenuDuplicates",
+        "settingsHasSevenTabsWithoutPrinterIncludingThemeAndNoMenuDuplicates",
         "modalOpenPreemptsNodeMenuToggle",
         "themeSettingsTabCancelRevertsPreview",
     ):
