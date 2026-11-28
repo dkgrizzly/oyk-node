@@ -9,6 +9,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,6 +95,10 @@ public:
     // Returns recent console-filtered log lines (for ncurses UI / headless stdout).
     std::vector<std::string> recent_console_logs() const;
 
+    // Returns status severity for recent in-memory logs: 0=Ready., 1=Warning!, 2=Error!
+    int status_level(std::chrono::system_clock::time_point now = std::chrono::system_clock::now(),
+                     long recent_sec = 300L) const;
+
     uint32_t console_level() const;
     void set_console_level(uint32_t mask);
 
@@ -122,6 +127,8 @@ private:
     LogConfig config_;
     std::vector<FileTarget> targets_;
     std::deque<std::string> console_lines_;
+    std::optional<std::chrono::system_clock::time_point> last_error_at_;
+    std::optional<std::chrono::system_clock::time_point> last_warn_at_;
     bool configured_ = false;
     int printer_fd_ = -1;
     bool printer_ppdev_claimed_ = false;

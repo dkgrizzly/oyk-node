@@ -66,27 +66,29 @@ const OykGsosMenuItem *oyk_gsos_node_menu_item(int idx) {
 
 const char *oyk_gsos_screen_title(int screen_id) {
     switch (screen_id) {
-        case OYK_GSOS_SCR_MAIN:       return "OYK Amateur Radio Packet Node";
-        case OYK_GSOS_SCR_SETTINGS:   return "Node Settings";
-        case OYK_GSOS_SCR_ADD_IFACE:  return "Add Interface";
-        case OYK_GSOS_SCR_EDIT_IFACE: return "Edit Interface";
-        case OYK_GSOS_SCR_PEERS:      return "Peers";
-        case OYK_GSOS_SCR_EDIT_PEER:  return "Edit Peer";
-        case OYK_GSOS_SCR_TERMINATE:  return "Terminate Active Connection";
-        case OYK_GSOS_SCR_BAN:        return "Ban / Unban Callsign";
-        case OYK_GSOS_SCR_EXIT_PEERS: return "Auto-Learned Peers";
-        case OYK_GSOS_SCR_THEME:      return "Theme Settings";
-        case OYK_GSOS_SCR_TERMINAL:   return "OYK Local Packet Terminal (YAPP)";
-        case OYK_GSOS_SCR_TERM_HELP:  return "Terminal Hotkey Help";
-        case OYK_GSOS_SCR_FILES:      return "Manage BBS Files Area";
-        case OYK_GSOS_SCR_RIG:        return "Radio Control";
-        case OYK_GSOS_SCR_ABOUT:      return "About OYK Amateur Radio Packet Node";
-        case OYK_GSOS_SCR_MENU:       return "Node Menu";
-        default:                      return "OYK Packet Node";
+        case OYK_GSOS_SCR_MAIN:          return OYK_PRODUCT_NAME;
+        case OYK_GSOS_SCR_SETTINGS:      return "Node Settings";
+        case OYK_GSOS_SCR_ADD_IFACE:     return "Add Interface";
+        case OYK_GSOS_SCR_EDIT_IFACE:    return "Edit Interface";
+        case OYK_GSOS_SCR_PEERS:         return "Peers";
+        case OYK_GSOS_SCR_EDIT_PEER:     return "Edit Peer";
+        case OYK_GSOS_SCR_TERMINATE:     return "Terminate Active Connection";
+        case OYK_GSOS_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_GSOS_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
+        case OYK_GSOS_SCR_THEME:         return "Theme Settings";
+        case OYK_GSOS_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
+        case OYK_GSOS_SCR_TERM_HELP:     return "Terminal Hotkey Help";
+        case OYK_GSOS_SCR_FILES:         return "Manage BBS Files Area";
+        case OYK_GSOS_SCR_RIG:           return "Radio Control";
+        case OYK_GSOS_SCR_ABOUT:         return OYK_ABOUT_TITLE;
+        case OYK_GSOS_SCR_MENU:          return "Node Menu";
+        case OYK_GSOS_SCR_YAPP_UPLOAD:   return "YAPP Upload - Select File";
+        case OYK_GSOS_SCR_YAPP_DOWNLOAD: return "YAPP Download Transfer";
+        default:                         return OYK_PRODUCT_NAME;
     }
 }
 
-int oyk_gsos_settings_tab_count(void) { return 8; }
+int oyk_gsos_settings_tab_count(void) { return OYK_ENABLE_PRINTER ? 8 : 7; }
 
 const char *oyk_gsos_settings_tab_title(int tab_idx) {
     switch (tab_idx) {
@@ -168,8 +170,8 @@ const char *oyk_gsos_table_column(int table_id, int col_idx) {
         }
     } else if (table_id == OYK_GSOS_TBL_THEME) {
         switch (col_idx) {
-            case 0: return "Role"; case 1: return "Key"; case 2: return "Color";
-            case 3: return "Preview"; default: return "";
+            case 0: return "Role"; case 1: return "Color"; case 2: return "Preview";
+            default: return "";
         }
     }
     return "";
@@ -224,11 +226,11 @@ void oyk_gsos_format_console_banner(const char *callsign, const char *alias,
                                     int accept_in, int conn_count, int iface_count,
                                     char *dst, size_t cap) {
     char buf[128];
+    (void)accept_in;
     if (!dst || cap == 0U) return;
-    sprintf(buf, "%s (%s) | %s | Conn:%d | Ifaces:%d",
-            callsign ? callsign : "N0CALL",
-            alias ? alias : "OYKNOD",
-            accept_in ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]",
+    sprintf(buf, "%s (%s) | Conn:%d | Ifaces:%d",
+            callsign ? callsign : OYK_FIXTURE_LOCAL_NODE,
+            alias ? alias : OYK_FIXTURE_LOCAL_ALIAS,
             conn_count, iface_count);
     g_copy(dst, cap, buf);
 }
@@ -237,9 +239,9 @@ void oyk_gsos_format_console_header(const char *callsign, const char *alias,
                                     int conn_count, char *dst, size_t cap) {
     char buf[128];
     if (!dst || cap == 0U) return;
-    sprintf(buf, "OYK PACKET NODE: %s (%s) | Up: 0s | Conns: %d",
-            callsign ? callsign : "N0CALL",
-            alias ? alias : "OYKNOD",
+    sprintf(buf, OYK_PRODUCT_NAME ": %s (%s) | Up: 0s | Conns: %d",
+            callsign ? callsign : OYK_FIXTURE_LOCAL_NODE,
+            alias ? alias : OYK_FIXTURE_LOCAL_ALIAS,
             conn_count);
     g_copy(dst, cap, buf);
 }
@@ -396,18 +398,19 @@ const char *oyk_gsos_theme_role_key(int role) {
 void oyk_gsos_config_init_default(OykGsosConfig *cfg) {
     if (!cfg) return;
     memset(cfg, 0, sizeof(*cfg));
-    oyk_gsos_parse_callsign("N0CALL", &cfg->callsign);
-    oyk_gsos_parse_callsign("OYKNOD", &cfg->alias);
+    oyk_gsos_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    oyk_gsos_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &cfg->alias);
+    cfg->terminal_ssid = OYK_DEFAULT_TERM_SSID;
     cfg->accept_incoming = 1;
     cfg->line_ending = OYK_GSOS_EOL_CR;
     cfg->has_detected_eol = 0;
     cfg->bbs_enabled = 1;
-    cfg->bbs_ssid = 11;
+    cfg->bbs_ssid = OYK_DEFAULT_BBS_SSID_VAL;
     cfg->bbs_files_enabled = 1;
-    g_copy(cfg->bbs_mail_path, sizeof(cfg->bbs_mail_path), "/OYK/MAIL");
-    g_copy(cfg->bbs_files_path, sizeof(cfg->bbs_files_path), "/OYK/FILES");
+    g_copy(cfg->bbs_mail_path, sizeof(cfg->bbs_mail_path), OYK_FIXTURE_MAIL_DIR);
+    g_copy(cfg->bbs_files_path, sizeof(cfg->bbs_files_path), OYK_FIXTURE_FILES_DIR);
     cfg->chat_enabled = 1;
-    cfg->chat_ssid = 12;
+    cfg->chat_ssid = OYK_DEFAULT_CHAT_SSID_VAL;
     g_copy(cfg->chat_topic, sizeof(cfg->chat_topic), "General Ragchew");
     cfg->rig_enabled = 1;
     g_copy(cfg->rig_protocol, sizeof(cfg->rig_protocol), "rigctl");
@@ -571,8 +574,9 @@ void oyk_gsos_node_init(OykGsosNode *node, const OykGsosConfig *cfg) {
 
 void oyk_gsos_node_seed_demo(OykGsosNode *node) {
     if (!node) return;
-    oyk_gsos_parse_callsign("KR4OYK-7", &node->cfg.callsign);
-    oyk_gsos_parse_callsign("OYKNOD", &node->cfg.alias);
+    oyk_gsos_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &node->cfg.callsign);
+    oyk_gsos_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &node->cfg.alias);
+    node->cfg.terminal_ssid = OYK_DEFAULT_TERM_SSID;
     node->cfg.iface_count = 2;
     memset(&node->cfg.ifaces[0], 0, sizeof(OykGsosIfaceConfig));
     g_copy(node->cfg.ifaces[0].id, 16U, "axudp0");
@@ -606,7 +610,7 @@ void oyk_gsos_node_seed_demo(OykGsosNode *node) {
     node->cfg.peer_count = 2;
     memset(&node->cfg.peers[0], 0, sizeof(OykGsosPeerConfig));
     g_copy(node->cfg.peers[0].id, 16U, "remote0");
-    g_copy(node->cfg.peers[0].callsign, 12U, "R3MOT-7");
+    g_copy(node->cfg.peers[0].callsign, 12U, OYK_FIXTURE_REMOTE_NODE);
     g_copy(node->cfg.peers[0].interface_id, 16U, "axudp0");
     g_copy(node->cfg.peers[0].host, 32U, "12.34.56.78");
     node->cfg.peers[0].port = 10093U;
@@ -614,30 +618,30 @@ void oyk_gsos_node_seed_demo(OykGsosNode *node) {
 
     memset(&node->cfg.peers[1], 0, sizeof(OykGsosPeerConfig));
     g_copy(node->cfg.peers[1].id, 16U, "auto1");
-    g_copy(node->cfg.peers[1].callsign, 12U, "W4ABC-7");
+    g_copy(node->cfg.peers[1].callsign, 12U, OYK_FIXTURE_REMOTE_BBS);
     g_copy(node->cfg.peers[1].interface_id, 16U, "kiss0");
     g_copy(node->cfg.peers[1].host, 32U, "145.050");
     node->cfg.peers[1].port = 0U;
     node->cfg.peers[1].auto_learned = 1;
 
     node->heard_count = 2;
-    g_copy(node->heard[0].callsign, 12U, "W4ABC-7");
+    g_copy(node->heard[0].callsign, 12U, OYK_FIXTURE_REMOTE_TERM);
     g_copy(node->heard[0].iface_id, 16U, "kiss0");
     g_copy(node->heard[0].time_hms, 10U, "12:04:11");
-    g_copy(node->heard[1].callsign, 12U, "R3MOT-7");
+    g_copy(node->heard[1].callsign, 12U, OYK_FIXTURE_REMOTE_NODE);
     g_copy(node->heard[1].iface_id, 16U, "axudp0");
     g_copy(node->heard[1].time_hms, 10U, "12:03:45");
 
     node->sessions[0].id = 1UL;
     node->sessions[0].state = 2;
     node->sessions[0].iface_idx = 0;
-    g_copy(node->sessions[0].callsign, 12U, "R3MOT-7");
+    g_copy(node->sessions[0].callsign, 12U, OYK_FIXTURE_REMOTE_NODE);
     g_copy(node->sessions[0].since_hms, 10U, "12:02:00");
 
     node->sessions[1].id = 2UL;
     node->sessions[1].state = 2;
     node->sessions[1].iface_idx = 1;
-    g_copy(node->sessions[1].callsign, 12U, "W4ABC-7");
+    g_copy(node->sessions[1].callsign, 12U, OYK_FIXTURE_REMOTE_TERM);
     g_copy(node->sessions[1].since_hms, 10U, "12:04:15");
 
     node->ban_count = 1;
@@ -648,14 +652,19 @@ void oyk_gsos_node_seed_demo(OykGsosNode *node) {
     g_copy(node->bans[0].reason, 48U, "Beacon flood");
 
     node->log_count = 0;
-    oyk_gsos_node_log(node, "[12:02:00] [INFO] [axudp0] Connected R3MOT-7");
-    oyk_gsos_node_log(node, "[12:04:11] [INFO] [kiss0] Heard W4ABC-7 via SCC .A");
-    oyk_gsos_node_log(node, "[12:04:15] [INFO] [bbs] W4ABC-7 checked pending files");
+    oyk_gsos_node_log(node, "[12:02:00] [INFO] [axudp0] Connected " OYK_FIXTURE_REMOTE_NODE);
+    oyk_gsos_node_log(node, "[12:04:11] [INFO] [kiss0] Heard " OYK_FIXTURE_REMOTE_TERM " via SCC .A");
+    oyk_gsos_node_log(node, "[12:04:15] [INFO] [bbs] " OYK_FIXTURE_REMOTE_TERM " checked pending files");
 }
 
 void oyk_gsos_node_log(OykGsosNode *node, const char *line) {
     int i;
     if (!node || !line) return;
+    if (strstr(line, "[ERROR]") != NULL) {
+        node->status_level = OYK_STATUS_ERROR;
+    } else if (strstr(line, "[WARN]") != NULL && node->status_level < OYK_STATUS_WARN) {
+        node->status_level = OYK_STATUS_WARN;
+    }
     if (node->log_count >= OYK_GSOS_MAX_LOG_LINES) {
         for (i = 1; i < OYK_GSOS_MAX_LOG_LINES; ++i) {
             g_copy(node->logs[i - 1], 80U, node->logs[i]);
@@ -1141,8 +1150,8 @@ static void gsos_populate_demo_pane(OykGsosFilePane *p, int is_inc) {
 void oyk_gsos_filemgr_init(OykGsosFileMgr *fm, const char *inc_root, const char *files_root) {
     if (!fm) return;
     memset(fm, 0, sizeof(*fm));
-    g_copy(fm->inc.root, sizeof(fm->inc.root), (inc_root && inc_root[0]) ? inc_root : "/OYK/INCOMING");
-    g_copy(fm->files.root, sizeof(fm->files.root), (files_root && files_root[0]) ? files_root : "/OYK/FILES");
+    g_copy(fm->inc.root, sizeof(fm->inc.root), (inc_root && inc_root[0]) ? inc_root : OYK_FIXTURE_INCOMING_DIR);
+    g_copy(fm->files.root, sizeof(fm->files.root), (files_root && files_root[0]) ? files_root : OYK_FIXTURE_FILES_DIR);
     gsos_populate_demo_pane(&fm->inc, 1);
     gsos_populate_demo_pane(&fm->files, 0);
     g_copy(fm->feedback, sizeof(fm->feedback), "Ready (jailed ProDOS panes).");

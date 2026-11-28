@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <time.h>
+#include "oyk_meta.h"
 
 #ifndef OYK_NOINLINE
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(__WATCOMC__)
@@ -252,6 +253,7 @@ struct OykConfig {
     oyk_u32 console_level;
     int rotate_daily;
     int accept_incoming;
+    oyk_u8 terminal_ssid; /* Default 1 -> <callsign.base>-1 */
     int allow_flash_logging;
     int amiga_private_screen;
     oyk_u8 learned_peer_policy;
@@ -505,6 +507,9 @@ void oyk_config_resolve_banlist(const OykConfig* cfg, char* out, size_t out_sz);
 void oyk_config_resolve_interfaces(const OykConfig* cfg, char* out, size_t out_sz);
 void oyk_config_resolve_peers(const OykConfig* cfg, char* out, size_t out_sz);
 void oyk_config_resolve_themes(const OykConfig* cfg, char* out, size_t out_sz);
+void oyk_config_resolve_bbs_mail(const OykConfig* cfg, char* out, size_t out_sz);
+void oyk_config_resolve_bbs_files(const OykConfig* cfg, char* out, size_t out_sz);
+void oyk_config_resolve_log_path(const OykConfig* cfg, char* out, size_t out_sz);
 
 /* Theme helpers (strict C++98, 16-bit safe) */
 const char* oyk_theme_role_key(int role);
@@ -527,6 +532,8 @@ int         oyk_rgb_to_ansi16(oyk_u32 rgb);
 int         oyk_rgb_to_xterm256(oyk_u32 rgb);
 void oyk_config_resolved_bbs_callsign(const OykConfig* cfg, OykCallsign* out);
 void oyk_config_resolved_chat_callsign(const OykConfig* cfg, OykCallsign* out);
+void oyk_config_resolved_terminal_callsign(const OykConfig* cfg, OykCallsign* out);
+int  oyk_parse_ssid_str(const char* text, oyk_u8* out_ssid);
 void oyk_derive_default_iface_id(const OykConfig* cfg, const char* iface_type,
                                  char* out, size_t out_sz);
 void oyk_derive_default_peer_id(const OykConfig* cfg, const char* callsign,
@@ -671,6 +678,7 @@ public:
 
     int console_log_count() const { return console_log_count_; }
     const char* console_log_line(int i) const { return console_logs_[i]; }
+    int status_level() const;
 
     OykLineEnding banlist_line_ending() const { return banlist_eol_; }
 
@@ -769,6 +777,8 @@ private:
 
     int console_log_count_;
     char console_logs_[OYK_MAX_CONSOLE_LOGS][112];
+    time_t last_error_at_;
+    time_t last_warn_at_;
 
     oyk_u32 bbs_next_id_;
     int bbs_msg_count_;

@@ -142,28 +142,30 @@ const OykSysvMenuItem *oyk_sysv_node_menu_item(int idx) {
 
 const char *oyk_sysv_screen_title(int screen_id) {
     switch (screen_id) {
-        case OYK_SYSV_SCR_MAIN:       return "OYK Amateur Radio Packet Node";
-        case OYK_SYSV_SCR_MENU:       return "Node Menu";
-        case OYK_SYSV_SCR_SETTINGS:   return "Node Settings";
-        case OYK_SYSV_SCR_ADD_IFACE:  return "Add Interface";
-        case OYK_SYSV_SCR_EDIT_IFACE: return "Edit Interface";
-        case OYK_SYSV_SCR_PEERS:      return "Peers";
-        case OYK_SYSV_SCR_EDIT_PEER:  return "Edit Peer";
-        case OYK_SYSV_SCR_TERMINATE:  return "Terminate Active Connection";
-        case OYK_SYSV_SCR_BAN:        return "Ban / Unban Callsign";
-        case OYK_SYSV_SCR_EXIT_PEERS: return "Auto-Learned Peers";
-        case OYK_SYSV_SCR_THEME:      return "Theme Settings";
-        case OYK_SYSV_SCR_TERMINAL:   return "OYK Local Packet Terminal (YAPP)";
-        case OYK_SYSV_SCR_TERM_HELP:  return "Terminal Hotkey Help";
-        case OYK_SYSV_SCR_FILES:      return "Manage BBS Files Area";
-        case OYK_SYSV_SCR_RIG:        return "Radio Control";
-        case OYK_SYSV_SCR_ABOUT:      return "About OYK Amateur Radio Packet Node";
-        default:                      return "OYK Packet Node";
+        case OYK_SYSV_SCR_MAIN:          return OYK_PRODUCT_NAME;
+        case OYK_SYSV_SCR_MENU:          return "Node Menu";
+        case OYK_SYSV_SCR_SETTINGS:      return "Node Settings";
+        case OYK_SYSV_SCR_ADD_IFACE:     return "Add Interface";
+        case OYK_SYSV_SCR_EDIT_IFACE:    return "Edit Interface";
+        case OYK_SYSV_SCR_PEERS:         return "Peers";
+        case OYK_SYSV_SCR_EDIT_PEER:     return "Edit Peer";
+        case OYK_SYSV_SCR_TERMINATE:     return "Terminate Active Connection";
+        case OYK_SYSV_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_SYSV_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
+        case OYK_SYSV_SCR_THEME:         return "Theme Settings";
+        case OYK_SYSV_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
+        case OYK_SYSV_SCR_TERM_HELP:     return "Terminal Hotkey Help";
+        case OYK_SYSV_SCR_FILES:         return "Manage BBS Files Area";
+        case OYK_SYSV_SCR_RIG:           return "Radio Control";
+        case OYK_SYSV_SCR_ABOUT:         return OYK_ABOUT_TITLE;
+        case OYK_SYSV_SCR_YAPP_UPLOAD:   return "YAPP Upload - Select File";
+        case OYK_SYSV_SCR_YAPP_DOWNLOAD: return "YAPP Download Transfer";
+        default:                         return OYK_PRODUCT_NAME;
     }
 }
 
 int oyk_sysv_settings_tab_count(void) {
-    return 8;
+    return OYK_ENABLE_PRINTER ? 8 : 7;
 }
 
 const char *oyk_sysv_settings_tab_title(int tab_idx) {
@@ -184,7 +186,7 @@ int oyk_sysv_table_column_count(int table_id) {
         case OYK_SYSV_TBL_BANS:           return 5;
         case OYK_SYSV_TBL_FILES_INCOMING: return 3;
         case OYK_SYSV_TBL_FILES_APPROVED: return 2;
-        case OYK_SYSV_TBL_THEME:          return 4;
+        case OYK_SYSV_TBL_THEME:          return 3;
         default:                          return 0;
     }
 }
@@ -198,7 +200,7 @@ const char *oyk_sysv_table_column(int table_id, int col_idx) {
     static const char * const c_bans[5]   = { "Callsign", "Banned At", "Lift At", "Flags", "Reason" };
     static const char * const c_finc[3]   = { "Uploader", "Filename", "Size" };
     static const char * const c_fapp[2]   = { "Filename", "Size" };
-    static const char * const c_thm[4]    = { "Role", "Key", "Color", "Preview" };
+    static const char * const c_thm[3]    = { "Role", "Color", "Preview" };
 
     switch (table_id) {
         case OYK_SYSV_TBL_IFACES:         return (col_idx >= 0 && col_idx < 5) ? c_ifaces[col_idx] : "";
@@ -209,17 +211,47 @@ const char *oyk_sysv_table_column(int table_id, int col_idx) {
         case OYK_SYSV_TBL_BANS:           return (col_idx >= 0 && col_idx < 5) ? c_bans[col_idx]   : "";
         case OYK_SYSV_TBL_FILES_INCOMING: return (col_idx >= 0 && col_idx < 3) ? c_finc[col_idx]   : "";
         case OYK_SYSV_TBL_FILES_APPROVED: return (col_idx >= 0 && col_idx < 2) ? c_fapp[col_idx]   : "";
-        case OYK_SYSV_TBL_THEME:          return (col_idx >= 0 && col_idx < 4) ? c_thm[col_idx]    : "";
+        case OYK_SYSV_TBL_THEME:          return (col_idx >= 0 && col_idx < 3) ? c_thm[col_idx]    : "";
         default: return "";
     }
 }
 
 const char *oyk_sysv_about_summary(void) {
-    return "OYK Amateur Radio Packet Node\n"
-           "AX.25 / KISS / AXUDP / AXIP / Telnet\n"
-           "Portable BBS, Chat & YAPP File Area\n"
-           "Copyright (C) 2026 KR4OYK - David Kuder\n"
-           "License: GPL-3.0-or-later";
+    return OYK_ABOUT_LINE1 "\n"
+           OYK_ABOUT_STD_C89 "\n\n"
+           OYK_ABOUT_MODULES "\n"
+           OYK_ABOUT_RADIO_STD "\n"
+           OYK_ABOUT_DATA_PROTO "\n"
+           OYK_ABOUT_GW_NONE "\n\n"
+           OYK_ABOUT_COPYRIGHT "\n"
+           OYK_ABOUT_LICENSE "\n\n"
+           OYK_NOTICE_NONE;
+}
+
+int oyk_sysv_parse_ssid_str(const char *text, sysv_u8 *out_ssid) {
+    int val = 0;
+    int digits = 0;
+    if (!text) return 0;
+    while (*text == ' ' || *text == '\t') ++text;
+    if (!*text) return 0;
+    while (*text && *text != ' ' && *text != '\t') {
+        if (*text < '0' || *text > '9') return 0;
+        val = val * 10 + (*text - '0');
+        ++digits;
+        if (digits > 2 || val > 15) return 0;
+        ++text;
+    }
+    while (*text == ' ' || *text == '\t') ++text;
+    if (*text != '\0') return 0;
+    if (out_ssid) *out_ssid = (sysv_u8)val;
+    return 1;
+}
+
+const char *oyk_sysv_status_text(const OykSysvNode *node) {
+    if (!node) return OYK_STATUS_TEXT_READY;
+    if (node->status_level == OYK_STATUS_ERROR) return OYK_STATUS_TEXT_ERROR;
+    if (node->status_level == OYK_STATUS_WARN)  return OYK_STATUS_TEXT_WARN;
+    return OYK_STATUS_TEXT_READY;
 }
 
 int oyk_sysv_parse_callsign(const char *text, OykSysvCallsign *out) {
@@ -525,19 +557,19 @@ void oyk_sysv_format_console_header(const char *callsign, const char *alias,
                                     char *dst, size_t cap) {
     char up[32];
     char buf[140];
+    (void)accept_in;
     if (!dst || cap == 0U) return;
     oyk_sysv_format_duration(uptime_sec, up, sizeof(up));
     if (compact) {
-        sprintf(buf, "%s (%s) | Up:%s | Conn:%d",
-                callsign ? callsign : "N0CALL",
-                alias ? alias : "OYKNOD",
+        sprintf(buf, OYK_PRODUCT_NAME ": %s (%s) | Up:%s | Conn:%d",
+                callsign ? callsign : OYK_FIXTURE_LOCAL_NODE,
+                alias ? alias : OYK_FIXTURE_LOCAL_ALIAS,
                 up, conn_count);
     } else {
-        sprintf(buf, "OYK PACKET NODE: %s (%s) | Uptime: %s | Active Connections: %d | %s",
-                callsign ? callsign : "N0CALL",
-                alias ? alias : "OYKNOD",
-                up, conn_count,
-                oyk_sysv_format_incoming_pill(accept_in, 0));
+        sprintf(buf, OYK_PRODUCT_NAME ": %s (%s) | Uptime: %s | Active Connections: %d",
+                callsign ? callsign : OYK_FIXTURE_LOCAL_NODE,
+                alias ? alias : OYK_FIXTURE_LOCAL_ALIAS,
+                up, conn_count);
     }
     oyk_sysv_copy_str(dst, cap, buf);
 }
@@ -657,19 +689,20 @@ const char *oyk_sysv_theme_role_key(int role) {
 void oyk_sysv_config_init_default(OykSysvConfig *cfg) {
     if (!cfg) return;
     memset(cfg, 0, sizeof(*cfg));
-    oyk_sysv_parse_callsign("KR4OYK-7", &cfg->callsign);
-    oyk_sysv_parse_callsign("OYKNOD", &cfg->alias);
+    oyk_sysv_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    oyk_sysv_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &cfg->alias);
+    cfg->terminal_ssid = OYK_DEFAULT_TERM_SSID;
     cfg->accept_incoming = 1;
     cfg->line_ending = OYK_SYSV_EOL_LF;
     cfg->has_detected_eol = 0;
     cfg->bbs_enabled = 1;
-    cfg->bbs_ssid = 1;
+    cfg->bbs_ssid = OYK_DEFAULT_BBS_SSID_VAL;
     cfg->bbs_files_enabled = 1;
-    oyk_sysv_copy_str(cfg->bbs_mail_path, sizeof(cfg->bbs_mail_path), "bbs");
-    oyk_sysv_copy_str(cfg->bbs_files_path, sizeof(cfg->bbs_files_path), "files");
-    oyk_sysv_copy_str(cfg->incoming_path, sizeof(cfg->incoming_path), "incoming");
+    oyk_sysv_copy_str(cfg->bbs_mail_path, sizeof(cfg->bbs_mail_path), OYK_FIXTURE_MAIL_DIR);
+    oyk_sysv_copy_str(cfg->bbs_files_path, sizeof(cfg->bbs_files_path), OYK_FIXTURE_FILES_DIR);
+    oyk_sysv_copy_str(cfg->incoming_path, sizeof(cfg->incoming_path), OYK_FIXTURE_INCOMING_DIR);
     cfg->chat_enabled = 1;
-    cfg->chat_ssid = 2;
+    cfg->chat_ssid = OYK_DEFAULT_CHAT_SSID_VAL;
     oyk_sysv_copy_str(cfg->chat_topic, sizeof(cfg->chat_topic), "Lobby");
     cfg->rig_enabled = 1;
     oyk_sysv_copy_str(cfg->rig_protocol, sizeof(cfg->rig_protocol), "rigctld");
@@ -953,7 +986,7 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
     if (node->cfg.peer_count == 0) {
         node->cfg.peer_count = 2;
         oyk_sysv_copy_str(node->cfg.peers[0].id, sizeof(node->cfg.peers[0].id), "peer0");
-        oyk_sysv_copy_str(node->cfg.peers[0].callsign, sizeof(node->cfg.peers[0].callsign), "W3TRM-7");
+        oyk_sysv_copy_str(node->cfg.peers[0].callsign, sizeof(node->cfg.peers[0].callsign), OYK_FIXTURE_REMOTE_NODE);
         oyk_sysv_copy_str(node->cfg.peers[0].interface_id, sizeof(node->cfg.peers[0].interface_id), "axudp0");
         oyk_sysv_copy_str(node->cfg.peers[0].host, sizeof(node->cfg.peers[0].host), "192.0.2.10");
         node->cfg.peers[0].port = 10093U;
@@ -961,7 +994,7 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
         node->cfg.peers[0].allow_outbound = 1;
 
         oyk_sysv_copy_str(node->cfg.peers[1].id, sizeof(node->cfg.peers[1].id), "auto0");
-        oyk_sysv_copy_str(node->cfg.peers[1].callsign, sizeof(node->cfg.peers[1].callsign), "K4PKT-4");
+        oyk_sysv_copy_str(node->cfg.peers[1].callsign, sizeof(node->cfg.peers[1].callsign), OYK_FIXTURE_REMOTE_BBS);
         oyk_sysv_copy_str(node->cfg.peers[1].interface_id, sizeof(node->cfg.peers[1].interface_id), "axudp0");
         oyk_sysv_copy_str(node->cfg.peers[1].host, sizeof(node->cfg.peers[1].host), "192.0.2.25");
         node->cfg.peers[1].port = 10093U;
@@ -971,20 +1004,20 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
     }
 
     node->heard_count = 3;
-    oyk_sysv_copy_str(node->heard[0].callsign, 12U, "W3TRM-1");
+    oyk_sysv_copy_str(node->heard[0].callsign, 12U, OYK_FIXTURE_REMOTE_TERM);
     oyk_sysv_copy_str(node->heard[0].iface_id, 16U, "axudp0");
     oyk_sysv_copy_str(node->heard[0].time_hms, 10U, "17:20:11");
-    oyk_sysv_copy_str(node->heard[1].callsign, 12U, "N4XYZ-7");
+    oyk_sysv_copy_str(node->heard[1].callsign, 12U, OYK_FIXTURE_REMOTE_CHAT);
     oyk_sysv_copy_str(node->heard[1].iface_id, 16U, "kiss0");
     oyk_sysv_copy_str(node->heard[1].time_hms, 10U, "17:18:45");
-    oyk_sysv_copy_str(node->heard[2].callsign, 12U, "K4PKT-4");
+    oyk_sysv_copy_str(node->heard[2].callsign, 12U, OYK_FIXTURE_REMOTE_BBS);
     oyk_sysv_copy_str(node->heard[2].iface_id, 16U, "axudp0");
     oyk_sysv_copy_str(node->heard[2].time_hms, 10U, "17:15:02");
 
     node->sessions[0].id = 1UL;
     node->sessions[0].state = 2;
     node->sessions[0].iface_idx = 0;
-    oyk_sysv_copy_str(node->sessions[0].callsign, 12U, "W3TRM-1");
+    oyk_sysv_copy_str(node->sessions[0].callsign, 12U, OYK_FIXTURE_REMOTE_TERM);
     oyk_sysv_copy_str(node->sessions[0].port_id, 16U, "axudp0");
     oyk_sysv_copy_str(node->sessions[0].dir, 8U, "IN");
     oyk_sysv_copy_str(node->sessions[0].since_hms, 10U, "17:19:00");
@@ -993,7 +1026,7 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
     node->sessions[1].id = 2UL;
     node->sessions[1].state = 2;
     node->sessions[1].iface_idx = 1;
-    oyk_sysv_copy_str(node->sessions[1].callsign, 12U, "N4XYZ-7");
+    oyk_sysv_copy_str(node->sessions[1].callsign, 12U, OYK_FIXTURE_REMOTE_CHAT);
     oyk_sysv_copy_str(node->sessions[1].port_id, 16U, "kiss0");
     oyk_sysv_copy_str(node->sessions[1].dir, 8U, "IN");
     oyk_sysv_copy_str(node->sessions[1].since_hms, 10U, "17:21:05");
@@ -1006,13 +1039,19 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
     node->bans[0].flags = 0x05UL;
     oyk_sysv_copy_str(node->bans[0].reason, 64U, "Excessive beacon floods");
 
-    oyk_sysv_node_log(node, "W3TRM-1 connected to BBS on axudp0");
-    oyk_sysv_node_log(node, "N4XYZ-7 joined CHAT Lobby on kiss0");
+    oyk_sysv_node_log(node, OYK_FIXTURE_REMOTE_TERM " connected to BBS on axudp0");
+    oyk_sysv_node_log(node, OYK_FIXTURE_REMOTE_CHAT " joined CHAT Lobby on kiss0");
 }
 
 void oyk_sysv_node_log(OykSysvNode *node, const char *line) {
     int i;
     if (!node || !line) return;
+    if (strstr(line, "[ERROR]") != NULL) {
+        node->status_level = OYK_STATUS_ERROR;
+    } else if ((strstr(line, "[WARN]") != NULL || strstr(line, "[WARNING]") != NULL) &&
+               node->status_level < OYK_STATUS_WARN) {
+        node->status_level = OYK_STATUS_WARN;
+    }
     if (node->log_count >= OYK_SYSV_MAX_LOGS) {
         for (i = 1; i < OYK_SYSV_MAX_LOGS; ++i) {
             oyk_sysv_copy_str(node->logs[i - 1], 96U, node->logs[i]);
@@ -1577,8 +1616,8 @@ void oyk_sysv_app_init(OykSysvApp *app, const char *platform_label, int seed_dem
     app->term_eol.word_wrap = 1;
     if (seed_demo) {
         app->term_connected = 1;
-        oyk_sysv_copy_str(app->term_status, sizeof(app->term_status), "Connected to KR4OYK-1 (BBS)");
-        oyk_sysv_app_term_append(app, "*** Connected to KR4OYK-1 Packet BBS");
+        oyk_sysv_copy_str(app->term_status, sizeof(app->term_status), "Connected to " OYK_FIXTURE_LOCAL_BBS " (BBS)");
+        oyk_sysv_app_term_append(app, "*** Connected to " OYK_FIXTURE_LOCAL_BBS " Packet BBS");
         oyk_sysv_app_term_append(app, "Type H for BBS commands, Ctrl-A Z for Help.");
     } else {
         app->term_connected = 0;

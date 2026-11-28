@@ -71,12 +71,15 @@ static void test_banners_exit_prompt_and_validation() {
     char buf[160];
     oyk_gui_format_console_banner("KR4OYK-7", "OYKNOD", 1, 2, 1, buf, sizeof(buf));
     assert(strstr(buf, "KR4OYK-7 (OYKNOD)") != NULL);
-    assert(strstr(buf, "[INCOMING: ALLOW]") != NULL);
+    assert(strstr(buf, "[INCOMING:") == NULL);
     assert(strstr(buf, "Conn: 2") != NULL);
 
     oyk_gui_format_console_header("KR4OYK-7", "OYKNOD", 3661UL, 1, 0, 1, buf, sizeof(buf));
     assert(strstr(buf, "1h 1m 1s") != NULL);
-    assert(strstr(buf, "[IN:DENY]") != NULL);
+    assert(strstr(buf, "[IN:") == NULL);
+    assert(strcmp(oyk_gui_status_text(OYK_STATUS_READY), "Ready.") == 0);
+    assert(strcmp(oyk_gui_status_text(OYK_STATUS_WARN), "Warning!") == 0);
+    assert(strcmp(oyk_gui_status_text(OYK_STATUS_ERROR), "Error!") == 0);
 
     OykGuiExitPrompt ep;
     oyk_gui_build_exit_prompt(3, 2, &ep);

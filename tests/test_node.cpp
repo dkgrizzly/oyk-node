@@ -1728,7 +1728,7 @@ void test_ban_lift_chat_and_local_loopback() {
     const std::string hello = "Hello from local sysop!\r";
     assert(engine.send_local_terminal_bytes(local_sid, std::vector<uint8_t>(hello.begin(), hello.end())));
     std::string rem_got = rem.recv_all_text(chat_call, rem_vr, 200);
-    assert(rem_got.find("<K7OYK-7> Hello from local sysop!") != std::string::npos);
+    assert(rem_got.find("<K7OYK-1> Hello from local sysop!") != std::string::npos);
 
     // Remote W1CHT replies -> local terminal receives it!
     const std::string reply = "Hi back from RF!\r";

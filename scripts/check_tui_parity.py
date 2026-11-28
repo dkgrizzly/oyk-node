@@ -195,7 +195,8 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         need("Review")
     elif flow == "about":
         need("About OYK")
-        need("GPL-3.0-or-later")
+        if "GPL-3.0 or later" not in text and "GPL-3.0-or-later" not in text:
+            errors.append(f"[{port}/{flow}] missing GPL-3.0 license notice")
         need(".-------------.", "ASCII logo top")
         need("O Y K", "ASCII logo O Y K")
         need("N O D E", "ASCII logo N O D E")

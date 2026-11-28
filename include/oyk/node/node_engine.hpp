@@ -77,6 +77,7 @@ struct NodeSnapshot {
     uint64_t uptime_seconds = 0;
     bool accept_incoming = true;
     bool manual_deny_incoming = false;
+    int status_level = 0; /* 0=Ready., 1=Warning!, 2=Error! */
     std::size_t total_active_connections = 0;
 
     std::vector<InterfaceSnapshot> interfaces;
@@ -147,6 +148,7 @@ public:
     bool persist_auto_learned_peers(std::string* error_out = nullptr);
     void discard_auto_learned_peers();
     NodeSnapshot snapshot() const;
+    int status_level() const;
     std::vector<MHeardRecord> mheard(std::size_t max_entries = 20) const;
     Logger& logger() noexcept { return logger_; }
 

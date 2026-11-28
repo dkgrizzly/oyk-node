@@ -192,6 +192,8 @@ int oyk_gui_is_modal_screen(int screen_id) {
         case OYK_SCR_RIG:
         case OYK_SCR_ABOUT:
         case OYK_SCR_TERM_HELP:
+        case OYK_SCR_YAPP_UPLOAD:
+        case OYK_SCR_YAPP_DOWNLOAD:
             return 1;
         default:
             return 0;
@@ -205,37 +207,69 @@ int oyk_gui_global_hotkey_allowed(int screen_id, int menu_open) {
 
 const char* oyk_gui_screen_title(int screen_id) {
     switch (screen_id) {
-        case OYK_SCR_MAIN:       return "OYK Amateur Radio Packet Node";
-        case OYK_SCR_SETTINGS:   return "Node Settings";
-        case OYK_SCR_ADD_IFACE:  return "Add Interface";
-        case OYK_SCR_EDIT_IFACE: return "Edit Interface";
-        case OYK_SCR_PEERS:      return "Peers";
-        case OYK_SCR_EDIT_PEER:  return "Edit Peer";
-        case OYK_SCR_TERMINATE:  return "Terminate Active Connection";
-        case OYK_SCR_BAN:        return "Ban / Unban Callsign";
-        case OYK_SCR_EXIT_PEERS: return "Auto-Learned Peers";
-        case OYK_SCR_THEME:      return "Theme Settings";
-        case OYK_SCR_TERMINAL:   return "OYK Local Packet Terminal (YAPP)";
-        case OYK_SCR_FILES:      return "Manage BBS Files Area";
-        case OYK_SCR_RIG:        return "Radio Control";
-        case OYK_SCR_ABOUT:      return "About OYK Amateur Radio Packet Node";
-        case OYK_SCR_MENU:       return "Node Menu";
-        case OYK_SCR_TERM_HELP:  return "Terminal Hotkey Help";
-        default:                 return "OYK Packet Node";
+        case OYK_SCR_MAIN:          return OYK_PRODUCT_NAME;
+        case OYK_SCR_SETTINGS:      return "Node Settings";
+        case OYK_SCR_ADD_IFACE:     return "Add Interface";
+        case OYK_SCR_EDIT_IFACE:    return "Edit Interface";
+        case OYK_SCR_PEERS:         return "Peers";
+        case OYK_SCR_EDIT_PEER:     return "Edit Peer";
+        case OYK_SCR_TERMINATE:     return "Terminate Active Connection";
+        case OYK_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
+        case OYK_SCR_THEME:         return "Theme Settings";
+        case OYK_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
+        case OYK_SCR_FILES:         return "Manage BBS Files Area";
+        case OYK_SCR_RIG:           return "Radio Control";
+        case OYK_SCR_ABOUT:         return OYK_ABOUT_TITLE;
+        case OYK_SCR_MENU:          return "Node Menu";
+        case OYK_SCR_TERM_HELP:     return "Terminal Hotkey Help";
+        case OYK_SCR_YAPP_UPLOAD:   return "YAPP Upload - Select File";
+        case OYK_SCR_YAPP_DOWNLOAD: return "YAPP Download Transfer";
+        default:                    return OYK_PRODUCT_NAME;
     }
 }
 
-static const char* const kSettingsTabTitles[8] = {
+static const char* const kSettingsTabTitles8[8] = {
     "Node", "BBS", "CHAT", "Interfaces", "Peers", "Rig", "Printer", "Theme"
+};
+static const char* const kSettingsTabNumTitles8[8] = {
+    "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Printer", "8:Theme"
+};
+static const char* const kSettingsTabCmpTitles8[8] = {
+    "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Prn", "8:Thm"
+};
+static const char* const kSettingsTabTitles7[7] = {
+    "Node", "BBS", "CHAT", "Interfaces", "Peers", "Rig", "Theme"
+};
+static const char* const kSettingsTabNumTitles7[7] = {
+    "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Theme"
+};
+static const char* const kSettingsTabCmpTitles7[7] = {
+    "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Thm"
 };
 
 int oyk_gui_settings_tab_count() {
-    return 8;
+    return OYK_ENABLE_PRINTER ? 8 : 7;
 }
 
 const char* oyk_gui_settings_tab_title(int tab_idx) {
-    if (tab_idx < 0 || tab_idx >= 8) return "";
-    return kSettingsTabTitles[tab_idx];
+    return oyk_gui_settings_tab_title_ex(tab_idx, OYK_ENABLE_PRINTER, 0, 0);
+}
+
+int oyk_gui_settings_tab_count_ex(int enable_printer) {
+    return enable_printer ? 8 : 7;
+}
+
+const char* oyk_gui_settings_tab_title_ex(int tab_idx, int enable_printer,
+                                          int numbered, int compact) {
+    int count = enable_printer ? 8 : 7;
+    if (tab_idx < 0 || tab_idx >= count) return "";
+    if (enable_printer) {
+        if (!numbered) return kSettingsTabTitles8[tab_idx];
+        return compact ? kSettingsTabCmpTitles8[tab_idx] : kSettingsTabNumTitles8[tab_idx];
+    }
+    if (!numbered) return kSettingsTabTitles7[tab_idx];
+    return compact ? kSettingsTabCmpTitles7[tab_idx] : kSettingsTabNumTitles7[tab_idx];
 }
 
 struct GuiTableSchema {
@@ -261,7 +295,7 @@ static const GuiTableSchema kTableSchemas[9] = {
     /* OYK_TBL_FILES_APPROVED */
     { 2, { "Filename", "Size", NULL, NULL, NULL, NULL, NULL } },
     /* OYK_TBL_THEME */
-    { 4, { "Role", "Key", "Color", "Preview", NULL, NULL, NULL } }
+    { 3, { "Role", "Color", "Preview", NULL, NULL, NULL, NULL } }
 };
 
 int oyk_gui_table_column_count(int table_id) {
@@ -318,9 +352,80 @@ int oyk_gui_cycle_learned_policy(int policy, int delta) {
 }
 
 const char* oyk_gui_about_summary() {
-    return "OYK Amateur Radio Packet Node (GPL-3.0-or-later)\n"
-           "AX.25 / KISS / AXUDP / AXIP / BBS / CHAT / YAPP / Rig CAT\n"
-           "Hotkeys: Ctrl-N/Alt-N Menu | Tab/F9 Terminal | 1..8 Tabs | Esc Close";
+    return OYK_ABOUT_LINE1 "\n"
+           OYK_ABOUT_STD_CPP98 "\n\n"
+           OYK_ABOUT_MODULES "\n"
+           OYK_ABOUT_RADIO_STD "\n"
+           OYK_ABOUT_DATA_PROTO "\n"
+           OYK_ABOUT_GW_ALL "\n\n"
+           OYK_ABOUT_COPYRIGHT "\n"
+           OYK_ABOUT_LICENSE;
+}
+
+static OYK_NOINLINE void gui_append_str(char* dst, size_t cap, const char* src) {
+    if (!dst || cap == 0 || !src) return;
+    size_t cur = strlen(dst);
+    if (cur >= cap - 1U) return;
+    size_t add = strlen(src);
+    if (add > cap - 1U - cur) add = cap - 1U - cur;
+    if (add > 0U) memcpy(dst + cur, src, add);
+    dst[cur + add] = '\0';
+}
+
+void oyk_gui_format_about_text(const char* std_line, const char* radio_line,
+                               const char* gw_line, const char* notice_line,
+                               char* dst, size_t cap) {
+    if (!dst || cap == 0) return;
+    dst[0] = '\0';
+    gui_append_str(dst, cap, OYK_ABOUT_LINE1);
+    gui_append_str(dst, cap, "\n");
+    gui_append_str(dst, cap, (std_line && std_line[0]) ? std_line : OYK_ABOUT_STD_CPP98);
+    gui_append_str(dst, cap, "\n\n");
+    gui_append_str(dst, cap, OYK_ABOUT_MODULES);
+    gui_append_str(dst, cap, "\n");
+    gui_append_str(dst, cap, (radio_line && radio_line[0]) ? radio_line : OYK_ABOUT_RADIO_STD);
+    gui_append_str(dst, cap, "\n");
+    gui_append_str(dst, cap, OYK_ABOUT_DATA_PROTO);
+    gui_append_str(dst, cap, "\n");
+    gui_append_str(dst, cap, (gw_line && gw_line[0]) ? gw_line : OYK_ABOUT_GW_ALL);
+    gui_append_str(dst, cap, "\n\n");
+    gui_append_str(dst, cap, OYK_ABOUT_COPYRIGHT);
+    gui_append_str(dst, cap, "\n");
+    gui_append_str(dst, cap, OYK_ABOUT_LICENSE);
+    gui_append_str(dst, cap, "\n\n");
+    gui_append_str(dst, cap, (notice_line && notice_line[0]) ? notice_line : OYK_NOTICE_NONE);
+}
+
+int oyk_gui_parse_ssid_str(const char* text, oyk_u8* out_ssid) {
+    if (!text) return 0;
+    while (*text == ' ' || *text == '\t') ++text;
+    if (!*text) return 0;
+    int val = 0;
+    int digits = 0;
+    while (*text && *text != ' ' && *text != '\t') {
+        if (*text < '0' || *text > '9') return 0;
+        val = val * 10 + (*text - '0');
+        ++digits;
+        if (digits > 2 || val > 15) return 0;
+        ++text;
+    }
+    while (*text == ' ' || *text == '\t') ++text;
+    if (*text != '\0') return 0;
+    if (out_ssid) *out_ssid = static_cast<oyk_u8>(val);
+    return 1;
+}
+
+const char* oyk_gui_status_text(int status_level) {
+    if (status_level == OYK_STATUS_ERROR) return OYK_STATUS_TEXT_ERROR;
+    if (status_level == OYK_STATUS_WARN)  return OYK_STATUS_TEXT_WARN;
+    return OYK_STATUS_TEXT_READY;
+}
+
+const char* oyk_gui_theme_mono_label(int dark_or_inv, int vt100_fallback) {
+    if (vt100_fallback) {
+        return dark_or_inv ? "Inverted" : "Normal";
+    }
+    return dark_or_inv ? "Dark" : "Light";
 }
 
 void oyk_gui_format_duration(oyk_u32 secs, char* dst, size_t cap) {
@@ -354,8 +459,9 @@ const char* oyk_gui_format_incoming_pill(int accept_in, int compact) {
 void oyk_gui_format_console_banner(const char* callsign, const char* alias,
                                    int accept_in, int conn_count, int iface_count,
                                    char* dst, size_t cap) {
+    (void)accept_in;
     if (!dst || cap == 0) return;
-    const char* cs = (callsign && callsign[0]) ? callsign : "N0CALL-7";
+    const char* cs = (callsign && callsign[0]) ? callsign : OYK_FIXTURE_LOCAL_NODE;
     char id_part[48];
     if (alias && alias[0]) {
         sprintf(id_part, "%.16s (%.16s)", cs, alias);
@@ -363,9 +469,8 @@ void oyk_gui_format_console_banner(const char* callsign, const char* alias,
         gui_copy(id_part, sizeof(id_part), cs);
     }
     char full[140];
-    sprintf(full, "OYK NODE: %s | Ifaces: %d | Conn: %d | %s",
-            id_part, iface_count, conn_count,
-            oyk_gui_format_incoming_pill(accept_in, 0));
+    sprintf(full, OYK_PRODUCT_NAME ": %s | Ifaces: %d | Conn: %d",
+            id_part, iface_count, conn_count);
     gui_copy(dst, cap, full);
 }
 
@@ -373,8 +478,9 @@ void oyk_gui_format_console_header(const char* callsign, const char* alias,
                                    oyk_u32 uptime_sec, int conn_count,
                                    int accept_in, int compact,
                                    char* dst, size_t cap) {
+    (void)accept_in;
     if (!dst || cap == 0) return;
-    const char* cs = (callsign && callsign[0]) ? callsign : "N0CALL-7";
+    const char* cs = (callsign && callsign[0]) ? callsign : OYK_FIXTURE_LOCAL_NODE;
     char dur[32];
     oyk_gui_format_duration(uptime_sec, dur, sizeof(dur));
     char id_part[48];
@@ -385,11 +491,10 @@ void oyk_gui_format_console_header(const char* callsign, const char* alias,
     }
     char full[140];
     if (compact) {
-        sprintf(full, "OYK: %s | Up:%s | C:%d | %s",
-                id_part, dur, conn_count,
-                oyk_gui_format_incoming_pill(accept_in, 1));
+        sprintf(full, OYK_PRODUCT_NAME ": %s | Up:%s | C:%d",
+                id_part, dur, conn_count);
     } else {
-        sprintf(full, "OYK PACKET NODE: %s  |  Uptime: %s  |  Active Connections: %d",
+        sprintf(full, OYK_PRODUCT_NAME ": %s  |  Uptime: %s  |  Active Connections: %d",
                 id_part, dur, conn_count);
     }
     gui_copy(dst, cap, full);

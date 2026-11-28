@@ -3,6 +3,7 @@
 #ifndef OYK_TI99_CORE_H
 #define OYK_TI99_CORE_H
 
+#include "../compat/oyk_meta.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -67,7 +68,9 @@ typedef enum Ti99ScreenId {
     TI99_SCR_TERMINAL,
     TI99_SCR_TERMINAL_HELP,
     TI99_SCR_FILES,
-    TI99_SCR_ABOUT
+    TI99_SCR_ABOUT,
+    TI99_SCR_YAPP_UPLOAD,
+    TI99_SCR_YAPP_DOWNLOAD
 } Ti99ScreenId;
 
 typedef struct Ti99Callsign {
@@ -123,6 +126,7 @@ typedef struct Ti99Config {
     char alias[10];
     char bbs_callsign[12];
     char chat_callsign[12];
+    uint8_t terminal_ssid;
     uint8_t bbs_enabled;
     uint8_t chat_enabled;
     uint8_t allow_incoming;
@@ -162,6 +166,7 @@ typedef struct Ti99Node {
     uint8_t dirty_peers;
     uint32_t uptime_sec;
     uint16_t tx_seq;
+    uint8_t status_level;
 } Ti99Node;
 
 typedef struct Ti99App {

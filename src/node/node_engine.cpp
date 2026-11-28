@@ -60,6 +60,31 @@ bool peer_call_matches(const std::string& peer_call, const ax25::Callsign& call)
     return false;
 }
 
+std::string normalize_terminal_plain_ascii(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c == 0x1B) {
+            if (i + 1 < in.size() && in[i + 1] == '[') {
+                i += 2;
+                while (i < in.size()) {
+                    unsigned char p = static_cast<unsigned char>(in[i]);
+                    if (p >= 0x40 && p <= 0x7E) break;
+                    ++i;
+                }
+            }
+            continue;
+        }
+        if (c == '\r' || c == '\n' || c == '\t' || (c >= 0x20 && c <= 0x7E)) {
+            out.push_back(static_cast<char>(c));
+        } else if (c >= 0x80) {
+            out.push_back('?');
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 NodeEngine::NodeEngine(NodeConfig config)
@@ -110,7 +135,9 @@ bool NodeEngine::start(std::string& error_out) {
     }
 
     std::string log_warn;
-    (void)logger_.configure(config_.logging, log_warn);
+    LogConfig log_cfg = config_.logging;
+    log_cfg.log_path = config_.resolved_log_path();
+    (void)logger_.configure(log_cfg, log_warn);
     if (!log_warn.empty()) {
         log_msg(LOG_WARNING, log_warn);
     }
@@ -679,18 +706,20 @@ void NodeEngine::deliver_text_locked(Session& sess,
                                      std::vector<PendingTx>& pending,
                                      std::vector<PendingLocalEvent>& pending_local) {
     if (text.empty()) return;
+    std::string clean = normalize_terminal_plain_ascii(text);
+    if (clean.empty()) return;
     if (sess.is_local_loopback()) {
         auto cbit = local_callbacks_.find(sess.id());
         if (cbit != local_callbacks_.end()) {
             PendingLocalEvent ple;
             ple.session_id = sess.id();
-            ple.rx_bytes.assign(text.begin(), text.end());
+            ple.rx_bytes.assign(clean.begin(), clean.end());
             ple.callbacks = cbit->second;
             pending_local.push_back(std::move(ple));
         }
         return;
     }
-    auto ev = sess.queue_text(text);
+    auto ev = sess.queue_text(clean);
     queue_session_frames(sess, ev.tx_frames, pending);
 }
 
@@ -861,6 +890,7 @@ bool NodeEngine::open_local_terminal(const std::string& port_spec,
         }
 
         if (is_local) {
+            const ax25::Callsign term_call = config_.resolved_terminal_callsign();
             SessionParams sp{
                 config_.paclen,
                 config_.maxframe,
@@ -870,7 +900,7 @@ bool NodeEngine::open_local_terminal(const std::string& port_spec,
             };
             uint64_t sid = next_session_id_++;
             auto sess = std::make_unique<Session>(
-                sid, "local", *parsed_target, config_.callsign, "local",
+                sid, "local", *parsed_target, term_call, "local",
                 SessionDirection::Inbound, sp);
             sess->set_local_loopback(true);
             (void)sess->accept_inbound_sabm();
@@ -894,11 +924,11 @@ bool NodeEngine::open_local_terminal(const std::string& port_spec,
             pending_local.push_back(std::move(conn_ev));
 
             if (direct_bbs) {
-                auto bbs_res = bbs_server_.enter(sid, config_.callsign.str(), "local",
+                auto bbs_res = bbs_server_.enter(sid, term_call.str(), "local",
                                                  true, true, true, current_time());
                 apply_bbs_result_locked(bbs_res, sid, pending, pending_local);
             } else if (direct_chat) {
-                auto chat_res = chat_room_.join(sid, config_.callsign.str(), "local", true);
+                auto chat_res = chat_room_.join(sid, term_call.str(), "local", true);
                 apply_chat_result_locked(chat_res, sid, pending, pending_local);
             } else {
                 deliver_text_locked(*raw, welcome_banner(), pending, pending_local);
@@ -957,7 +987,7 @@ bool NodeEngine::open_local_terminal(const std::string& port_spec,
             };
             uint64_t sid = next_session_id_++;
             auto sess = std::make_unique<Session>(
-                sid, port_id, config_.callsign, *parsed_target, endpoint,
+                sid, port_id, config_.resolved_terminal_callsign(), *parsed_target, endpoint,
                 SessionDirection::Outbound, sp);
             sess->set_local_terminal();
             Session* raw = sess.get();
@@ -1863,7 +1893,12 @@ NodeSnapshot NodeEngine::snapshot() const {
         snap.banned_callsigns.push_back(e.key);
     }
     snap.recent_logs = logger_.recent_console_logs();
+    snap.status_level = logger_.status_level(current_time());
     return snap;
+}
+
+int NodeEngine::status_level() const {
+    return logger_.status_level(current_time());
 }
 
 std::vector<MHeardRecord> NodeEngine::mheard(std::size_t max_entries) const {

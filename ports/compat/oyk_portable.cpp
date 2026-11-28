@@ -983,9 +983,10 @@ int oyk_parse_lift_spec(const char* text, time_t now, char* out, size_t out_sz) 
 void oyk_config_init_default(OykConfig* cfg) {
     memset(cfg, 0, sizeof(*cfg));
     oyk_parse_callsign("N0CALL-7", &cfg->callsign);
+    cfg->terminal_ssid = OYK_DEFAULT_TERM_SSID;
     oyk_parse_callsign("OYKNOD", &cfg->alias);
     safe_copy(cfg->welcome_text, sizeof(cfg->welcome_text), "Type HELP or ? for commands.");
-    safe_copy(cfg->info_text, sizeof(cfg->info_text), "OYK Portable Amateur Radio Packet Node");
+    safe_copy(cfg->info_text, sizeof(cfg->info_text), OYK_PRODUCT_NAME);
     safe_copy(cfg->log_path, sizeof(cfg->log_path), "logs");
     cfg->console_level = OYK_DEFAULT_CONSOLE_MASK;
     cfg->rotate_daily = 1;
@@ -1121,6 +1122,36 @@ void oyk_config_resolve_peers(const OykConfig* cfg, char* out, size_t out_sz) {
 void oyk_config_resolve_themes(const OykConfig* cfg, char* out, size_t out_sz) {
     if (!cfg || !out || out_sz == 0) return;
     resolve_cfg_subpath(cfg->source_path, cfg->themes_file, out, out_sz);
+}
+
+void oyk_config_resolve_bbs_mail(const OykConfig* cfg, char* out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    const char* raw = (cfg && cfg->bbs_mail_path[0]) ? cfg->bbs_mail_path : "mail";
+    if (cfg && cfg->source_path[0]) {
+        resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
+    } else {
+        safe_copy(out, out_sz, raw);
+    }
+}
+
+void oyk_config_resolve_bbs_files(const OykConfig* cfg, char* out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    const char* raw = (cfg && cfg->bbs_files_path[0]) ? cfg->bbs_files_path : "files";
+    if (cfg && cfg->source_path[0]) {
+        resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
+    } else {
+        safe_copy(out, out_sz, raw);
+    }
+}
+
+void oyk_config_resolve_log_path(const OykConfig* cfg, char* out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    const char* raw = (cfg && cfg->log_path[0]) ? cfg->log_path : "logs";
+    if (cfg && cfg->source_path[0]) {
+        resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
+    } else {
+        safe_copy(out, out_sz, raw);
+    }
 }
 
 static const char* const kPortableThemeKeys[OYK_THEME_COLOR_COUNT] = {
@@ -1396,6 +1427,31 @@ void oyk_config_resolved_chat_callsign(const OykConfig* cfg, OykCallsign* out) {
     }
     *out = cfg->callsign;
     out->ssid = static_cast<oyk_u8>(cfg->chat_ssid & 0x0FU);
+}
+
+void oyk_config_resolved_terminal_callsign(const OykConfig* cfg, OykCallsign* out) {
+    if (!cfg || !out) return;
+    *out = cfg->callsign;
+    out->ssid = static_cast<oyk_u8>(cfg->terminal_ssid & 0x0FU);
+}
+
+int oyk_parse_ssid_str(const char* text, oyk_u8* out_ssid) {
+    if (!text) return 0;
+    while (*text == ' ' || *text == '\t') ++text;
+    if (!*text) return 0;
+    int val = 0;
+    int digits = 0;
+    while (*text && *text != ' ' && *text != '\t') {
+        if (*text < '0' || *text > '9') return 0;
+        val = val * 10 + (*text - '0');
+        ++digits;
+        if (digits > 2 || val > 15) return 0;
+        ++text;
+    }
+    while (*text == ' ' || *text == '\t') ++text;
+    if (*text != '\0') return 0;
+    if (out_ssid) *out_ssid = static_cast<oyk_u8>(val);
+    return 1;
 }
 
 void oyk_derive_default_iface_id(const OykConfig* cfg, const char* iface_type,
@@ -1792,6 +1848,11 @@ static void parse_config_bytes(const char* raw, size_t raw_len,
                     if (!st->node_call_explicit_ssid) {
                         cfg->callsign.ssid = st->node_ssid_val;
                     }
+                }
+            } else if (stricmp_ascii(k, "terminal_ssid") == 0 || stricmp_ascii(k, "term_ssid") == 0) {
+                int sv = atoi(v);
+                if (sv >= 0 && sv <= 15 && v[0] >= '0' && v[0] <= '9') {
+                    cfg->terminal_ssid = static_cast<oyk_u8>(sv);
                 }
             } else if (stricmp_ascii(k, "alias") == 0) {
                 oyk_parse_callsign(v, &cfg->alias);
@@ -2241,6 +2302,7 @@ int oyk_config_save(const OykConfig* cfg, const char* path) {
 
     fprintf(fp, "[node]%s", nl);
     fprintf(fp, "callsign = %s%s", call_s, nl);
+    fprintf(fp, "terminal_ssid = %u%s", static_cast<unsigned int>(cfg->terminal_ssid & 0x0FU), nl);
     if (alias_s[0]) fprintf(fp, "alias = %s%s", alias_s, nl);
     fprintf(fp, "welcome = %s%s", cfg->welcome_text, nl);
     fprintf(fp, "info = %s%s", cfg->info_text, nl);
@@ -2391,6 +2453,7 @@ OykPortableNode::OykPortableNode()
       banlist_eol_(oyk_platform_default_eol()),
       banlist_has_eol_(0), banlist_mixed_eol_(0),
       ban_count_(0), welcomed_count_(0), console_log_count_(0),
+      last_error_at_(0), last_warn_at_(0),
       bbs_next_id_(1), bbs_msg_count_(0),
       bbs_yapp_(NULL), bbs_yapp_sid_(0), bbs_yapp_tx_sess_(NULL) {
     oyk_config_init_default(&cfg_);
@@ -2458,7 +2521,9 @@ int OykPortableNode::init(const OykConfig* cfg, OykTxCallback tx_cb, void* tx_ct
     }
 
     if (file_logging_allowed()) {
-        make_dir_simple(cfg_.log_path);
+        char log_dir[160];
+        oyk_config_resolve_log_path(&cfg_, log_dir, sizeof(log_dir));
+        make_dir_simple(log_dir);
     }
 
     iface_count_ = cfg_.iface_count;
@@ -2819,11 +2884,13 @@ int OykPortableNode::open_local_terminal(int iface_idx, const char* target_spec,
     }
 
     time_t now_t = now_time();
+    OykCallsign term_c;
+    oyk_config_resolved_terminal_callsign(&cfg_, &term_c);
     memset(sess, 0, sizeof(*sess));
     oyk_term_eol_init(&sess->rx_eol, OYK_TERM_EOL_CR, 1);
     sess->id = next_session_id_++;
     sess->iface_idx = iface_idx;
-    sess->local_call = cfg_.callsign;
+    sess->local_call = term_c;
     sess->remote_call = target;
     sess->peer_ip = peer_ip;
     sess->peer_port = peer_port;
@@ -2836,7 +2903,7 @@ int OykPortableNode::open_local_terminal(int iface_idx, const char* target_spec,
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
     sabm.dst = target;
-    sabm.src = cfg_.callsign;
+    sabm.src = term_c;
     sabm.is_command = 1;
     sabm.control = 0x3FU; /* SABM P=1 */
     if (tx_cb_ && tx_cb_(iface_idx, &sabm, peer_ip, peer_port, 0, tx_ctx_)) {
@@ -3106,8 +3173,9 @@ void OykPortableNode::push_console_log(const char* line) {
 }
 
 void OykPortableNode::write_log_file_line(OykLogFileEntry* lf, const char* line, const char* today) {
-    char full_path[160];
-    join_path(cfg_.log_path, lf->filename, full_path, sizeof(full_path));
+    char log_dir[128], full_path[160];
+    oyk_config_resolve_log_path(&cfg_, log_dir, sizeof(log_dir));
+    join_path(log_dir, lf->filename, full_path, sizeof(full_path));
 
     /* Daily log rotation when calendar date rolls over */
     if (cfg_.rotate_daily && lf->active_date[0] != '\0' && strcmp(lf->active_date, today) != 0) {
@@ -3118,7 +3186,7 @@ void OykPortableNode::write_log_file_line(OykLogFileEntry* lf, const char* line,
         sprintf(dos_rot, "%c%c%c%c%.3s.LOG",
                 lf->active_date[4], lf->active_date[5],
                 lf->active_date[6], lf->active_date[7], lf->filename);
-        join_path(cfg_.log_path, dos_rot, rotated, sizeof(rotated));
+        join_path(log_dir, dos_rot, rotated, sizeof(rotated));
 #else
         sprintf(rotated, "%s.%s", full_path, lf->active_date);
 #endif
@@ -3137,7 +3205,9 @@ void OykPortableNode::write_log_file_line(OykLogFileEntry* lf, const char* line,
 void OykPortableNode::set_storage_is_flash(int is_flash) {
     storage_is_flash_ = is_flash ? 1 : 0;
     if (file_logging_allowed()) {
-        make_dir_simple(cfg_.log_path);
+        char log_dir[160];
+        oyk_config_resolve_log_path(&cfg_, log_dir, sizeof(log_dir));
+        make_dir_simple(log_dir);
     }
 }
 
@@ -3152,6 +3222,12 @@ void OykPortableNode::log_message(oyk_u32 level, const char* msg) {
     oyk_format_now_hms(t, hms, sizeof(hms));
     oyk_format_now_compact(t, compact, sizeof(compact));
     oyk_format_now_yyyymmdd(t, today, sizeof(today));
+
+    if (level == OYK_LOG_ERROR) {
+        last_error_at_ = t;
+    } else if (level == OYK_LOG_WARNING) {
+        last_warn_at_ = t;
+    }
 
     if ((level & cfg_.console_level) != 0) {
         char cline[112];
@@ -3168,9 +3244,11 @@ void OykPortableNode::log_message(oyk_u32 level, const char* msg) {
             }
         }
     }
+#if OYK_ENABLE_PRINTER
     if (printer_cb_ && cfg_.printer_enabled && (level & cfg_.printer_level) != 0) {
         printer_cb_(level, fline, printer_ctx_);
     }
+#endif
 }
 
 void OykPortableNode::log_appeal(const char* callsign, const char* clean_appeal) {
@@ -3196,9 +3274,30 @@ void OykPortableNode::log_appeal(const char* callsign, const char* clean_appeal)
             }
         }
     }
+#if OYK_ENABLE_PRINTER
     if (printer_cb_ && cfg_.printer_enabled && (OYK_LOG_APPEAL & cfg_.printer_level) != 0) {
         printer_cb_(OYK_LOG_APPEAL, aline, printer_ctx_);
     }
+#endif
+}
+
+int OykPortableNode::status_level() const {
+    time_t now_t = now_time();
+    if (last_error_at_ > 0 && now_t >= last_error_at_ &&
+        (now_t - last_error_at_) <= static_cast<time_t>(OYK_STATUS_RECENT_SEC)) {
+        return OYK_STATUS_ERROR;
+    }
+    if (last_warn_at_ > 0 && now_t >= last_warn_at_ &&
+        (now_t - last_warn_at_) <= static_cast<time_t>(OYK_STATUS_RECENT_SEC)) {
+        return OYK_STATUS_WARN;
+    }
+    if (last_error_at_ == 0 && last_warn_at_ == 0) {
+        for (int i = 0; i < console_log_count_; ++i) {
+            if (strstr(console_logs_[i], "[ERROR]") != NULL) return OYK_STATUS_ERROR;
+            if (strstr(console_logs_[i], "[WARN") != NULL) return OYK_STATUS_WARN;
+        }
+    }
+    return OYK_STATUS_READY;
 }
 
 void OykPortableNode::record_heard(const OykCallsign* src, int iface_idx) {
@@ -3269,11 +3368,49 @@ void OykPortableNode::send_raw_bytes(OykSession* sess, const oyk_u8* data, size_
     }
 }
 
+static OYK_NOINLINE void portable_send_local_ascii(OykLocalEventCallback cb, void* ctx,
+                                                   oyk_u32 sess_id, const char* text) {
+    if (!cb || !text) return;
+    char clean[220];
+    size_t clen = 0;
+    for (size_t i = 0; text[i] != '\0'; ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == 0x1B) {
+            if (text[i + 1] == '[') {
+                i += 2;
+                while (text[i] != '\0') {
+                    unsigned char p = static_cast<unsigned char>(text[i]);
+                    if (p >= 0x40 && p <= 0x7E) break;
+                    ++i;
+                }
+            }
+            if (text[i] == '\0') break;
+            continue;
+        }
+        char emit_c = 0;
+        if (c == '\r' || c == '\n' || c == '\t' || (c >= 0x20 && c <= 0x7E)) {
+            emit_c = static_cast<char>(c);
+        } else if (c >= 0x80) {
+            emit_c = '?';
+        } else {
+            continue;
+        }
+        clean[clen++] = emit_c;
+        if (clen >= sizeof(clean)) {
+            cb(sess_id, 2, reinterpret_cast<const oyk_u8*>(clean), clen, NULL, ctx);
+            clen = 0;
+        }
+    }
+    if (clen > 0) {
+        cb(sess_id, 2, reinterpret_cast<const oyk_u8*>(clean), clen, NULL, ctx);
+    }
+}
+
 void OykPortableNode::send_text(OykSession* sess, const char* text) {
     if (!sess || !text) return;
     if (sess->is_local_loopback) {
         if (local_cb_) {
-            local_cb_(sess->id, 2, reinterpret_cast<const oyk_u8*>(text), strlen(text), NULL, local_ctx_);
+            portable_send_local_ascii(local_cb_, local_ctx_, sess->id, text);
         }
         return;
     }
@@ -3292,8 +3429,21 @@ void OykPortableNode::send_text(OykSession* sess, const char* text) {
     oyk_u16 chunk_len = 0;
 
     for (size_t i = 0; ; ++i) {
-        char ch = text[i];
-        if (ch == '\0') break;
+        unsigned char uc = static_cast<unsigned char>(text[i]);
+        if (uc == '\0') break;
+        if (uc == 0x1B) {
+            if (text[i + 1] == '[') {
+                i += 2;
+                while (text[i] != '\0') {
+                    unsigned char p = static_cast<unsigned char>(text[i]);
+                    if (p >= 0x40 && p <= 0x7E) break;
+                    ++i;
+                }
+            }
+            if (text[i] == '\0') break;
+            continue;
+        }
+        char ch = static_cast<char>(uc);
         const char* emit = &ch;
         size_t emit_len = 1;
         if (ch == '\r') {
@@ -3304,6 +3454,10 @@ void OykPortableNode::send_text(OykSession* sess, const char* text) {
             if (text[i + 1] == '\r') ++i;
             emit = eol_bytes;
             emit_len = eol_len;
+        } else if (uc >= 0x80) {
+            ch = '?';
+        } else if (uc != '\t' && uc < 0x20) {
+            continue;
         }
         for (size_t k = 0; k < emit_len; ++k) {
             f.info[chunk_len++] = static_cast<oyk_u8>(emit[k]);
@@ -4363,9 +4517,9 @@ int OykPortableNode::bbs_unread_for(const char* base_call) const {
 void OykPortableNode::bbs_load_index() {
     bbs_msg_count_ = 0;
     bbs_next_id_ = 1;
-    char idx_path[160];
-    join_path(cfg_.bbs_mail_path[0] ? cfg_.bbs_mail_path : "mail", "BBS.IDX",
-              idx_path, sizeof(idx_path));
+    char mail_dir[128], idx_path[160];
+    oyk_config_resolve_bbs_mail(&cfg_, mail_dir, sizeof(mail_dir));
+    join_path(mail_dir, "BBS.IDX", idx_path, sizeof(idx_path));
     FILE* fp = fopen(idx_path, "rb");
     if (!fp) return;
 
@@ -4409,9 +4563,9 @@ void OykPortableNode::bbs_load_index() {
 }
 
 int OykPortableNode::bbs_save_index() const {
-    const char* dir = cfg_.bbs_mail_path[0] ? cfg_.bbs_mail_path : "mail";
+    char dir[128], idx_path[160];
+    oyk_config_resolve_bbs_mail(&cfg_, dir, sizeof(dir));
     make_dir_simple(dir);
-    char idx_path[160];
     join_path(dir, "BBS.IDX", idx_path, sizeof(idx_path));
     FILE* fp = fopen(idx_path, "wb");
     if (!fp) return 0;
@@ -4428,9 +4582,9 @@ int OykPortableNode::bbs_save_index() const {
 
 int OykPortableNode::bbs_save_msg_file(const OykBbsMsgMeta* meta, const char* body) const {
     if (!meta) return 0;
-    const char* dir = cfg_.bbs_mail_path[0] ? cfg_.bbs_mail_path : "mail";
+    char dir[128], fname[24], full[160];
+    oyk_config_resolve_bbs_mail(&cfg_, dir, sizeof(dir));
     make_dir_simple(dir);
-    char fname[24], full[160];
     sprintf(fname, "M%lu.MSG", static_cast<unsigned long>(meta->id));
     join_path(dir, fname, full, sizeof(full));
     FILE* fp = fopen(full, "wb");
@@ -4468,8 +4622,8 @@ void OykPortableNode::bbs_send_msg(OykSession* sess, OykBbsMsgMeta* m) {
             m->from, m->to, m->at_bbs[0] ? " @ " : "", m->at_bbs, m->subject);
     send_text(sess, hdr);
 
-    const char* dir = cfg_.bbs_mail_path[0] ? cfg_.bbs_mail_path : "mail";
-    char fname[24], full[160];
+    char dir[128], fname[24], full[160];
+    oyk_config_resolve_bbs_mail(&cfg_, dir, sizeof(dir));
     sprintf(fname, "M%lu.MSG", static_cast<unsigned long>(m->id));
     join_path(dir, fname, full, sizeof(full));
     FILE* fp = fopen(full, "rb");
@@ -4729,9 +4883,10 @@ OYK_NOINLINE void OykPortableNode::handle_bbs_file_cmd(OykSession* sess, const c
         return;
     }
 
-    char abs_p[192], rel_p[96], perr[80];
+    char files_dir[128], abs_p[160], rel_p[96], perr[80];
+    oyk_config_resolve_bbs_files(&cfg_, files_dir, sizeof(files_dir));
     if (strcmp(cmd, "F") == 0 || strcmp(cmd, "FILES") == 0 || strcmp(cmd, "DIR") == 0) {
-        if (!oyk_bbs_resolve_safe_path(cfg_.bbs_files_path, sess->bbs_files_rel, arg, 0,
+        if (!oyk_bbs_resolve_safe_path(files_dir, sess->bbs_files_rel, arg, 0,
                                        abs_p, sizeof(abs_p), rel_p, sizeof(rel_p),
                                        perr, sizeof(perr))) {
             send_text(sess, perr);
@@ -4778,7 +4933,7 @@ OYK_NOINLINE void OykPortableNode::handle_bbs_file_cmd(OykSession* sess, const c
             bbs_send_prompt(sess);
             return;
         }
-        if (!oyk_bbs_resolve_safe_path(cfg_.bbs_files_path, sess->bbs_files_rel, arg, 1,
+        if (!oyk_bbs_resolve_safe_path(files_dir, sess->bbs_files_rel, arg, 1,
                                        abs_p, sizeof(abs_p), rel_p, sizeof(sess->bbs_files_rel),
                                        perr, sizeof(perr))) {
             send_text(sess, perr);
@@ -4805,7 +4960,7 @@ OYK_NOINLINE void OykPortableNode::handle_bbs_file_cmd(OykSession* sess, const c
             bbs_send_prompt(sess);
             return;
         }
-        if (!oyk_bbs_resolve_safe_path(cfg_.bbs_files_path, sess->bbs_files_rel, arg, 0,
+        if (!oyk_bbs_resolve_safe_path(files_dir, sess->bbs_files_rel, arg, 0,
                                        abs_p, sizeof(abs_p), rel_p, sizeof(rel_p),
                                        perr, sizeof(perr))) {
             send_text(sess, perr);
@@ -4839,7 +4994,7 @@ OYK_NOINLINE void OykPortableNode::handle_bbs_file_cmd(OykSession* sess, const c
             bbs_send_prompt(sess);
             return;
         }
-        if (!oyk_bbs_resolve_safe_path(cfg_.bbs_files_path, sess->bbs_files_rel, arg, 0,
+        if (!oyk_bbs_resolve_safe_path(files_dir, sess->bbs_files_rel, arg, 0,
                                        abs_p, sizeof(abs_p), rel_p, sizeof(rel_p),
                                        perr, sizeof(perr))) {
             send_text(sess, perr);

@@ -10,6 +10,7 @@
 #ifndef OYK_SYSV_CORE_H
 #define OYK_SYSV_CORE_H
 
+#include "../compat/oyk_meta.h"
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -70,7 +71,9 @@ typedef enum {
     OYK_SYSV_SCR_TERM_HELP,
     OYK_SYSV_SCR_FILES,
     OYK_SYSV_SCR_RIG,
-    OYK_SYSV_SCR_ABOUT
+    OYK_SYSV_SCR_ABOUT,
+    OYK_SYSV_SCR_YAPP_UPLOAD,
+    OYK_SYSV_SCR_YAPP_DOWNLOAD
 } OykSysvScreenId;
 
 typedef enum {
@@ -187,6 +190,7 @@ typedef struct {
 typedef struct {
     OykSysvCallsign    callsign;
     OykSysvCallsign    alias;
+    sysv_u8            terminal_ssid;
     int                accept_incoming;
     OykSysvLineEnding  line_ending;
     int                has_detected_eol;
@@ -263,6 +267,7 @@ typedef struct {
     OykSysvBanEntry    bans[OYK_SYSV_MAX_BANS];
     int                log_count;
     char               logs[OYK_SYSV_MAX_LOGS][96];
+    int                status_level;
 } OykSysvNode;
 
 typedef struct {
@@ -374,6 +379,8 @@ const char             *oyk_sysv_settings_tab_title(int tab_idx);
 int                     oyk_sysv_table_column_count(int table_id);
 const char             *oyk_sysv_table_column(int table_id, int col_idx);
 const char             *oyk_sysv_about_summary(void);
+int                     oyk_sysv_parse_ssid_str(const char *text, sysv_u8 *out_ssid);
+const char             *oyk_sysv_status_text(const OykSysvNode *node);
 
 /* Callsign, AX.25, CRC-16, KISS & appeal hygiene */
 int      oyk_sysv_parse_callsign(const char *text, OykSysvCallsign *out);

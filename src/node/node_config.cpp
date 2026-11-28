@@ -233,11 +233,47 @@ std::string NodeConfig::resolved_bbs_files_path() const {
     return (cfg_dir / p).string();
 }
 
+std::string NodeConfig::resolved_log_path() const {
+    namespace fs = std::filesystem;
+    std::string raw = logging.log_path.empty() ? "logs/" : expand_tilde(logging.log_path);
+    fs::path p(raw);
+    if (p.is_absolute() || source_path.empty()) {
+        return p.string();
+    }
+    fs::path cfg_dir = fs::path(source_path).parent_path();
+    if (cfg_dir.empty()) {
+        return p.string();
+    }
+    return (cfg_dir / p).string();
+}
+
+std::optional<uint8_t> NodeConfig::parse_ssid_strict(std::string_view text) {
+    std::string s = trim(text);
+    if (s.empty() || s.size() > 2) {
+        return std::nullopt;
+    }
+    int v = 0;
+    for (unsigned char c : s) {
+        if (c < '0' || c > '9') {
+            return std::nullopt;
+        }
+        v = v * 10 + (c - '0');
+    }
+    if (v < 0 || v > 15) {
+        return std::nullopt;
+    }
+    return static_cast<uint8_t>(v);
+}
+
 ax25::Callsign NodeConfig::resolved_chat_callsign() const {
     if (chat.callsign.valid()) {
         return chat.callsign;
     }
     return ax25::Callsign(callsign.base(), static_cast<uint8_t>(chat.ssid & 0x0Fu));
+}
+
+ax25::Callsign NodeConfig::resolved_terminal_callsign() const {
+    return ax25::Callsign(callsign.base(), static_cast<uint8_t>(terminal_ssid & 0x0Fu));
 }
 
 std::optional<ax25::Callsign> NodeConfig::parse_callsign_with_default_ssid(
@@ -526,6 +562,8 @@ bool NodeConfig::load_from_file(const std::string& path, NodeConfig& out, std::s
                 if (!node_call_explicit_ssid) {
                     cfg.callsign = ax25::Callsign(cfg.callsign.base(), node_ssid_val);
                 }
+            } else if (key == "terminal_ssid" || key == "term_ssid") {
+                cfg.terminal_ssid = static_cast<uint8_t>(std::clamp(parse_int_safe(val, cfg.terminal_ssid), 0, 15));
             } else if (key == "alias") {
                 if (val.empty()) {
                     cfg.alias = ax25::Callsign{};
@@ -894,6 +932,7 @@ bool NodeConfig::save_to_file(const std::string& path) const {
     std::vector<std::string> lines;
     lines.push_back("[node]");
     lines.push_back("callsign = " + callsign.str());
+    lines.push_back("terminal_ssid = " + std::to_string(static_cast<int>(terminal_ssid & 0x0Fu)));
     if (alias.valid()) {
         lines.push_back("alias = " + alias.str());
     }

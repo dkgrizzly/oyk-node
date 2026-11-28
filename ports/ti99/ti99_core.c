@@ -313,10 +313,11 @@ void ti99_config_init_default(Ti99Config *cfg)
         return;
     }
     memset(cfg, 0, sizeof(*cfg));
-    ti99_strcpy_safe(cfg->callsign, sizeof(cfg->callsign), "N0CALL-7");
-    ti99_strcpy_safe(cfg->alias, sizeof(cfg->alias), "TI99ND");
-    ti99_strcpy_safe(cfg->bbs_callsign, sizeof(cfg->bbs_callsign), "N0CALL-11");
-    ti99_strcpy_safe(cfg->chat_callsign, sizeof(cfg->chat_callsign), "N0CALL-12");
+    ti99_strcpy_safe(cfg->callsign, sizeof(cfg->callsign), OYK_FIXTURE_LOCAL_NODE);
+    ti99_strcpy_safe(cfg->alias, sizeof(cfg->alias), OYK_FIXTURE_LOCAL_ALIAS);
+    ti99_strcpy_safe(cfg->bbs_callsign, sizeof(cfg->bbs_callsign), OYK_FIXTURE_LOCAL_BBS);
+    ti99_strcpy_safe(cfg->chat_callsign, sizeof(cfg->chat_callsign), OYK_FIXTURE_LOCAL_CHAT);
+    cfg->terminal_ssid = OYK_DEFAULT_TERM_SSID;
     cfg->bbs_enabled = 1;
     cfg->chat_enabled = 1;
     cfg->allow_incoming = 1;
@@ -454,24 +455,25 @@ void ti99_node_init(Ti99Node *node, int seed_demo)
     memset(node, 0, sizeof(*node));
     ti99_config_init_default(&node->cfg);
     if (seed_demo) {
-        ti99_strcpy_safe(node->cfg.callsign, sizeof(node->cfg.callsign), "KR4OYK-7");
-        ti99_strcpy_safe(node->cfg.bbs_callsign, sizeof(node->cfg.bbs_callsign), "KR4OYK-11");
-        ti99_strcpy_safe(node->cfg.chat_callsign, sizeof(node->cfg.chat_callsign), "KR4OYK-12");
+        ti99_strcpy_safe(node->cfg.callsign, sizeof(node->cfg.callsign), OYK_FIXTURE_LOCAL_NODE);
+        ti99_strcpy_safe(node->cfg.bbs_callsign, sizeof(node->cfg.bbs_callsign), OYK_FIXTURE_LOCAL_BBS);
+        ti99_strcpy_safe(node->cfg.chat_callsign, sizeof(node->cfg.chat_callsign), OYK_FIXTURE_LOCAL_CHAT);
+        node->cfg.terminal_ssid = OYK_DEFAULT_TERM_SSID;
 
         node->session_count = 2;
         node->sessions[0].id = 1;
-        ti99_strcpy_safe(node->sessions[0].callsign, sizeof(node->sessions[0].callsign), "W1AW-4");
+        ti99_strcpy_safe(node->sessions[0].callsign, sizeof(node->sessions[0].callsign), OYK_FIXTURE_REMOTE_TERM);
         ti99_strcpy_safe(node->sessions[0].port_name, sizeof(node->sessions[0].port_name), "tipi0");
         ti99_strcpy_safe(node->sessions[0].state, sizeof(node->sessions[0].state), "CONNECTED");
 
         node->sessions[1].id = 2;
-        ti99_strcpy_safe(node->sessions[1].callsign, sizeof(node->sessions[1].callsign), "K4BBS-1");
+        ti99_strcpy_safe(node->sessions[1].callsign, sizeof(node->sessions[1].callsign), OYK_FIXTURE_REMOTE_BBS);
         ti99_strcpy_safe(node->sessions[1].port_name, sizeof(node->sessions[1].port_name), "rs232a");
         ti99_strcpy_safe(node->sessions[1].state, sizeof(node->sessions[1].state), "I-FRAME");
 
-        ti99_node_record_mheard(node, "W1AW-4");
-        ti99_node_record_mheard(node, "K4BBS-1");
-        ti99_node_record_mheard(node, "N2NET-9");
+        ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_TERM);
+        ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_BBS);
+        ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_CHAT);
         ti99_node_log(node, "TI-99/4A packet node ready (SAMS + TIPI + RS232)");
     }
 }
@@ -481,6 +483,11 @@ void ti99_node_log(Ti99Node *node, const char *msg)
     uint8_t i;
     if (!node || !msg) {
         return;
+    }
+    if (strstr(msg, "[ERROR]") != NULL) {
+        node->status_level = OYK_STATUS_ERROR;
+    } else if (strstr(msg, "[WARN]") != NULL && node->status_level < OYK_STATUS_WARN) {
+        node->status_level = OYK_STATUS_WARN;
     }
     if (node->log_count >= TI99_MAX_LOG_LINES) {
         for (i = 1; i < TI99_MAX_LOG_LINES; ++i) {
@@ -848,13 +855,15 @@ int ti99_app_set_screen_by_name(Ti99App *app, const char *name)
     if (strcmp(name, "terminal_help") == 0) { app->screen = TI99_SCR_TERMINAL_HELP; return 0; }
     if (strcmp(name, "files") == 0) { app->screen = TI99_SCR_FILES; return 0; }
     if (strcmp(name, "about") == 0) { app->screen = TI99_SCR_ABOUT; return 0; }
+    if (strcmp(name, "yapp_upload") == 0) { app->screen = TI99_SCR_YAPP_UPLOAD; return 0; }
+    if (strcmp(name, "yapp_download") == 0) { app->screen = TI99_SCR_YAPP_DOWNLOAD; return 0; }
     return -1;
 }
 
 const char *ti99_app_screen_title(Ti99ScreenId scr)
 {
     switch (scr) {
-    case TI99_SCR_MAIN:             return "OYK PACKET NODE";
+    case TI99_SCR_MAIN:             return OYK_PRODUCT_NAME;
     case TI99_SCR_MENU:             return "Node Menu";
     case TI99_SCR_SETTINGS:
     case TI99_SCR_SETTINGS_BBS:
@@ -876,8 +885,10 @@ const char *ti99_app_screen_title(Ti99ScreenId scr)
     case TI99_SCR_TERMINAL:         return "Local Terminal";
     case TI99_SCR_TERMINAL_HELP:    return "Terminal Hotkey Help";
     case TI99_SCR_FILES:            return "File Manager";
-    case TI99_SCR_ABOUT:            return "About OYK Packet Node";
-    default:                        return "OYK";
+    case TI99_SCR_ABOUT:            return OYK_ABOUT_TITLE;
+    case TI99_SCR_YAPP_UPLOAD:      return "YAPP Upload - Select File";
+    case TI99_SCR_YAPP_DOWNLOAD:    return "YAPP Download Transfer";
+    default:                        return OYK_PRODUCT_NAME;
     }
 }
 

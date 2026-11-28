@@ -153,24 +153,39 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_menu_bar(const OykTuiBackend* b, int cols,
 OYK_TUI_FLASHMEM void oyk_tui_draw_status_banner(const OykTuiBackend* b, int cols,
                                                  const char* left_text,
                                                  int incoming_allow, int compact_pill) {
+    (void)incoming_allow;
+    (void)compact_pill;
     if (!b || !b->put_text || cols <= 0) return;
-    const char* pill = compact_pill
-        ? (incoming_allow ? " [IN:ALLOW] " : " [IN:DENY]  ")
-        : (incoming_allow ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ");
-    int plen = static_cast<int>(strlen(pill));
-    int left_w = cols - plen;
-    if (left_w < 10) left_w = cols;
-    b->put_text(b->ctx, 1, 0, left_w, OYK_TUI_STYLE_HEADER, left_text ? left_text : "");
-    if (cols > plen) {
-        b->put_text(b->ctx, 1, cols - plen, plen,
-                    incoming_allow ? OYK_TUI_STYLE_ALLOW : OYK_TUI_STYLE_DENY, pill);
-    }
+    b->put_text(b->ctx, 1, 0, cols, OYK_TUI_STYLE_HEADER, left_text ? left_text : "");
 }
 
 OYK_TUI_FLASHMEM void oyk_tui_draw_status_bar(const OykTuiBackend* b, int row,
                                               int cols, const char* text) {
     if (!b || !b->put_text || row < 0 || cols <= 0) return;
     b->put_text(b->ctx, row, 0, cols, OYK_TUI_STYLE_STATUS, text ? text : "");
+}
+
+OYK_TUI_FLASHMEM void oyk_tui_draw_status_bar_ex(const OykTuiBackend* b, int row, int cols,
+                                                 int status_level, const char* status_text,
+                                                 int incoming_allow, int compact_pill) {
+    if (!b || !b->put_text || row < 0 || cols <= 0) return;
+    const char* pill = compact_pill
+        ? (incoming_allow ? " [IN:ALLOW] " : " [IN:DENY]  ")
+        : (incoming_allow ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ");
+    int plen = static_cast<int>(strlen(pill));
+    int left_w = (cols > plen + 4) ? (cols - plen) : cols;
+    const char* txt = (status_text && status_text[0])
+        ? status_text
+        : oyk_gui_status_text(status_level);
+    int st_style = OYK_TUI_STYLE_STATUS;
+    if (status_level == OYK_STATUS_ERROR) st_style = OYK_TUI_STYLE_ERROR;
+    else if (status_level == OYK_STATUS_WARN) st_style = OYK_TUI_STYLE_WARN;
+    b->put_text(b->ctx, row, 0, left_w, OYK_TUI_STYLE_STATUS, "");
+    b->put_text(b->ctx, row, 1, (left_w > 1) ? (left_w - 1) : left_w, st_style, txt);
+    if (cols > plen + 4) {
+        b->put_text(b->ctx, row, cols - plen, plen,
+                    incoming_allow ? OYK_TUI_STYLE_ALLOW : OYK_TUI_STYLE_DENY, pill);
+    }
 }
 
 OYK_TUI_FLASHMEM void oyk_tui_draw_modal(const OykTuiBackend* b, const OykTuiRect* rect,
@@ -395,8 +410,46 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_term_help_modal(const OykTuiBackend* b,
     oyk_tui_draw_term_help_modal_ex(b, screen_rows, screen_cols, 1);
 }
 
-OYK_TUI_FLASHMEM void oyk_tui_draw_about_body(const OykTuiBackend* b, const OykTuiRect* rect,
-                                              const char* platform_line) {
+static OYK_NOINLINE void tui_draw_wrapped_notices(const OykTuiBackend* b,
+                                                  int start_row, int col, int width,
+                                                  int max_rows, const char* notice_line,
+                                                  int scroll_offset, int* total_lines_out) {
+    char seg[64];
+    int wrap_w = (width < 62) ? width : 62;
+    int line_idx = 0;
+    int drawn = 0;
+    const char* p = (notice_line && notice_line[0]) ? notice_line : OYK_NOTICE_NONE;
+    if (wrap_w < 8) {
+        if (total_lines_out) *total_lines_out = 0;
+        return;
+    }
+    while (*p) {
+        while (*p == ' ' || *p == '\n') ++p;
+        if (!*p) break;
+        const char* nl = strchr(p, '\n');
+        int avail = nl ? static_cast<int>(nl - p) : static_cast<int>(strlen(p));
+        int take = avail;
+        if (take > wrap_w) {
+            int brk = wrap_w;
+            while (brk > 0 && p[brk] != ' ') --brk;
+            take = (brk > 0) ? brk : wrap_w;
+        }
+        if (line_idx >= scroll_offset && drawn < max_rows) {
+            memcpy(seg, p, static_cast<size_t>(take));
+            seg[take] = '\0';
+            b->put_text(b->ctx, start_row + drawn, col, width, OYK_TUI_STYLE_DLG_FILL, seg);
+            ++drawn;
+        }
+        ++line_idx;
+        p += take;
+    }
+    if (total_lines_out) *total_lines_out = line_idx;
+}
+
+static OYK_NOINLINE void tui_draw_about_structured(const OykTuiBackend* b, const OykTuiRect* rect,
+                                                   const char* std_line, const char* radio_line,
+                                                   const char* gw_line, const char* notice_line,
+                                                   int scroll_offset, int* overflow_out) {
     if (!b || !b->put_text || !rect || rect->h < 10 || rect->w < 36) return;
     const int logo_col = rect->left + 2;
     const int logo_rows = (rect->h - 5 < OYK_LOGO_ASCII_ROWS) ? (rect->h - 5) : OYK_LOGO_ASCII_ROWS;
@@ -409,31 +462,51 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_about_body(const OykTuiBackend* b, const OykT
     if (text_w <= 4) return;
 
     const char* lines[8] = {
-        "OYK Amateur Radio Packet Node (OYK-Node)",
-        "Copyright (C) 2026 KR4OYK - David Kuder",
-        "License: GPL-3.0-or-later",
-        "",
-        (platform_line && platform_line[0]) ? platform_line : "Platform: Portable Node",
-        "",
-        "AX.25 v2.2 / KISS / AXUDP / AXIP / Telnet / YAPP",
-        "Hotkeys: Ctrl-N Menu | Tab/F9 Term | Esc Close"
+        OYK_ABOUT_LINE1,
+        (std_line && std_line[0]) ? std_line : OYK_ABOUT_STD_CPP98,
+        OYK_ABOUT_MODULES,
+        (radio_line && radio_line[0]) ? radio_line : OYK_ABOUT_RADIO_STD,
+        OYK_ABOUT_DATA_PROTO,
+        (gw_line && gw_line[0]) ? gw_line : OYK_ABOUT_GW_ALL,
+        OYK_ABOUT_COPYRIGHT,
+        OYK_ABOUT_LICENSE
     };
     const int body_rows = rect->h - 5;
-    for (int i = 0; i < 8 && i < body_rows; ++i) {
-        if (lines[i][0]) {
-            b->put_text(b->ctx, rect->top + 2 + i, text_col, text_w,
-                        (i == 0) ? OYK_TUI_STYLE_TITLE : OYK_TUI_STYLE_DLG_FILL, lines[i]);
-        }
+    int stationary = 8;
+    for (int i = 0; i < stationary && i < body_rows; ++i) {
+        b->put_text(b->ctx, rect->top + 2 + i, text_col, text_w,
+                    (i == 0) ? OYK_TUI_STYLE_TITLE : OYK_TUI_STYLE_DLG_FILL, lines[i]);
+    }
+    int total_notice_lines = 0;
+    if (body_rows > stationary + 1) {
+        int rem_rows = body_rows - (stationary + 1);
+        tui_draw_wrapped_notices(b, rect->top + 2 + stationary + 1, text_col, text_w,
+                                 rem_rows, notice_line, scroll_offset, &total_notice_lines);
+        if (overflow_out) *overflow_out = (total_notice_lines > rem_rows) ? 1 : 0;
+    } else if (overflow_out) {
+        *overflow_out = 0;
     }
 }
 
-OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal_ex(const OykTuiBackend* b, int screen_rows, int screen_cols,
-                                                  const char* platform_line, int with_close_btn) {
+OYK_TUI_FLASHMEM void oyk_tui_draw_about_body(const OykTuiBackend* b, const OykTuiRect* rect,
+                                              const char* platform_line) {
+    (void)platform_line;
+    int overflow = 0;
+    tui_draw_about_structured(b, rect, OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                              OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE, 0, &overflow);
+}
+
+OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal_notices(const OykTuiBackend* b, int screen_rows, int screen_cols,
+                                                       const char* std_line, const char* radio_line,
+                                                       const char* gw_line, const char* notice_line,
+                                                       int scroll_offset, int with_close_btn) {
     if (!b || !b->put_text) return;
     OykTuiRect mr;
-    oyk_tui_center_modal(screen_rows, screen_cols, 16, 72, &mr);
-    oyk_tui_draw_modal(b, &mr, "About OYK Amateur Radio Packet Node", with_close_btn);
-    oyk_tui_draw_about_body(b, &mr, platform_line);
+    oyk_tui_center_modal(screen_rows, screen_cols, 18, 76, &mr);
+    oyk_tui_draw_modal(b, &mr, OYK_ABOUT_TITLE, with_close_btn);
+    int overflow = 0;
+    tui_draw_about_structured(b, &mr, std_line, radio_line, gw_line,
+                              notice_line, scroll_offset, &overflow);
     if (b->put_hdiv) {
         b->put_hdiv(b->ctx, mr.top + mr.h - 3, mr.left, mr.w, OYK_TUI_STYLE_DLG_BORDER);
     }
@@ -441,7 +514,15 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal_ex(const OykTuiBackend* b, int sc
     abtns[0].label = "Close";
     abtns[0].enabled = 1;
     oyk_tui_draw_button_row(b, mr.top + mr.h - 2, mr.left + 2, mr.w - 4,
-                            abtns, 1, 0, "Enter / Esc: Close");
+                            abtns, 1, 0, overflow ? "Up/Dn: Scroll notices" : "");
+}
+
+OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal_ex(const OykTuiBackend* b, int screen_rows, int screen_cols,
+                                                  const char* platform_line, int with_close_btn) {
+    (void)platform_line;
+    oyk_tui_draw_about_modal_notices(b, screen_rows, screen_cols,
+                                     OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
+                                     OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE, 0, with_close_btn);
 }
 
 OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal(const OykTuiBackend* b, int screen_rows, int screen_cols,

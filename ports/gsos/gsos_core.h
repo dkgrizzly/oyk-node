@@ -4,6 +4,7 @@
 #ifndef OYK_GSOS_CORE_H
 #define OYK_GSOS_CORE_H
 
+#include "../compat/oyk_meta.h"
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -61,7 +62,9 @@ typedef enum {
     OYK_GSOS_SCR_FILES,
     OYK_GSOS_SCR_RIG,
     OYK_GSOS_SCR_ABOUT,
-    OYK_GSOS_SCR_MENU
+    OYK_GSOS_SCR_MENU,
+    OYK_GSOS_SCR_YAPP_UPLOAD,
+    OYK_GSOS_SCR_YAPP_DOWNLOAD
 } OykGsosScreenId;
 
 typedef enum {
@@ -160,6 +163,7 @@ typedef struct {
 typedef struct {
     OykGsosCallsign callsign;
     OykGsosCallsign alias;
+    gsos_u8         terminal_ssid;
     int             accept_incoming;
     OykGsosLineEnding line_ending;
     int             has_detected_eol;
@@ -230,6 +234,7 @@ typedef struct {
     OykGsosBanEntry     bans[OYK_GSOS_MAX_BANS];
     int                 log_count;
     char                logs[OYK_GSOS_MAX_LOG_LINES][80];
+    int                 status_level;
 } OykGsosNode;
 
 typedef struct {

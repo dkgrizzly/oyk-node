@@ -595,7 +595,7 @@ static void test_picocalc_cross_port_ui_parity() {
     if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
 #endif
 
-    /* 22. about (identical frame and left 15x10 ASCII emblem; Luckfox Lyra in right text column) */
+    /* 22. about (identical frame and left 15x10 ASCII emblem; standardized OYK NODE body) */
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
     lcon->render(); lpc->flush();
@@ -603,12 +603,12 @@ static void test_picocalc_cross_port_ui_parity() {
     assert_pixel_box_equal("about_row0", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
     assert_pixel_box_equal("about_emblem", lpc->lcd(), ppc->lcd(), 16, 112, 119, 207);
     char abrow[81];
-    int saw_lyra = 0;
+    int saw_about = 0;
     for (int r = 12; r <= 27; ++r) {
         read_vt_row(lpc->vt(), r, abrow);
-        if (strstr(abrow, "Luckfox Lyra") != NULL) saw_lyra = 1;
+        if (strstr(abrow, "OYK NODE") != NULL) saw_about = 1;
     }
-    assert(saw_lyra == 1);
+    assert(saw_about == 1);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
 

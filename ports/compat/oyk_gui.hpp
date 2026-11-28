@@ -61,7 +61,9 @@ enum OykGuiScreenId {
     OYK_SCR_RIG,
     OYK_SCR_ABOUT,
     OYK_SCR_MENU,
-    OYK_SCR_TERM_HELP
+    OYK_SCR_TERM_HELP,
+    OYK_SCR_YAPP_UPLOAD,
+    OYK_SCR_YAPP_DOWNLOAD
 };
 
 enum OykGuiTableId {
@@ -127,6 +129,9 @@ const OykGuiMenuItem* oyk_gui_node_menu_item(int idx);
 const char*          oyk_gui_screen_title(int screen_id);
 int                  oyk_gui_settings_tab_count();
 const char*          oyk_gui_settings_tab_title(int tab_idx);
+int                  oyk_gui_settings_tab_count_ex(int enable_printer);
+const char*          oyk_gui_settings_tab_title_ex(int tab_idx, int enable_printer,
+                                                   int numbered, int compact);
 int                  oyk_gui_table_column_count(int table_id);
 const char*          oyk_gui_table_column(int table_id, int col_idx);
 int                  oyk_gui_terminate_columns(const char** out_cols, int max_cols);
@@ -145,6 +150,12 @@ int         oyk_gui_control_height(int char_h, int pad_y);
 const char* oyk_gui_format_learned_policy(int policy);
 int         oyk_gui_cycle_learned_policy(int policy, int delta);
 const char* oyk_gui_about_summary();
+void        oyk_gui_format_about_text(const char* std_line, const char* radio_line,
+                                      const char* gw_line, const char* notice_line,
+                                      char* dst, size_t cap);
+int         oyk_gui_parse_ssid_str(const char* text, oyk_u8* out_ssid);
+const char* oyk_gui_status_text(int status_level);
+const char* oyk_gui_theme_mono_label(int dark_or_inv, int vt100_fallback);
 
 /* Formatting & validation helpers */
 void        oyk_gui_format_duration(oyk_u32 secs, char* dst, size_t cap);

@@ -41,11 +41,13 @@ struct ChatConfig {
 
 struct NodeConfig {
     static constexpr uint8_t DEFAULT_NODE_SSID = 7;
+    static constexpr uint8_t DEFAULT_TERMINAL_SSID = 1;
 
     ax25::Callsign callsign{"N0CALL", DEFAULT_NODE_SSID};
+    uint8_t terminal_ssid = DEFAULT_TERMINAL_SSID;
     ax25::Callsign alias{"OYKNOD", 0};
     std::string welcome_text = "Type HELP or ? for commands.";
-    std::string info_text = "OYK C++ Modular Amateur Radio Packet Node";
+    std::string info_text = "OYK NODE";
     std::string source_path; // Path of loaded config file (empty if built-in defaults)
     core::LineEnding line_ending = core::platform_default_line_ending();
     bool has_detected_line_ending = false;
@@ -98,8 +100,17 @@ struct NodeConfig {
     // Resolves BBS files area root directory relative to config file directory if relative.
     std::string resolved_bbs_files_path() const;
 
+    // Resolves logging directory relative to config file directory if relative.
+    std::string resolved_log_path() const;
+
     // Resolves CHAT callsign: explicit chat.callsign if valid, else <callsign.base()>-<chat.ssid>.
     ax25::Callsign resolved_chat_callsign() const;
+
+    // Resolves outgoing / local Terminal callsign: <callsign.base()>-<terminal_ssid>.
+    ax25::Callsign resolved_terminal_callsign() const;
+
+    // Strict parser rejecting non-digits or values outside 0..15.
+    static std::optional<uint8_t> parse_ssid_strict(std::string_view text);
 
     // Parses a callsign from config or CLI. If no explicit '-SSID' is present,
     // takes the value as the base callsign and applies `default_ssid` (default 7).

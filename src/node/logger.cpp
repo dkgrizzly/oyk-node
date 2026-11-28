@@ -474,6 +474,12 @@ void Logger::log_at(LogLevel level, const std::string& message,
     std::lock_guard<std::mutex> lock(mutex_);
     const std::string today = format_date_yyyymmdd(now);
 
+    if (level == LOG_ERROR) {
+        last_error_at_ = now;
+    } else if (level == LOG_WARNING) {
+        last_warn_at_ = now;
+    }
+
     if ((static_cast<uint32_t>(level) & config_.console_level) != 0) {
         push_console_locked("[" + format_timestamp_hms(now) + "] [" +
                             log_level_name(level) + "] " + message);
@@ -531,6 +537,24 @@ void Logger::log_appeal(const std::string& callsign,
 std::vector<std::string> Logger::recent_console_logs() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return std::vector<std::string>(console_lines_.begin(), console_lines_.end());
+}
+
+int Logger::status_level(std::chrono::system_clock::time_point now, long recent_sec) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto win = std::chrono::seconds(recent_sec > 0 ? recent_sec : 300L);
+    if (last_error_at_ && (now >= *last_error_at_) && ((now - *last_error_at_) <= win)) {
+        return 2;
+    }
+    if (last_warn_at_ && (now >= *last_warn_at_) && ((now - *last_warn_at_) <= win)) {
+        return 1;
+    }
+    if (!last_error_at_ && !last_warn_at_) {
+        for (const auto& line : console_lines_) {
+            if (line.find("[ERROR]") != std::string::npos) return 2;
+            if (line.find("[WARN") != std::string::npos) return 1;
+        }
+    }
+    return 0;
 }
 
 uint32_t Logger::console_level() const {

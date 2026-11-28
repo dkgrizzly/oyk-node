@@ -131,6 +131,9 @@ void oyk_tui_draw_menu_bar(const OykTuiBackend* b, int cols, int term_active, co
 void oyk_tui_draw_status_banner(const OykTuiBackend* b, int cols, const char* left_text,
                                 int incoming_allow, int compact_pill);
 void oyk_tui_draw_status_bar(const OykTuiBackend* b, int row, int cols, const char* text);
+void oyk_tui_draw_status_bar_ex(const OykTuiBackend* b, int row, int cols,
+                                int status_level, const char* status_text,
+                                int incoming_allow, int compact_pill);
 void oyk_tui_draw_modal(const OykTuiBackend* b, const OykTuiRect* rect,
                         const char* title, int with_close_btn);
 void oyk_tui_draw_tabs(const OykTuiBackend* b, int row, int left, int inner_w,
@@ -149,6 +152,10 @@ void oyk_tui_draw_about_modal(const OykTuiBackend* b, int screen_rows, int scree
                               const char* platform_line);
 void oyk_tui_draw_about_modal_ex(const OykTuiBackend* b, int screen_rows, int screen_cols,
                                  const char* platform_line, int with_close_btn);
+void oyk_tui_draw_about_modal_notices(const OykTuiBackend* b, int screen_rows, int screen_cols,
+                                      const char* std_line, const char* radio_line,
+                                      const char* gw_line, const char* notice_line,
+                                      int scroll_offset, int with_close_btn);
 
 struct OykGuiFileMgr;
 void oyk_tui_draw_dual_pane_modal(const OykTuiBackend* b, int screen_rows, int screen_cols,

@@ -98,7 +98,7 @@ int main() {
     CHECK(strcmp(oyk_gsos_format_learned_policy(0), "inherit") == 0);
     CHECK(oyk_gsos_cycle_learned_policy(0, 1) == 1);
     oyk_gsos_format_console_header("KR4OYK-7", "OYKNOD", 1, buf, sizeof(buf));
-    CHECK(strstr(buf, "OYK PACKET NODE:") != NULL);
+    CHECK(strstr(buf, "OYK NODE:") != NULL);
     CHECK(strcmp(oyk_gsos_format_incoming_pill(1), "[INCOMING: ALLOW]") == 0);
     CHECK(strcmp(oyk_gsos_format_incoming_pill(0), "[INCOMING: DENY]") == 0);
     OykGsosThemeCtrl tctrl;
