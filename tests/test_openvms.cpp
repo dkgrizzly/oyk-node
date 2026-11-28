@@ -34,20 +34,21 @@ int main() {
         OykSysvCanvas cv;
         oyk_sysv_app_init(&app, OYK_VMS_ARCH_NAME, 1);
 
-        static const char *const kScreens[23] = {
+        static const char *const kScreens[26] = {
             "main", "menu", "settings", "settings_bbs", "settings_chat",
             "settings_ifaces", "peers", "settings_rig", "settings_printer",
             "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-            "edit_iface", "edit_peer", "terminate", "ban", "exit",
-            "theme", "terminal", "terminal_help", "files", "about"
+            "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+            "theme", "terminal", "terminal_help", "files",
+            "yapp_upload", "yapp_download", "about"
         };
-        for (int i = 0; i < 23; ++i) {
+        for (int i = 0; i < 26; ++i) {
             if (!oyk_sysv_tui_setup_screen(&app, kScreens[i])) {
                 std::printf("FAIL: OpenVMS screen setup %s\n", kScreens[i]);
                 ++failures;
             }
             oyk_sysv_tui_render(&cv, &app, 24, 80);
-            if (i == 22 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
+            if (i == 25 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
                 std::printf("FAIL: OpenVMS about screen missing 15x10 logo\n");
                 ++failures;
             }

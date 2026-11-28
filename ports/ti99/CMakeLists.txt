@@ -33,10 +33,12 @@ if(BUILD_TESTS)
         "${CMAKE_SOURCE_DIR}/ports/compat/oyk_tui.cpp"
         "${CMAKE_SOURCE_DIR}/ports/compat/oyk_term.cpp"
         "${CMAKE_SOURCE_DIR}/ports/compat/oyk_gui.cpp"
+        "${CMAKE_SOURCE_DIR}/ports/dos/dos_font8x16.cpp"
     )
     target_include_directories(oyk_ti99_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_SOURCE_DIR}/ports/compat"
+        "${CMAKE_SOURCE_DIR}/ports/dos"
     )
     set_target_properties(oyk_ti99_tests PROPERTIES
         C_STANDARD 99

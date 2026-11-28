@@ -138,6 +138,8 @@ static void test_dos_keymap_discipline() {
     /* Menu deduplication */
     CHECK(oyk_dos_map_menu_key('p', 0) == OYK_DACT_NONE, "Menu drops Peers");
     CHECK(oyk_dos_map_menu_key('h', 0) == OYK_DACT_NONE, "Menu drops Theme");
+    CHECK(oyk_dos_map_menu_key('t', 0) == OYK_DACT_NONE, "Menu consolidates Terminate into Kick/Ban");
+    CHECK(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BAN, "Menu maps B to Kick / Ban Users");
     CHECK(oyk_dos_map_menu_key('?', 0) == OYK_DACT_ABOUT, "Menu maps ? to About");
     printf("[PASS] test_dos_keymap_discipline\n");
 }

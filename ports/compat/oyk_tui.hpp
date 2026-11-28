@@ -148,6 +148,10 @@ void oyk_tui_draw_term_help_modal_ex(const OykTuiBackend* b, int screen_rows, in
                                      int with_close_btn);
 void oyk_tui_draw_about_body(const OykTuiBackend* b, const OykTuiRect* rect,
                              const char* platform_line);
+void oyk_tui_draw_about_body_notices(const OykTuiBackend* b, const OykTuiRect* rect,
+                                     const char* std_line, const char* radio_line,
+                                     const char* gw_line, const char* notice_line,
+                                     int scroll_offset, int* overflow_out);
 void oyk_tui_draw_about_modal(const OykTuiBackend* b, int screen_rows, int screen_cols,
                               const char* platform_line);
 void oyk_tui_draw_about_modal_ex(const OykTuiBackend* b, int screen_rows, int screen_cols,

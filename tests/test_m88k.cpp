@@ -38,14 +38,15 @@ int main() {
     OykSysvCanvas* cv = new OykSysvCanvas;
     oyk_sysv_app_init(app, "Motorola 88K SVR4 (mc88100)", 1);
 
-    static const char* const screens[23] = {
+    static const char* const screens[26] = {
         "main", "menu", "settings", "settings_bbs", "settings_chat",
         "settings_ifaces", "peers", "settings_rig", "settings_printer",
         "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-        "edit_iface", "edit_peer", "terminate", "ban", "exit",
-        "theme", "terminal", "terminal_help", "files", "about"
+        "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+        "theme", "terminal", "terminal_help", "files",
+        "yapp_upload", "yapp_download", "about"
     };
-    for (int i = 0; i < 23; ++i) {
+    for (int i = 0; i < 26; ++i) {
         CHECK(oyk_sysv_tui_setup_screen(app, screens[i]) == 1);
         oyk_sysv_tui_render(cv, app, 25, 80);
     }

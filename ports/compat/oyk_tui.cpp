@@ -496,6 +496,14 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_about_body(const OykTuiBackend* b, const OykT
                               OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE, 0, &overflow);
 }
 
+OYK_TUI_FLASHMEM void oyk_tui_draw_about_body_notices(const OykTuiBackend* b, const OykTuiRect* rect,
+                                                      const char* std_line, const char* radio_line,
+                                                      const char* gw_line, const char* notice_line,
+                                                      int scroll_offset, int* overflow_out) {
+    tui_draw_about_structured(b, rect, std_line, radio_line, gw_line,
+                              notice_line, scroll_offset, overflow_out);
+}
+
 OYK_TUI_FLASHMEM void oyk_tui_draw_about_modal_notices(const OykTuiBackend* b, int screen_rows, int screen_cols,
                                                        const char* std_line, const char* radio_line,
                                                        const char* gw_line, const char* notice_line,

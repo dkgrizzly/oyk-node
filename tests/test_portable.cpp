@@ -1957,10 +1957,11 @@ static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMock
     dos_vid_clear(v, p.bg);
     dos_vid_hline(v, lay.menu_row, 0, ncols, p.mbar, ' ');
     dos_vid_puts(v, lay.menu_row, 1, p.msel, " Node ", 6);
-    dos_vid_puts(v, lay.menu_row, ncols - 28, p.mbar, "Tab/F9:Term  F10/M:Menu ", 27);
+    dos_vid_puts(v, lay.menu_row, ncols - 28, p.mbar, "Tab/F9:Term  Ctrl-N:Menu ", 27);
     dos_vid_hline(v, lay.banner_row, 0, ncols, p.hdr, ' ');
-    dos_vid_puts(v, lay.banner_row, 1, p.hdr, "OYK Node KR4OYK-7 (OYKNOD) | Up 00:05:12 | Conn: 1", ncols - 22);
-    dos_vid_puts(v, lay.banner_row, ncols - 19, p.ok, " [INCOMING: ALLOW] ", 19);
+    dos_vid_puts(v, lay.banner_row, 1, p.hdr,
+                 "OYK NODE " OYK_FIXTURE_LOCAL_NODE " (" OYK_FIXTURE_LOCAL_ALIAS ") | Up 00:05:12 | Conn: 1",
+                 ncols - 2);
 
     dos_vid_box(v, lay.iface_box.top, lay.iface_box.left, lay.iface_box.h, lay.iface_box.w, p.hdr, p.bg, 1);
     dos_vid_box(v, lay.heard_box.top, lay.heard_box.left, lay.heard_box.h, lay.heard_box.w, p.hdr, p.bg, 1);
@@ -1977,24 +1978,25 @@ static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMock
     dos_vid_puts(v, lay.heard_box.top + 1, lay.heard_box.left + 1, p.lhdr,
                  "#  Callsign  Port   Heard", lay.heard_box.w - 2);
     dos_vid_puts(v, lay.heard_box.top + 2, lay.heard_box.left + 1, p.bg,
-                 "1  W3TRM-1   axudp0 20:40:01", lay.heard_box.w - 2);
+                 "1  " OYK_FIXTURE_REMOTE_TERM "  axudp0 20:40:01", lay.heard_box.w - 2);
 
     dos_vid_box(v, lay.conn_box.top, lay.conn_box.left, lay.conn_box.h, lay.conn_box.w, p.hdr, p.bg, 1);
     dos_vid_title(v, lay.conn_box.top, lay.conn_box.left + 2, 34, p.hdr, "Active Connections (1) | Banned: 0");
     dos_vid_puts(v, lay.conn_box.top + 1, lay.conn_box.left + 1, p.lhdr,
                  "ID   Callsign  Port     Dir      State      Role / Bridge", lay.conn_box.w - 2);
     dos_vid_puts(v, lay.conn_box.top + 2, lay.conn_box.left + 1, p.bg,
-                 "#1   W3TRM-1   axudp0   INBOUND  CONNECTED  NODE SHELL", lay.conn_box.w - 2);
+                 "#1   " OYK_FIXTURE_REMOTE_TERM "  axudp0   INBOUND  CONNECTED  NODE SHELL", lay.conn_box.w - 2);
 
     dos_vid_box(v, lay.log_box.top, lay.log_box.left, lay.log_box.h, lay.log_box.w, p.hdr, p.bg, 1);
     dos_vid_title(v, lay.log_box.top, lay.log_box.left + 2, 20, p.hdr, "Node Activity Log");
     dos_vid_puts(v, lay.log_box.top + 1, lay.log_box.left + 2, p.bg,
                  "[20:40:01] [INFO] Interface axudp0 (axudp) started: UP 0.0.0.0:10093", lay.log_box.w - 4);
     dos_vid_puts(v, lay.log_box.top + 2, lay.log_box.left + 2, p.bg,
-                 "[20:40:02] [INFO] Inbound connection #1 from W3TRM-1 on axudp0", lay.log_box.w - 4);
+                 "[20:40:02] [INFO] Inbound connection #1 from " OYK_FIXTURE_REMOTE_TERM " on axudp0", lay.log_box.w - 4);
 
     dos_vid_hline(v, lay.status_row, 0, ncols, p.stat, ' ');
-    dos_vid_puts(v, lay.status_row, 1, p.stat, "Ready. Press M/F10 for Node menu.", ncols - 2);
+    dos_vid_puts(v, lay.status_row, 1, p.stat, "Ready.  Ctrl-N:Node Menu  Tab/F9:Terminal", ncols - 22);
+    dos_vid_puts(v, lay.status_row, ncols - 19, p.ok, " [INCOMING: ALLOW] ", 19);
 }
 
 static void dos_modal_frame(OykDosVideo* v, OykDosGfx* g, const OykTuiRect& mr,
@@ -2041,7 +2043,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
 
     /* 1b. Drop-down Node Menu */
     dos_render_mock_main_pal(v, g, p);
-    mr.top = 1; mr.left = 0; mr.h = 14; mr.w = 34;
+    mr.top = 1; mr.left = 0; mr.h = 13; mr.w = 34;
     dos_modal_frame(v, g, mr, "", bdr, fill);
     dos_vid_puts(v, 2, 1, p.msel, " [A] Allow Incoming Connections ", 32);
     dos_vid_puts(v, 3, 1, fill,   " [D] Deny Incoming Connections  ", 32);
@@ -2050,11 +2052,10 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_puts(v, 6, 1, fill,   " [F] Manage Files Area...       ", 32);
     dos_vid_puts(v, 7, 1, fill,   " [R] Radio Control...           ", 32);
     dos_vid_puts(v, 8, 1, fill,   " [S] Settings...                ", 32);
-    dos_vid_puts(v, 9, 1, fill,   " [T] Terminate Connection...    ", 32);
-    dos_vid_puts(v, 10, 1, fill,  " [B] Ban / Unban Callsign...    ", 32);
-    dos_vid_puts(v, 11, 1, fill,  " [?] About OYK-Node...          ", 32);
-    dos_vid_hdiv(v, 12, 0, 34, bdr);
-    dos_vid_puts(v, 13, 1, fill,  " [X] Exit                       ", 32);
+    dos_vid_puts(v, 9, 1, fill,   " [B] Kick / Ban Users...        ", 32);
+    dos_vid_puts(v, 10, 1, fill,  " [?] About OYK NODE...          ", 32);
+    dos_vid_hdiv(v, 11, 0, 34, bdr);
+    dos_vid_puts(v, 12, 1, fill,  " [X] Exit                       ", 32);
     assert(dos_vid_flush(v) > 0);
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "menu", v, g);
@@ -2065,12 +2066,13 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
     dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " [1:Node] 2:BBS 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
-    dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Callsign       : ", 17); dos_vid_puts(v, mr.top + 3, mr.left + 20, sel, "KR4OYK-7", 32);
-    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "Alias          : ", 17); dos_vid_puts(v, mr.top + 4, mr.left + 20, inp, "OYKNOD", 32);
-    dos_vid_puts(v, mr.top + 5, mr.left + 3, fill, "Learn Policy   : < accept >", 40);
-    dos_vid_puts(v, mr.top + 6, mr.left + 3, fill, "Interfaces File: interfaces.cfg", 40);
-    dos_vid_puts(v, mr.top + 7, mr.left + 3, fill, "Peers File     : peers.cfg", 40);
-    dos_vid_puts(v, mr.top + 8, mr.left + 3, fill, "Themes File    : themes.cfg", 40);
+    dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Callsign       : ", 17); dos_vid_puts(v, mr.top + 3, mr.left + 20, sel, OYK_FIXTURE_LOCAL_NODE, 32);
+    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "Alias          : ", 17); dos_vid_puts(v, mr.top + 4, mr.left + 20, inp, OYK_FIXTURE_LOCAL_ALIAS, 32);
+    dos_vid_puts(v, mr.top + 5, mr.left + 3, fill, "Terminal SSID  : 1 (" OYK_FIXTURE_LOCAL_TERM ")", 40);
+    dos_vid_puts(v, mr.top + 6, mr.left + 3, fill, "Learn Policy   : < accept >", 40);
+    dos_vid_puts(v, mr.top + 7, mr.left + 3, fill, "Interfaces File: interfaces.cfg", 40);
+    dos_vid_puts(v, mr.top + 8, mr.left + 3, fill, "Peers File     : peers.cfg", 40);
+    dos_vid_puts(v, mr.top + 9, mr.left + 3, fill, "Themes File    : themes.cfg", 40);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Tab/Lt/Rt/1-8:Tabs  Enter/Space:Edit  S/F2:Save & Apply  Esc:Cancel", mr.w - 4);
     assert(dos_vid_flush(v) > 0);
@@ -2084,7 +2086,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node [2:BBS] 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Packet BBS : [ON]", 40);
-    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "BBS Callsign      : KR4OYK-1 (OYKBBS)", 48);
+    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "BBS Callsign      : " OYK_FIXTURE_LOCAL_BBS " (" OYK_FIXTURE_LOCAL_BBS_AL ")", 48);
     dos_vid_puts(v, mr.top + 5, mr.left + 3, fill, "Files Area Path   : files", 40);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Tab/Lt/Rt/1-8:Tabs  Enter/Space:Edit  S/F2:Save & Apply  Esc:Cancel", mr.w - 4);
@@ -2098,7 +2100,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS [3:CHAT] 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Multi-User CHAT : [ON]", 40);
-    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "CHAT Callsign          : KR4OYK-2 (OYKCHT)", 50);
+    dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "CHAT Callsign          : " OYK_FIXTURE_LOCAL_CHAT " (" OYK_FIXTURE_LOCAL_CHAT_AL ")", 50);
     dos_vid_puts(v, mr.top + 5, mr.left + 3, fill, "Default Topic          : Lobby", 40);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Tab/Lt/Rt/1-8:Tabs  Enter/Space:Edit  S/F2:Save & Apply  Esc:Cancel", mr.w - 4);
@@ -2255,32 +2257,51 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "edit_peer", v, g);
 
-    /* 7. Terminate Active Connection Modal */
+    /* 7. Consolidated Existing Bans + Kick + Ban Picker Modals */
     dos_render_mock_main_pal(v, g, p);
-    oyk_tui_center_modal(rows, cols, 16, 64, &mr);
-    dos_modal_frame(v, g, mr, "Terminate Active Connection", bdr, fill);
-    dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "ID    Callsign    Port       State", mr.w - 4);
-    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  "#1    W3TRM-1     axudp0     [CONNECTED]", mr.w - 4);
+    oyk_tui_center_modal(rows, cols, 17, 74, &mr);
+    dos_modal_frame(v, g, mr, "Existing Bans", bdr, fill);
+    dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "Callsign   Type  Lift At          Reason", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  "B4NTST     SOFT  permanent        BANNED BY OPERATOR", mr.w - 4);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
-    dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Up/Down: select | Enter: terminate | Esc: cancel", mr.w - 4);
+    {
+        const OykTuiButton bb[4] = { { "Unban", 1 }, { "Kick...", 1 }, { "Ban...", 1 }, { "Close", 1 } };
+        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, bb, 4, 1, "");
+    }
     assert(dos_vid_flush(v) > 0);
     if (g) dos_gfx_present(g, sim_vram, 1);
-    dos_save_capture_prefixed(prefix, "terminate", v, g);
+    dos_save_capture_prefixed(prefix, "bans", v, g);
 
-    /* 8. Ban / Unban Callsign Modal */
     dos_render_mock_main_pal(v, g, p);
-    oyk_tui_center_modal(rows, cols, 21, 74, &mr);
-    dos_modal_frame(v, g, mr, "Ban / Unban Callsign (banlist.cfg)", bdr, fill);
-    dos_vid_puts(v, mr.top + 2, mr.left + 2, fill, "Callsign: ", 10); dos_vid_puts(v, mr.top + 2, mr.left + 12, sel, "B4NTST", 12);
-    dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Lift At : ", 10); dos_vid_puts(v, mr.top + 3, mr.left + 12, inp, "permanent", 16);
-    dos_vid_puts(v, mr.top + 3, mr.left + 30, fill, "(permanent, 30m, 12h, 7d, YYYY-MM-DD)", 40);
-    dos_vid_puts(v, mr.top + 4, mr.left + 2, fill, "Reason  : ", 10); dos_vid_puts(v, mr.top + 4, mr.left + 12, inp, "Banned by sysop.", 56);
-    dos_vid_puts(v, mr.top + 5, mr.left + 2, fill, "Options : [ ] Hard Ban (H)   [X] Appeal Allowed (A)", 66);
-    dos_vid_puts(v, mr.top + 7, mr.left + 2, fill, "Active Bans (1):", 30);
-    dos_vid_puts(v, mr.top + 8, mr.left + 2, lhdr, "Callsign   Type  Lift At          Reason", mr.w - 4);
-    dos_vid_puts(v, mr.top + 9, mr.left + 2, fill, "B4NTST     SOFT  permanent        Banned by sysop.", mr.w - 4);
+    oyk_tui_center_modal(rows, cols, 17, 72, &mr);
+    dos_modal_frame(v, g, mr, "Kick Connected User", bdr, fill);
+    dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "Callsign      Since", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  OYK_FIXTURE_REMOTE_TERM "      00:05:12", mr.w - 4);
+    dos_vid_puts(v, mr.top + 8, mr.left + 2, fill, "Callsign: ", 10); dos_vid_puts(v, mr.top + 8, mr.left + 12, sel, OYK_FIXTURE_REMOTE_BASE, 16);
+    dos_vid_puts(v, mr.top + 9, mr.left + 2, fill, "Reason  : ", 10); dos_vid_puts(v, mr.top + 9, mr.left + 12, inp, "KICKED BY OPERATOR", 40);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
-    dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Enter: BAN | Tab: next field | Esc: close", mr.w - 4);
+    {
+        const OykTuiButton kb[2] = { { "Kick", 1 }, { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, kb, 2, 0, "");
+    }
+    assert(dos_vid_flush(v) > 0);
+    if (g) dos_gfx_present(g, sim_vram, 1);
+    dos_save_capture_prefixed(prefix, "kick", v, g);
+
+    dos_render_mock_main_pal(v, g, p);
+    oyk_tui_center_modal(rows, cols, 20, 72, &mr);
+    dos_modal_frame(v, g, mr, "Ban Callsign", bdr, fill);
+    dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "Callsign      Since", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  OYK_FIXTURE_REMOTE_TERM "      00:05:12", mr.w - 4);
+    dos_vid_puts(v, mr.top + 8, mr.left + 2, fill, "Callsign: ", 10); dos_vid_puts(v, mr.top + 8, mr.left + 12, sel, OYK_FIXTURE_REMOTE_BASE, 16);
+    dos_vid_puts(v, mr.top + 9, mr.left + 2, fill, "Reason  : ", 10); dos_vid_puts(v, mr.top + 9, mr.left + 12, inp, "BANNED BY OPERATOR", 40);
+    dos_vid_puts(v, mr.top + 11, mr.left + 2, fill, "Type    : (*) Soft   ( ) Hard", 40);
+    dos_vid_puts(v, mr.top + 12, mr.left + 2, fill, "Duration: ", 10); dos_vid_puts(v, mr.top + 12, mr.left + 12, inp, "permanent", 16);
+    dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
+    {
+        const OykTuiButton bb[2] = { { "Ban", 1 }, { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, bb, 2, 0, "");
+    }
     assert(dos_vid_flush(v) > 0);
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "ban", v, g);
@@ -2311,23 +2332,22 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
     dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn [8:Thm]", mr.w - 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
-    dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Theme  : < dark               > (Built-in (not saved))", mr.w - 4);
-    dos_vid_puts(v, mr.top + 4, mr.left + 2, lhdr, "Role              Key            Color     Preview", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Theme  : < dark               >", mr.w - 4);
+    dos_vid_puts(v, mr.top + 4, mr.left + 2, lhdr, "Role                      Color     Preview", mr.w - 4);
     {
         OykThemeConfig dt;
         oyk_theme_init_builtin(&dt, 0);
         for (int r = 0; r < 10; ++r) {
             char hx[12], row_s[60];
             oyk_theme_format_hex(dt.colors[r], hx, sizeof(hx));
-            sprintf(row_s, "%-16.16s  %-13.13s  %-8.8s",
-                    oyk_theme_role_label(r), oyk_theme_role_key(r), hx);
+            sprintf(row_s, "%-24.24s  %-8.8s", oyk_theme_role_label(r), hx);
             dos_vid_puts(v, mr.top + 5 + r, mr.left + 2, (r == 0) ? sel : fill, row_s, 44);
             oyk_u8 sw = static_cast<oyk_u8>((oyk_rgb_to_vga16(dt.colors[r]) << 4) | oyk_rgb_to_vga16(dt.colors[r]));
             dos_vid_puts(v, mr.top + 5 + r, mr.left + 47, sw, "    ", 4);
             if (g) dos_gfx_set_cell_rgb(g, mr.top + 5 + r, mr.left + 47, 4, dt.colors[r], dt.colors[r]);
         }
     }
-    dos_vid_puts(v, mr.top + mr.h - 4, mr.left + 2, fill, "Live preview active (unsaved). Press S/F2 to save or Esc to revert.", mr.w - 4);
+    dos_vid_puts(v, mr.top + mr.h - 4, mr.left + 2, fill, "Ready.", mr.w - 4);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "Tab/1-8:Tabs  Lt/Rt:Theme  Enter:Edit  X:Del  S/F2:Save  Esc:Cancel", mr.w - 4);
     assert(dos_vid_flush(v) > 0);
@@ -2454,18 +2474,46 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "settings_printer", v, g);
 
-    /* 13. About OYK-Node modal */
+    /* 12c. YAPP Upload (Select File) & YAPP Download Transfer */
     dos_render_mock_main_pal(v, g, p);
-    oyk_tui_center_modal(rows, cols, 16, 72, &mr);
-    dos_modal_frame(v, g, mr, "About OYK Amateur Radio Packet Node", bdr, fill);
-    oyk_tui_draw_about_body(&mtb, &mr,
-                            g ? "Platform: MS-DOS 386+ Graphical (VBE/VGA/EGA)"
-                              : "Platform: MS-DOS 80x25 Text Mode");
+    oyk_tui_center_modal(rows, cols, 15, 68, &mr);
+    dos_modal_frame(v, g, mr, "YAPP Upload - Select File", bdr, fill);
+    dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "Filename                       Size", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  "welcome.txt                    2480 B", mr.w - 4);
+    dos_vid_puts(v, mr.top + 4, mr.left + 2, fill, "readme.txt                     1024 B", mr.w - 4);
+    dos_vid_puts(v, mr.top + 9, mr.left + 2, inp,  "Selected: " OYK_FIXTURE_YAPP_UP_PATH, mr.w - 4);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     {
-        const OykTuiButton ab[1] = { { "Close", 1 } };
-        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, ab, 1, 0, "Enter / Esc / Q: Close");
+        const OykTuiButton yb[2] = { { "Upload", 1 }, { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, yb, 2, 0, "");
     }
+    assert(dos_vid_flush(v) > 0);
+    if (g) dos_gfx_present(g, sim_vram, 1);
+    dos_save_capture_prefixed(prefix, "yapp_upload", v, g);
+
+    dos_render_mock_main_pal(v, g, p);
+    oyk_tui_center_modal(rows, cols, 11, 64, &mr);
+    dos_modal_frame(v, g, mr, "YAPP Download Transfer", bdr, fill);
+    dos_vid_puts(v, mr.top + 2, mr.left + 2, fill, "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming/" OYK_FIXTURE_YAPP_DN_FILE, mr.w - 4);
+    dos_vid_puts(v, mr.top + 4, mr.left + 2, p.ok, "[####################............] 64%", mr.w - 4);
+    dos_vid_puts(v, mr.top + 5, mr.left + 2, fill, "16384 / 25600 bytes", mr.w - 4);
+    dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
+    {
+        const OykTuiButton db[1] = { { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&mtb, mr.top + mr.h - 2, mr.left + 2, mr.w - 4, db, 1, 0, "");
+    }
+    assert(dos_vid_flush(v) > 0);
+    if (g) dos_gfx_present(g, sim_vram, 1);
+    dos_save_capture_prefixed(prefix, "yapp_download", v, g);
+
+    /* 13. About OYK NODE modal */
+    dos_render_mock_main_pal(v, g, p);
+    oyk_tui_draw_about_modal_notices(&mtb, rows, cols,
+                                     OYK_ABOUT_STD_CPP98,
+                                     OYK_ABOUT_RADIO_STD,
+                                     OYK_ABOUT_GW_PPP,
+                                     g ? OYK_NOTICE_DOS_GFX : OYK_NOTICE_MTCP,
+                                     0, 1);
     assert(dos_vid_flush(v) > 0);
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "about", v, g);
@@ -2548,6 +2596,8 @@ static void test_dos_keymap_discipline() {
     /* Menu deduplication */
     assert(oyk_dos_map_menu_key('p', 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_menu_key('h', 0) == OYK_DACT_NONE);
+    assert(oyk_dos_map_menu_key('t', 0) == OYK_DACT_NONE);
+    assert(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BAN);
     assert(oyk_dos_map_menu_key('?', 0) == OYK_DACT_ABOUT);
     printf("[PASS] test_dos_keymap_discipline\n");
 }

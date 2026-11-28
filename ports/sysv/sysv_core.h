@@ -349,6 +349,17 @@ typedef struct {
     int                  peer_sel;
     int                  term_sess_sel;
     int                  ban_sel;
+    int                  kb_mode;        /* 0=Kick, 1=Ban */
+    int                  kb_focus;       /* 0=Input, 1=List, 2=Reason, 3=BanType, 4=Dur, 5=Act, 6=Cancel */
+    int                  kb_user_sel;
+    int                  kb_cursor;
+    int                  kb_sel_start;
+    int                  kb_sel_end;
+    int                  kb_suppressed;
+    int                  kb_ban_hard;
+    char                 kb_input[16];
+    char                 kb_reason[64];
+    char                 kb_duration[20];
     int                  modal_btn;
     int                  wiz_btn;
     int                  exit_btn_sel;

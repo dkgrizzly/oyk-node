@@ -586,7 +586,11 @@ static void draw_dos_console_to_back() {
                  (idx < total_logs) ? g_node.console_log_line(idx) : "", lay.cols - 2);
     }
 
-    oyk_tui_draw_status_bar(&tb, lay.status_row, lay.cols, g_status_line);
+    {
+        const int slvl = g_node.status_level();
+        const char* stxt = (slvl > 0) ? oyk_gui_status_text(slvl) : g_status_line;
+        oyk_tui_draw_status_bar_ex(&tb, lay.status_row, lay.cols, slvl, stxt, g_node.accept_incoming(), 0);
+    }
 #ifdef OYK_DOS_GFX_BUILD
     if (do_smooth_log) {
         vid_flush();
@@ -3629,9 +3633,10 @@ static void run_dos_settings(int initial_tab) {
     static const char* TAB_NAMES[8] = {
         "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Prn", "8:Thm"
     };
-    static const char* NODE_LABELS[10] = {
+    static const char* NODE_LABELS[11] = {
         "Node Callsign",
         "Node Alias",
+        "Terminal SSID (0-15)",
         "Welcome Message",
         "Info Message",
         "Allow Incoming (Default)",
@@ -3689,7 +3694,7 @@ static void run_dos_settings(int initial_tab) {
     }
     int dirty = 1;
     char fb[78];
-    sprintf(fb, "Config: %.68s", draft.source_path[0] ? draft.source_path : "node.cfg");
+    strcpy(fb, "Edit settings, then press S or F2 to Save & Apply.");
 
     while (!g_break_flag) {
         dos_pump_network();
@@ -3719,7 +3724,8 @@ static void run_dos_settings(int initial_tab) {
             oyk_theme_resolve_effective(&draft, 0, 1, &pal);
         }
 
-        int cnt = (tab == 0) ? 10 : ((tab == 1) ? 8 : ((tab == 2) ? 6 : ((tab == 3) ? draft.iface_count : ((tab == 4) ? draft.peer_count : ((tab == 7) ? OYK_THEME_COLOR_COUNT : 6)))));
+        const bool color_cap = (g_vid && g_vid->is_color) ? true : false;
+        int cnt = (tab == 0) ? 11 : ((tab == 1) ? 8 : ((tab == 2) ? 6 : ((tab == 3) ? draft.iface_count : ((tab == 4) ? draft.peer_count : ((tab == 7) ? (color_cap ? OYK_THEME_COLOR_COUNT : 0) : 6)))));
         if (cnt <= 0) sel[tab] = 0;
         else if (sel[tab] >= cnt) sel[tab] = cnt - 1;
         if (tab == 7) {
@@ -3743,26 +3749,31 @@ static void run_dos_settings(int initial_tab) {
 
             if (tab == 7) {
                 char hdr_line[72];
-                sprintf(hdr_line, "Theme  : < %-18.18s > (%s)", active_theme,
-                        oyk_theme_is_builtin(active_theme) ? "Built-in (not saved)" : "Custom");
+                sprintf(hdr_line, "Theme  : < %-18.18s >", active_theme);
                 vid_puts(mr.top + 3, inner_x + 1, dc.ta.dlg_fill, hdr_line, inner_w - 2);
-                vid_puts(mr.top + 4, inner_x + 1, dc.ta.list_hdr,
-                         "Role              Key            Color     Preview", inner_w - 2);
-                const int vis_rows = 10;
-                for (int r = 0; r < vis_rows && (theme_scroll + r) < OYK_THEME_COLOR_COUNT; ++r) {
-                    int idx = theme_scroll + r;
-                    char hx[12], row_s[60];
-                    oyk_theme_format_hex(pal.colors[idx], hx, sizeof(hx));
-                    sprintf(row_s, "%-16.16s  %-13.13s  %-8.8s",
-                            oyk_theme_role_label(idx), oyk_theme_role_key(idx), hx);
-                    vid_puts(mr.top + 5 + r, inner_x + 1, (idx == sel[7]) ? dc.ta.dlg_sel : dc.ta.dlg_fill, row_s, 44);
-                    oyk_u8 sw = dos_make_pair_attr(g_vid, pal.colors[idx], pal.colors[idx], dc.ta.dlg_fill);
-                    vid_puts(mr.top + 5 + r, inner_x + 46, sw, "    ", 4);
+                if (!color_cap) {
+                    vid_puts(mr.top + 5, inner_x + 1, dc.ta.dlg_fill,
+                             "Monochrome display: press Lt/Rt to choose dark or light scheme.",
+                             inner_w - 2);
+                } else {
+                    vid_puts(mr.top + 4, inner_x + 1, dc.ta.list_hdr,
+                             "Role                      Color     Preview", inner_w - 2);
+                    const int vis_rows = 10;
+                    for (int r = 0; r < vis_rows && (theme_scroll + r) < OYK_THEME_COLOR_COUNT; ++r) {
+                        int idx = theme_scroll + r;
+                        char hx[12], row_s[60];
+                        oyk_theme_format_hex(pal.colors[idx], hx, sizeof(hx));
+                        sprintf(row_s, "%-24.24s  %-8.8s",
+                                oyk_theme_role_label(idx), hx);
+                        vid_puts(mr.top + 5 + r, inner_x + 1, (idx == sel[7]) ? dc.ta.dlg_sel : dc.ta.dlg_fill, row_s, 44);
+                        oyk_u8 sw = dos_make_pair_attr(g_vid, pal.colors[idx], pal.colors[idx], dc.ta.dlg_fill);
+                        vid_puts(mr.top + 5 + r, inner_x + 46, sw, "    ", 4);
 #ifdef OYK_DOS_GFX_BUILD
-                    if (g_gfx) {
-                        dos_gfx_set_cell_rgb(g_gfx, mr.top + 5 + r, inner_x + 46, 4, pal.colors[idx], pal.colors[idx]);
-                    }
+                        if (g_gfx) {
+                            dos_gfx_set_cell_rgb(g_gfx, mr.top + 5 + r, inner_x + 46, 4, pal.colors[idx], pal.colors[idx]);
+                        }
 #endif
+                    }
                 }
             } else if (tab != 3 && tab != 4) {
                 const char** labels = (tab == 0) ? NODE_LABELS : ((tab == 1) ? BBS_LABELS : ((tab == 2) ? CHAT_LABELS : ((tab == 5) ? RIG_LABELS : PRN_LABELS)));
@@ -3772,18 +3783,19 @@ static void run_dos_settings(int initial_tab) {
                     if (tab == 0) {
                         if (i == 0) oyk_format_callsign(&draft.callsign, val, sizeof(val));
                         else if (i == 1) { if (draft.alias.base[0]) oyk_format_callsign(&draft.alias, val, sizeof(val)); else strcpy(val, "(none)"); }
-                        else if (i == 2) { strncpy(val, draft.welcome_text, 42); val[42] = '\0'; }
-                        else if (i == 3) { strncpy(val, draft.info_text, 42); val[42] = '\0'; }
-                        else if (i == 4) strcpy(val, draft.accept_incoming ? "[ON]" : "[OFF]");
-                        else if (i == 5) strcpy(val, oyk_format_learned_policy(draft.learned_peer_policy));
-                        else if (i == 6) {
+                        else if (i == 2) { OykCallsign tc; tc = draft.callsign; tc.ssid = draft.terminal_ssid; oyk_format_callsign(&tc, cs, sizeof(cs)); sprintf(val, "%u (%s)", static_cast<unsigned int>(draft.terminal_ssid), cs); }
+                        else if (i == 3) { strncpy(val, draft.welcome_text, 42); val[42] = '\0'; }
+                        else if (i == 4) { strncpy(val, draft.info_text, 42); val[42] = '\0'; }
+                        else if (i == 5) strcpy(val, draft.accept_incoming ? "[ON]" : "[OFF]");
+                        else if (i == 6) strcpy(val, oyk_format_learned_policy(draft.learned_peer_policy));
+                        else if (i == 7) {
                             if (draft.new_user_welcome[0]) { strncpy(val, draft.new_user_welcome, 42); val[42] = '\0'; }
                             else strcpy(val, "(use default)");
-                        } else if (i == 7) {
-                            strncpy(val, draft.interfaces_file, 42); val[42] = '\0';
                         } else if (i == 8) {
-                            strncpy(val, draft.peers_file, 42); val[42] = '\0';
+                            strncpy(val, draft.interfaces_file, 42); val[42] = '\0';
                         } else if (i == 9) {
+                            strncpy(val, draft.peers_file, 42); val[42] = '\0';
+                        } else if (i == 10) {
                             strncpy(val, draft.themes_file, 42); val[42] = '\0';
                         }
                     } else if (tab == 1) {
@@ -3819,7 +3831,7 @@ static void run_dos_settings(int initial_tab) {
                     }
                     sprintf(row, " %-25.25s: %-42.42s", labels[i], val);
                     vid_puts(mr.top + 3 + i, inner_x, (i == sel[tab]) ? dc.ta.dlg_sel : dc.ta.dlg_fill, row, inner_w);
-                    if (tab == 0 && (i == 7 || i == 8) && val[0] == '\0' && g_vid && g_vid->is_color) {
+                    if (tab == 0 && (i == 8 || i == 9) && val[0] == '\0' && g_vid && g_vid->is_color) {
                         vid_puts(mr.top + 3 + i, inner_x + 28,
                                  (i == sel[tab]) ? dc.ta.dlg_sel : dos_vid_attr(g_vid, 0x18U, 0x07U),
                                  "<inline>", 8);
@@ -4074,8 +4086,8 @@ static void run_dos_settings(int initial_tab) {
 
         if (ch == '\r' || ch == '\n' || ch == ' ') {
             int f = sel[tab];
-            if (tab == 0 && f == 4) { draft.accept_incoming = !draft.accept_incoming; continue; }
-            if (tab == 0 && f == 5) {
+            if (tab == 0 && f == 5) { draft.accept_incoming = !draft.accept_incoming; continue; }
+            if (tab == 0 && f == 6) {
                 if (draft.learned_peer_policy == OYK_LEARN_NONE) draft.learned_peer_policy = OYK_LEARN_INBOUND;
                 else if (draft.learned_peer_policy == OYK_LEARN_INBOUND) draft.learned_peer_policy = OYK_LEARN_OUTBOUND;
                 else if (draft.learned_peer_policy == OYK_LEARN_OUTBOUND) draft.learned_peer_policy = OYK_LEARN_BOTH;
@@ -4113,12 +4125,13 @@ static void run_dos_settings(int initial_tab) {
             if (tab == 0) {
                 if (f == 0) oyk_format_callsign(&draft.callsign, ed, sizeof(ed));
                 else if (f == 1 && draft.alias.base[0]) oyk_format_callsign(&draft.alias, ed, sizeof(ed));
-                else if (f == 2) { strncpy(ed, draft.welcome_text, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
-                else if (f == 3) { strncpy(ed, draft.info_text, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
-                else if (f == 6) { strncpy(ed, draft.new_user_welcome, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
-                else if (f == 7) { strncpy(ed, draft.interfaces_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
-                else if (f == 8) { strncpy(ed, draft.peers_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
-                else if (f == 9) { strncpy(ed, draft.themes_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 2) sprintf(ed, "%u", static_cast<unsigned int>(draft.terminal_ssid));
+                else if (f == 3) { strncpy(ed, draft.welcome_text, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 4) { strncpy(ed, draft.info_text, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 7) { strncpy(ed, draft.new_user_welcome, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 8) { strncpy(ed, draft.interfaces_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 9) { strncpy(ed, draft.peers_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
+                else if (f == 10) { strncpy(ed, draft.themes_file, sizeof(ed) - 1); ed[sizeof(ed) - 1] = '\0'; }
             } else if (tab == 1) {
                 if (f == 1) sprintf(ed, "%u", static_cast<unsigned int>(draft.bbs_ssid));
                 else if (f == 2 && draft.bbs_callsign.base[0]) oyk_format_callsign(&draft.bbs_callsign, ed, sizeof(ed));
@@ -4151,21 +4164,22 @@ static void run_dos_settings(int initial_tab) {
             if (tab == 0) {
                 if (f == 0) { if (!oyk_parse_callsign_with_default_ssid(ed, OYK_DEFAULT_NODE_SSID, &draft.callsign)) strcpy(fb, "Invalid node callsign."); }
                 else if (f == 1) { if (!ed[0]) memset(&draft.alias, 0, sizeof(draft.alias)); else if (!oyk_parse_callsign(ed, &draft.alias)) strcpy(fb, "Invalid alias."); }
-                else if (f == 2) { strncpy(draft.welcome_text, ed, sizeof(draft.welcome_text) - 1); draft.welcome_text[sizeof(draft.welcome_text) - 1] = '\0'; }
-                else if (f == 3) { strncpy(draft.info_text, ed, sizeof(draft.info_text) - 1); draft.info_text[sizeof(draft.info_text) - 1] = '\0'; }
-                else if (f == 6) { strncpy(draft.new_user_welcome, ed, sizeof(draft.new_user_welcome) - 1); draft.new_user_welcome[sizeof(draft.new_user_welcome) - 1] = '\0'; }
-                else if (f == 7) { strncpy(draft.interfaces_file, ed, sizeof(draft.interfaces_file) - 1); draft.interfaces_file[sizeof(draft.interfaces_file) - 1] = '\0'; }
-                else if (f == 8) { strncpy(draft.peers_file, ed, sizeof(draft.peers_file) - 1); draft.peers_file[sizeof(draft.peers_file) - 1] = '\0'; }
-                else if (f == 9) { strncpy(draft.themes_file, ed, sizeof(draft.themes_file) - 1); draft.themes_file[sizeof(draft.themes_file) - 1] = '\0'; }
+                else if (f == 2) { oyk_u8 sv = 0; if (oyk_gui_parse_ssid_str(ed, &sv)) draft.terminal_ssid = sv; else strcpy(fb, "SSID must be integer 0..15."); }
+                else if (f == 3) { strncpy(draft.welcome_text, ed, sizeof(draft.welcome_text) - 1); draft.welcome_text[sizeof(draft.welcome_text) - 1] = '\0'; }
+                else if (f == 4) { strncpy(draft.info_text, ed, sizeof(draft.info_text) - 1); draft.info_text[sizeof(draft.info_text) - 1] = '\0'; }
+                else if (f == 7) { strncpy(draft.new_user_welcome, ed, sizeof(draft.new_user_welcome) - 1); draft.new_user_welcome[sizeof(draft.new_user_welcome) - 1] = '\0'; }
+                else if (f == 8) { strncpy(draft.interfaces_file, ed, sizeof(draft.interfaces_file) - 1); draft.interfaces_file[sizeof(draft.interfaces_file) - 1] = '\0'; }
+                else if (f == 9) { strncpy(draft.peers_file, ed, sizeof(draft.peers_file) - 1); draft.peers_file[sizeof(draft.peers_file) - 1] = '\0'; }
+                else if (f == 10) { strncpy(draft.themes_file, ed, sizeof(draft.themes_file) - 1); draft.themes_file[sizeof(draft.themes_file) - 1] = '\0'; }
             } else if (tab == 1) {
-                if (f == 1) { int sv = atoi(ed); if (sv >= 0 && sv <= 15) draft.bbs_ssid = static_cast<oyk_u8>(sv); else strcpy(fb, "SSID must be 0..15."); }
+                if (f == 1) { oyk_u8 sv = 0; if (oyk_gui_parse_ssid_str(ed, &sv)) draft.bbs_ssid = sv; else strcpy(fb, "SSID must be integer 0..15."); }
                 else if (f == 2) { if (!ed[0]) memset(&draft.bbs_callsign, 0, sizeof(draft.bbs_callsign)); else if (!oyk_parse_callsign_with_default_ssid(ed, draft.bbs_ssid, &draft.bbs_callsign)) strcpy(fb, "Invalid BBS callsign."); }
                 else if (f == 3) { if (!ed[0]) memset(&draft.bbs_alias, 0, sizeof(draft.bbs_alias)); else if (!oyk_parse_callsign(ed, &draft.bbs_alias)) strcpy(fb, "Invalid BBS alias."); }
                 else if (f == 5) { if (ed[0]) { strncpy(draft.bbs_files_path, ed, sizeof(draft.bbs_files_path) - 1); draft.bbs_files_path[sizeof(draft.bbs_files_path) - 1] = '\0'; } }
                 else if (f == 6) { if (ed[0]) { strncpy(draft.bbs_mail_path, ed, sizeof(draft.bbs_mail_path) - 1); draft.bbs_mail_path[sizeof(draft.bbs_mail_path) - 1] = '\0'; } }
                 else if (f == 7) { strncpy(draft.bbs_welcome, ed, sizeof(draft.bbs_welcome) - 1); draft.bbs_welcome[sizeof(draft.bbs_welcome) - 1] = '\0'; }
             } else if (tab == 2) {
-                if (f == 1) { int sv = atoi(ed); if (sv >= 0 && sv <= 15) draft.chat_ssid = static_cast<oyk_u8>(sv); else strcpy(fb, "SSID must be 0..15."); }
+                if (f == 1) { oyk_u8 sv = 0; if (oyk_gui_parse_ssid_str(ed, &sv)) draft.chat_ssid = sv; else strcpy(fb, "SSID must be integer 0..15."); }
                 else if (f == 2) { if (!ed[0]) memset(&draft.chat_callsign, 0, sizeof(draft.chat_callsign)); else if (!oyk_parse_callsign_with_default_ssid(ed, draft.chat_ssid, &draft.chat_callsign)) strcpy(fb, "Invalid CHAT callsign."); }
                 else if (f == 3) { if (!ed[0]) memset(&draft.chat_alias, 0, sizeof(draft.chat_alias)); else if (!oyk_parse_callsign(ed, &draft.chat_alias)) strcpy(fb, "Invalid CHAT alias."); }
                 else if (f == 4) { if (ed[0]) { strncpy(draft.chat_topic, ed, sizeof(draft.chat_topic) - 1); draft.chat_topic[sizeof(draft.chat_topic) - 1] = '\0'; } }
@@ -4256,35 +4270,24 @@ static void run_dos_settings(int initial_tab) {
     vid_clear(0x07);
 }
 
-static void run_dos_terminate_dialog() {
-    if (g_node.total_active_connections() == 0) {
-        strcpy(g_status_line, "No active connections to terminate.");
-        return;
-    }
+static void run_dos_kick_ban_picker(int mode) {
+    OykKickBanPicker* kb = new OykKickBanPicker;
+    if (!kb) return;
+    oyk_kb_init(kb, mode, 4);
+
     const int srows = g_vid ? g_vid->rows : 25;
     const int scols = g_vid ? g_vid->cols : 80;
+    const int is_ban = (mode == OYK_KB_MODE_BAN) ? 1 : 0;
     OykTuiRect mr;
-    oyk_tui_center_modal(srows, scols, 16, 64, &mr);
+    oyk_tui_center_modal(srows, scols, is_ban ? 20 : 17, 72, &mr);
 
-    int sel = 0, dirty = 1;
+    char fb[72];
+    fb[0] = '\0';
+    int dirty = 1;
     while (!g_break_flag) {
         dos_pump_network();
         g_node.tick();
-        oyk_u32 sids[OYK_MAX_SESSIONS];
-        int sslot[OYK_MAX_SESSIONS];
-        int scnt = 0;
-        for (int i = 0; i < g_node.max_sessions() && scnt < OYK_MAX_SESSIONS; ++i) {
-            if (g_node.session_slot(i).state == OYK_SESS_CONNECTED) {
-                sids[scnt] = g_node.session_slot(i).id;
-                sslot[scnt] = i;
-                ++scnt;
-            }
-        }
-        if (scnt == 0) {
-            strcpy(g_status_line, "All active connections have closed.");
-            return;
-        }
-        if (sel >= scnt) sel = scnt - 1;
+        oyk_kb_populate_from_portable(kb, &g_node);
 
         if (dirty) {
             dirty = 0;
@@ -4292,19 +4295,58 @@ static void run_dos_terminate_dialog() {
             DosTuiCtx dc;
             OykTuiBackend tb;
             dos_init_tui_backend(NULL, &dc, &tb);
-            oyk_tui_draw_modal(&tb, &mr, "Terminate Active Connection", 1);
-            vid_puts(mr.top + 2, mr.left + 2, dc.ta.list_hdr, "ID    Callsign    Port       State", mr.w - 4);
-            int list_h = mr.h - 6;
-            for (int r = 0; r < list_h && r < scnt; ++r) {
-                const OykSession& s = g_node.session_slot(sslot[r]);
-                char cs[16], id_s[10], row[64];
-                oyk_format_callsign(&s.remote_call, cs, sizeof(cs));
-                sprintf(id_s, "#%lu", static_cast<unsigned long>(s.id));
-                const char* ifid = (s.iface_idx >= 0) ? g_node.iface(s.iface_idx).cfg.id : "local";
-                sprintf(row, "%-5s %-11.11s %-10.10s %-28.28s", id_s, cs, ifid, "[CONNECTED]");
-                vid_puts(mr.top + 3 + r, mr.left + 2, (r == sel) ? dc.ta.dlg_sel : dc.ta.dlg_fill, row, mr.w - 4);
+            oyk_tui_draw_modal(&tb, &mr, is_ban ? "Ban Callsign" : "Kick Connected User", 1);
+
+            vid_puts(mr.top + 2, mr.left + 2, dc.ta.list_hdr, "Callsign      Since", mr.w - 4);
+            if (kb->user_count == 0) {
+                vid_puts(mr.top + 3, mr.left + 2, dc.ta.dlg_fill, "(no active inbound non-local users)", mr.w - 4);
+            } else {
+                for (int r = 0; r < kb->visible_rows && (kb->scroll_offset + r) < kb->user_count; ++r) {
+                    int ui = kb->scroll_offset + r;
+                    char row[64];
+                    sprintf(row, "%-13.13s %-10.10s", kb->users[ui].callsign, kb->users[ui].since_hms);
+                    oyk_u8 ua = (ui == kb->selected_idx)
+                        ? dc.ta.dlg_sel
+                        : ((kb->focus_zone == OYK_KB_FOCUS_LIST && r == 0) ? dc.ta.dlg_sel : dc.ta.dlg_fill);
+                    vid_puts(mr.top + 3 + r, mr.left + 2, ua, row, mr.w - 4);
+                }
             }
-            oyk_tui_draw_modal_footer(&tb, &mr, NULL, "Up/Down: select | Enter: terminate | Esc: cancel");
+
+            oyk_u8 inp_at = dos_vid_attr(g_vid, 0x70U, 0x70U);
+            vid_puts(mr.top + 8, mr.left + 2, dc.ta.dlg_fill, "Callsign: ", 10);
+            oyk_u8 ca = (kb->focus_zone == OYK_KB_FOCUS_CALLSIGN) ? dc.ta.dlg_sel : inp_at;
+            vid_puts(mr.top + 8, mr.left + 12, ca, kb->input, 16);
+            if (kb->sel_end > kb->sel_start && kb->sel_end <= 15) {
+                int sl = kb->sel_end - kb->sel_start;
+                vid_puts(mr.top + 8, mr.left + 12 + kb->sel_start, dc.ta.ok,
+                         kb->input + kb->sel_start, sl);
+            }
+
+            vid_puts(mr.top + 9, mr.left + 2, dc.ta.dlg_fill, "Reason  : ", 10);
+            vid_puts(mr.top + 9, mr.left + 12,
+                     (kb->focus_zone == OYK_KB_FOCUS_REASON) ? dc.ta.dlg_sel : inp_at,
+                     kb->reason, mr.w - 14);
+
+            if (is_ban) {
+                char opt[64];
+                sprintf(opt, "Type    : (%c) Soft   (%c) Hard",
+                        kb->ban_hard ? ' ' : '*', kb->ban_hard ? '*' : ' ');
+                vid_puts(mr.top + 11, mr.left + 2,
+                         (kb->focus_zone == OYK_KB_FOCUS_BAN_TYPE) ? dc.ta.dlg_sel : dc.ta.dlg_fill,
+                         opt, mr.w - 4);
+                vid_puts(mr.top + 12, mr.left + 2, dc.ta.dlg_fill, "Duration: ", 10);
+                vid_puts(mr.top + 12, mr.left + 12,
+                         (kb->focus_zone == OYK_KB_FOCUS_BAN_DUR) ? dc.ta.dlg_sel : inp_at,
+                         kb->duration, 20);
+            }
+
+            dos_vid_hdiv(g_vid, mr.top + mr.h - 4, mr.left, mr.w, dc.ta.dlg_bdr);
+            const OykTuiButton btns[2] = { { is_ban ? "Ban" : "Kick", 1 }, { "Cancel", 1 } };
+            int fbtn = (kb->focus_zone == OYK_KB_FOCUS_BTN_OK) ? 0
+                     : ((kb->focus_zone == OYK_KB_FOCUS_BTN_CXL) ? 1 : -1);
+            oyk_tui_draw_button_row(&tb, mr.top + mr.h - 3, mr.left + 2, mr.w - 4, btns, 2, fbtn, NULL);
+            oyk_tui_draw_modal_footer(&tb, &mr, fb[0] ? fb : NULL,
+                                      "Up/Dn:Pick  Tab:Field  Enter:Confirm  Esc:Cancel");
             vid_flush();
         }
 
@@ -4314,71 +4356,122 @@ static void run_dos_terminate_dialog() {
         if (inp == 0) continue;
         dirty = 1;
         if (inp == 2) {
-            if (mev.kind == OYK_MOUSE_WHEEL) {
-                if (mev.wheel_delta < 0 && sel > 0) --sel;
-                else if (mev.wheel_delta > 0 && sel + 1 < scnt) ++sel;
-                continue;
-            }
-            if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) return;
+            if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) break;
             if ((mev.kind == OYK_MOUSE_DOWN || mev.kind == OYK_MOUSE_DBLCLICK) &&
                 (mev.button & OYK_MOUSE_BTN_LEFT)) {
-                if (oyk_tui_hit_close_btn(&mr, mev.row, mev.col)) return;
-                int list_h = mr.h - 6;
-                if (mev.row >= mr.top + 3 && mev.row < mr.top + 3 + list_h &&
-                    mev.col >= mr.left + 2 && mev.col < mr.left + mr.w - 2) {
-                    int r = mev.row - (mr.top + 3);
-                    if (r < scnt) {
-                        if (mev.kind == OYK_MOUSE_DBLCLICK || r == sel) {
-                            sel = r;
-                            ch = '\r';
-                        } else {
-                            sel = r;
-                            continue;
-                        }
-                    } else continue;
-                } else continue;
-            } else continue;
+                if (oyk_tui_hit_close_btn(&mr, mev.row, mev.col)) break;
+                if (mev.row >= mr.top + 3 && mev.row < mr.top + 3 + kb->visible_rows) {
+                    int idx = kb->scroll_offset + (mev.row - (mr.top + 3));
+                    if (idx >= 0 && idx < kb->user_count) {
+                        oyk_kb_select_index(kb, idx);
+                    }
+                } else if (mev.row == mr.top + 8) {
+                    oyk_kb_set_focus(kb, OYK_KB_FOCUS_CALLSIGN);
+                } else if (mev.row == mr.top + 9) {
+                    oyk_kb_set_focus(kb, OYK_KB_FOCUS_REASON);
+                } else if (is_ban && mev.row == mr.top + 11) {
+                    oyk_kb_set_focus(kb, OYK_KB_FOCUS_BAN_TYPE);
+                    kb->ban_hard = !kb->ban_hard;
+                } else if (is_ban && mev.row == mr.top + 12) {
+                    oyk_kb_set_focus(kb, OYK_KB_FOCUS_BAN_DUR);
+                }
+            }
+            continue;
         }
         if (ch == 0 || ch == 0xE0) {
             int ext = getch();
-            if (ext == 72 && sel > 0) --sel;
-            else if (ext == 80 && sel + 1 < scnt) ++sel;
-        } else if (ch == 27) {
-            return;
-        } else if (ch == '\r' || ch == '\n') {
-            g_node.terminate_session(sids[sel], g_status_line, sizeof(g_status_line));
-            return;
+            if (oyk_kb_input_or_list_focused(kb)) {
+                if (ext == 72) oyk_kb_on_arrow(kb, -1);
+                else if (ext == 80) oyk_kb_on_arrow(kb, 1);
+                else if (ext == 83 && kb->focus_zone == OYK_KB_FOCUS_CALLSIGN) oyk_kb_on_delete(kb, 0);
+            }
+            continue;
+        }
+        if (ch == 27) break;
+        if (ch == '\t') {
+            int fz = kb->focus_zone;
+            if (!is_ban) {
+                if (fz == OYK_KB_FOCUS_CALLSIGN) fz = OYK_KB_FOCUS_LIST;
+                else if (fz == OYK_KB_FOCUS_LIST) fz = OYK_KB_FOCUS_REASON;
+                else if (fz == OYK_KB_FOCUS_REASON) fz = OYK_KB_FOCUS_BTN_OK;
+                else if (fz == OYK_KB_FOCUS_BTN_OK) fz = OYK_KB_FOCUS_BTN_CXL;
+                else fz = OYK_KB_FOCUS_CALLSIGN;
+            } else {
+                fz = (fz + 1) % 7;
+            }
+            oyk_kb_set_focus(kb, fz);
+            continue;
+        }
+        if (ch == '\r' || ch == '\n') {
+            if (kb->focus_zone == OYK_KB_FOCUS_BTN_CXL) break;
+            if (!kb->input[0]) {
+                strcpy(fb, "Enter or select a callsign first.");
+                continue;
+            }
+            int ok = 0;
+            if (is_ban) {
+                oyk_u32 flags = (kb->ban_hard ? OYK_BAN_HARD_BAN : 0UL) | OYK_BAN_APPEAL_ALLOWED;
+                ok = g_node.ban_callsign(kb->input, flags, kb->reason, kb->duration, fb, sizeof(fb));
+            } else {
+                ok = g_node.kick_callsign(kb->input, kb->reason, fb, sizeof(fb));
+            }
+            if (ok) {
+                strncpy(g_status_line, fb, sizeof(g_status_line) - 1);
+                g_status_line[sizeof(g_status_line) - 1] = '\0';
+                break;
+            }
+            continue;
+        }
+        if (kb->focus_zone == OYK_KB_FOCUS_BAN_TYPE && is_ban && (ch == ' ' || ch == 'h' || ch == 'H')) {
+            kb->ban_hard = !kb->ban_hard;
+            continue;
+        }
+        if (kb->focus_zone == OYK_KB_FOCUS_CALLSIGN) {
+            if (ch == 8 || ch == 127) oyk_kb_on_delete(kb, 1);
+            else if (ch >= 32 && ch < 127) oyk_kb_on_char(kb, static_cast<char>(ch));
+            continue;
+        }
+        if (kb->focus_zone == OYK_KB_FOCUS_REASON ||
+            (is_ban && kb->focus_zone == OYK_KB_FOCUS_BAN_DUR)) {
+            char* tgt = (kb->focus_zone == OYK_KB_FOCUS_REASON) ? kb->reason : kb->duration;
+            size_t cap = (kb->focus_zone == OYK_KB_FOCUS_REASON) ? sizeof(kb->reason) : sizeof(kb->duration);
+            if (ch == 8 || ch == 127) {
+                size_t n = strlen(tgt);
+                if (n > 0) tgt[n - 1] = '\0';
+            } else if (ch >= 32 && ch < 127) {
+                size_t n = strlen(tgt);
+                if (n + 1 < cap) { tgt[n] = static_cast<char>(ch); tgt[n + 1] = '\0'; }
+            }
         }
     }
+    delete kb;
 }
 
-static void run_dos_ban_dialog() {
+static void run_dos_bans_dialog() {
     const int srows = g_vid ? g_vid->rows : 25;
     const int scols = g_vid ? g_vid->cols : 80;
-    OykTuiRect mr, cmr;
-    oyk_tui_center_modal(srows, scols, 21, 74, &mr);
-    oyk_tui_center_modal(srows, scols, 6, 46, &cmr);
+    OykTuiRect mr;
+    oyk_tui_center_modal(srows, scols, 17, 74, &mr);
 
-    oyk_u8 inp_at  = dos_vid_attr(g_vid, 0x70U, 0x70U);
-
-    char call_in[12], lift_in[20], reason_in[48], fb[72];
-    call_in[0] = '\0';
-    strcpy(lift_in, "permanent");
-    strcpy(reason_in, "Banned by sysop.");
+    char fb[72];
     fb[0] = '\0';
-    int hard_ban = 0, appeal_ok = 1, focus = 0, unban_sel = 0, confirm_pop = 0, dirty = 1;
+    int unban_sel = 0;
+    int btn_sel = 1;
+    int dirty = 1;
 
     while (!g_break_flag) {
         dos_pump_network();
         g_node.tick();
         int bcnt = g_node.ban_count();
-        if (bcnt == 0) {
-            if (focus == 4) focus = 0;
-            unban_sel = 0;
-            confirm_pop = 0;
-        } else if (unban_sel >= bcnt) {
-            unban_sel = bcnt - 1;
-        }
+        if (bcnt == 0) unban_sel = 0;
+        else if (unban_sel >= bcnt) unban_sel = bcnt - 1;
+
+        const OykTuiButton btns[4] = {
+            { "Unban", bcnt > 0 ? 1 : 0 },
+            { "Kick...", 1 },
+            { "Ban...", 1 },
+            { "Close", 1 }
+        };
 
         if (dirty) {
             dirty = 0;
@@ -4386,28 +4479,11 @@ static void run_dos_ban_dialog() {
             DosTuiCtx dc;
             OykTuiBackend tb;
             dos_init_tui_backend(NULL, &dc, &tb);
-            oyk_tui_draw_modal(&tb, &mr, "Ban / Unban Callsign (banlist.cfg)", 1);
-
-            vid_puts(mr.top + 2, mr.left + 2, dc.ta.dlg_fill, "Callsign: ", 10);
-            vid_puts(mr.top + 2, mr.left + 12, (focus == 0 && !confirm_pop) ? dc.ta.dlg_sel : inp_at, call_in, 12);
-            vid_puts(mr.top + 3, mr.left + 2, dc.ta.dlg_fill, "Lift At : ", 10);
-            vid_puts(mr.top + 3, mr.left + 12, (focus == 1 && !confirm_pop) ? dc.ta.dlg_sel : inp_at, lift_in, 16);
-            vid_puts(mr.top + 3, mr.left + 30, dc.ta.dlg_fill, "(permanent, 30m, 12h, 7d, YYYY-MM-DD)", 40);
-            vid_puts(mr.top + 4, mr.left + 2, dc.ta.dlg_fill, "Reason  : ", 10);
-            vid_puts(mr.top + 4, mr.left + 12, (focus == 2 && !confirm_pop) ? dc.ta.dlg_sel : inp_at, reason_in, 56);
-
-            char opts[64];
-            sprintf(opts, "Options : [%c] Hard Ban (H)   [%c] Appeal Allowed (A)",
-                    hard_ban ? 'X' : ' ', appeal_ok ? 'X' : ' ');
-            vid_puts(mr.top + 5, mr.left + 2, (focus == 3 && !confirm_pop) ? dc.ta.dlg_sel : dc.ta.dlg_fill, opts, 66);
-
-            char hdr[32];
-            sprintf(hdr, "Active Bans (%d):", bcnt);
-            vid_puts(mr.top + 7, mr.left + 2, dc.ta.dlg_fill, hdr, 30);
-            vid_puts(mr.top + 8, mr.left + 2, dc.ta.list_hdr, "Callsign   Type  Lift At          Reason", mr.w - 4);
-            const int list_h = 7;
+            oyk_tui_draw_modal(&tb, &mr, "Existing Bans", 1);
+            vid_puts(mr.top + 2, mr.left + 2, dc.ta.list_hdr, "Callsign   Type  Lift At          Reason", mr.w - 4);
+            const int list_h = 8;
             if (bcnt == 0) {
-                vid_puts(mr.top + 9, mr.left + 4, dc.ta.dlg_fill, "(none)", 20);
+                vid_puts(mr.top + 3, mr.left + 3, dc.ta.dlg_fill, "(none)", 20);
             } else {
                 int off = (unban_sel >= list_h) ? (unban_sel - list_h + 1) : 0;
                 for (int i = 0; i < list_h && (off + i) < bcnt; ++i) {
@@ -4416,25 +4492,15 @@ static void run_dos_ban_dialog() {
                     sprintf(row, "%-10.10s %-5s %-16.16s %-34.34s",
                             e.key, (e.flags & OYK_BAN_HARD_BAN) ? "HARD" : "SOFT",
                             e.lift_at, e.reason);
-                    vid_puts(mr.top + 9 + i, mr.left + 2,
-                             (focus == 4 && !confirm_pop && (off + i) == unban_sel) ? dc.ta.dlg_sel : dc.ta.dlg_fill,
+                    vid_puts(mr.top + 3 + i, mr.left + 2,
+                             ((off + i) == unban_sel) ? dc.ta.dlg_sel : dc.ta.dlg_fill,
                              row, mr.w - 4);
                 }
             }
-            const char* help = (focus == 4)
-                                   ? "Up/Down: pick | Enter: UNBAN (confirm) | Tab: next | Esc: close"
-                                   : ((focus == 3)
-                                          ? "H: hard/soft | A: appeal | Enter: BAN | Tab: next | Esc: close"
-                                          : "Enter: BAN | Tab: next field | Esc: close");
-            oyk_tui_draw_modal_footer(&tb, &mr, fb[0] ? fb : NULL, help);
-
-            if (confirm_pop && bcnt > 0) {
-                char msg[42];
-                oyk_tui_draw_modal(&tb, &cmr, "Confirm Unban", 1);
-                sprintf(msg, "Unban callsign %s?", g_node.ban_entry(unban_sel).key);
-                vid_puts(cmr.top + 2, cmr.left + 2, dc.ta.dlg_fill, msg, cmr.w - 4);
-                vid_puts(cmr.top + 3, cmr.left + 2, dc.ta.dlg_sel, "[Y] Yes   [N] No", 20);
-            }
+            dos_vid_hdiv(g_vid, mr.top + mr.h - 4, mr.left, mr.w, dc.ta.dlg_bdr);
+            oyk_tui_draw_button_row(&tb, mr.top + mr.h - 3, mr.left + 2, mr.w - 4, btns, 4, btn_sel, NULL);
+            oyk_tui_draw_modal_footer(&tb, &mr, fb[0] ? fb : NULL,
+                                      "Up/Dn:Select  Lt/Rt/Tab:Button  Enter:Action  Esc:Close");
             vid_flush();
         }
 
@@ -4444,98 +4510,37 @@ static void run_dos_ban_dialog() {
         if (inp == 0) continue;
         dirty = 1;
         if (inp == 2) {
-            if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) {
-                if (confirm_pop) { confirm_pop = 0; continue; }
-                return;
-            }
+            if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) break;
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_LEFT)) {
-                if (confirm_pop) {
-                    if (oyk_tui_hit_close_btn(&cmr, mev.row, mev.col)) { confirm_pop = 0; continue; }
-                    if (mev.row == cmr.top + 3) {
-                        if (mev.col >= cmr.left + 2 && mev.col < cmr.left + 10) ch = 'Y';
-                        else { confirm_pop = 0; continue; }
-                    } else continue;
-                } else {
-                    if (oyk_tui_hit_close_btn(&mr, mev.row, mev.col)) return;
-                    if (mev.row == mr.top + 2) { focus = 0; continue; }
-                    if (mev.row == mr.top + 3) { focus = 1; continue; }
-                    if (mev.row == mr.top + 4) { focus = 2; continue; }
-                    if (mev.row == mr.top + 5) { focus = 3; continue; }
-                    if (mev.row >= mr.top + 9 && mev.row < mr.top + 16 && bcnt > 0) {
-                        int off = (unban_sel >= 7) ? (unban_sel - 6) : 0;
-                        int idx = off + (mev.row - (mr.top + 9));
-                        if (idx < bcnt) {
-                            if (focus == 4 && idx == unban_sel) confirm_pop = 1;
-                            else { focus = 4; unban_sel = idx; }
-                        }
-                    }
-                    continue;
-                }
-            } else continue;
+                if (oyk_tui_hit_close_btn(&mr, mev.row, mev.col)) break;
+                int bhit = oyk_tui_hit_button_row(mr.top + mr.h - 3, mr.left + 2, mr.w - 4,
+                                                  btns, 4, mev.row, mev.col);
+                if (bhit >= 0) { btn_sel = bhit; ch = '\r'; }
+            }
+            if (ch != '\r') continue;
         }
-        if (inp == 1 && (ch == 0 || ch == 0xE0)) {
+        if (ch == 0 || ch == 0xE0) {
             int ext = getch();
-            if (!confirm_pop && focus == 4) {
-                if (ext == 72 && unban_sel > 0) --unban_sel;
-                else if (ext == 80 && unban_sel + 1 < bcnt) ++unban_sel;
-            }
+            if (ext == 72 && unban_sel > 0) --unban_sel;
+            else if (ext == 80 && unban_sel + 1 < bcnt) ++unban_sel;
+            else if (ext == 75) btn_sel = (btn_sel + 3) % 4;
+            else if (ext == 77) btn_sel = (btn_sel + 1) % 4;
             continue;
         }
-        if (confirm_pop) {
-            if (ch == 'y' || ch == 'Y') {
+        if (ch == 27) break;
+        if (ch == '\t') { btn_sel = (btn_sel + 1) % 4; continue; }
+        if (ch == 'k' || ch == 'K') { run_dos_kick_ban_picker(OYK_KB_MODE_KICK); continue; }
+        if (ch == 'b' || ch == 'B') { run_dos_kick_ban_picker(OYK_KB_MODE_BAN); continue; }
+        if (ch == 'u' || ch == 'U') btn_sel = 0;
+        if (ch == '\r' || ch == '\n' || ch == 'u' || ch == 'U') {
+            if (btn_sel == 0 && bcnt > 0) {
                 g_node.unban_callsign(g_node.ban_entry(unban_sel).key, fb, sizeof(fb));
-                strncpy(g_status_line, fb, sizeof(g_status_line) - 1);
-                g_status_line[sizeof(g_status_line) - 1] = '\0';
-                confirm_pop = 0;
-            } else if (ch == 'n' || ch == 'N' || ch == 27) {
-                confirm_pop = 0;
-            }
-            continue;
-        }
-        if (ch == 27) return;
-        if (ch == '\t') {
-            focus = (focus + 1) % (bcnt > 0 ? 5 : 4);
-            continue;
-        }
-        if (focus == 4) {
-            if (ch == '\r' || ch == '\n') confirm_pop = 1;
-            continue;
-        }
-        if (ch == '\r' || ch == '\n') {
-            if (!call_in[0]) {
-                strcpy(fb, "Enter a callsign first.");
-            } else {
-                oyk_u32 flags = (hard_ban ? OYK_BAN_HARD_BAN : 0UL) |
-                                (appeal_ok ? OYK_BAN_APPEAL_ALLOWED : 0UL);
-                if (g_node.ban_callsign(call_in, flags,
-                                        reason_in[0] ? reason_in : "Banned by sysop.",
-                                        lift_in[0] ? lift_in : "permanent",
-                                        fb, sizeof(fb))) {
-                    call_in[0] = '\0';
-                    strcpy(lift_in, "permanent");
-                    strncpy(g_status_line, fb, sizeof(g_status_line) - 1);
-                    g_status_line[sizeof(g_status_line) - 1] = '\0';
-                }
-            }
-            continue;
-        }
-        if (focus == 3) {
-            if (ch == 'h' || ch == 'H') hard_ban = !hard_ban;
-            else if (ch == 'a' || ch == 'A') appeal_ok = !appeal_ok;
-            continue;
-        }
-        char* tgt = (focus == 0) ? call_in : ((focus == 1) ? lift_in : reason_in);
-        size_t cap = (focus == 0) ? sizeof(call_in) : ((focus == 1) ? sizeof(lift_in) : sizeof(reason_in));
-        if (ch == 8 || ch == 127) {
-            size_t n = strlen(tgt);
-            if (n > 0) tgt[n - 1] = '\0';
-        } else if (ch >= 32 && ch < 127) {
-            size_t n = strlen(tgt);
-            if (n + 1 < cap) {
-                char c = static_cast<char>(ch);
-                if (focus == 0 && c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
-                tgt[n] = c;
-                tgt[n + 1] = '\0';
+            } else if (btn_sel == 1) {
+                run_dos_kick_ban_picker(OYK_KB_MODE_KICK);
+            } else if (btn_sel == 2) {
+                run_dos_kick_ban_picker(OYK_KB_MODE_BAN);
+            } else if (btn_sel == 3) {
+                break;
             }
         }
     }
@@ -4548,13 +4553,14 @@ static void run_dos_about_modal() {
     const int srows = g_vid ? g_vid->rows : 25;
     const int scols = g_vid ? g_vid->cols : 80;
     OykTuiRect mr;
-    oyk_tui_center_modal(srows, scols, 16, 72, &mr);
+    oyk_tui_center_modal(srows, scols, 19, 74, &mr);
 #ifdef OYK_DOS_GFX_BUILD
-    const char* plat = "Platform: MS-DOS 386+ Graphical (VBE/VGA/EGA)";
+    const char* notices = OYK_NOTICE_DOS_GFX;
 #else
-    const char* plat = "Platform: MS-DOS 80x25 Text Mode";
+    const char* notices = OYK_NOTICE_MTCP;
 #endif
 
+    int scroll = 0;
     int dirty = 1;
     while (!g_break_flag) {
         dos_pump_network();
@@ -4562,7 +4568,11 @@ static void run_dos_about_modal() {
         if (dirty) {
             dirty = 0;
             draw_dos_console_to_back();
-            oyk_tui_draw_about_modal(&tb, srows, scols, plat);
+            oyk_tui_draw_about_modal_notices(&tb, srows, scols,
+                                             OYK_ABOUT_STD_CPP98,
+                                             OYK_ABOUT_RADIO_STD,
+                                             OYK_ABOUT_GW_PPP,
+                                             notices, scroll, 1);
             vid_flush();
         }
         int ch = 0;
@@ -4574,7 +4584,9 @@ static void run_dos_about_modal() {
                 oyk_tui_hit_close_btn(&mr, mev.row, mev.col)) break;
         } else if (inp == 1) {
             if (ch == 0 || ch == 0xE0) {
-                (void)getch();
+                int ext = getch();
+                if (ext == 72 && scroll > 0) { --scroll; dirty = 1; }
+                else if (ext == 80 && scroll < 8) { ++scroll; dirty = 1; }
             } else if (ch == 27 || ch == '\r' || ch == '\n' || ch == 'q' || ch == 'Q') {
                 break;
             }
@@ -4599,9 +4611,9 @@ static void run_dos_menu_action(int chosen, int* running) {
     } else if (chosen == OYK_DACT_SETTINGS) {
         run_dos_settings(0);
     } else if (chosen == OYK_DACT_TERMINATE) {
-        run_dos_terminate_dialog();
+        run_dos_kick_ban_picker(OYK_KB_MODE_KICK);
     } else if (chosen == OYK_DACT_BAN) {
-        run_dos_ban_dialog();
+        run_dos_bans_dialog();
     } else if (chosen == OYK_DACT_ABOUT) {
         run_dos_about_modal();
     } else if (chosen == OYK_DACT_EXIT) {
@@ -4612,21 +4624,24 @@ static void run_dos_menu_action(int chosen, int* running) {
 }
 
 static void open_dos_node_menu(int* running) {
-    static const char* ITEMS[10] = {
+    static const char* ITEMS[9] = {
         " [A] Allow Incoming Connections ",
         " [D] Deny Incoming Connections  ",
         " [L] Local Terminal...          ",
         " [F] Manage Files Area...       ",
         " [R] Radio Control...           ",
         " [S] Settings...                ",
-        " [T] Terminate Connection...    ",
-        " [B] Ban / Unban Callsign...    ",
-        " [?] About OYK-Node...          ",
+        " [B] Kick / Ban Users...        ",
+        " [?] About OYK NODE...          ",
         " [X] Exit                       "
     };
-    static const int ITEM_ROWS_REL[10] = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 12 };
-    static const int SEPS[2] = { 3, 11 };
-    const OykTuiRect mrect = { 1, 1, 14, 34 };
+    static const int ITEM_ROWS_REL[9] = { 1, 2, 4, 5, 6, 7, 8, 9, 11 };
+    static const int SEPS[2] = { 3, 10 };
+    static const int ITEM_ACTS[9] = {
+        OYK_DACT_ALLOW_IN, OYK_DACT_DENY_IN, OYK_DACT_TERM, OYK_DACT_FILES,
+        OYK_DACT_RIG, OYK_DACT_SETTINGS, OYK_DACT_BAN, OYK_DACT_ABOUT, OYK_DACT_EXIT
+    };
+    const OykTuiRect mrect = { 1, 1, 13, 34 };
 
     int sel = 0;
     int chosen = OYK_DACT_NONE;
@@ -4640,7 +4655,7 @@ static void open_dos_node_menu(int* running) {
             DosTuiCtx dc;
             OykTuiBackend tb;
             dos_init_tui_backend(NULL, &dc, &tb);
-            oyk_tui_draw_dropdown_menu(&tb, &mrect, ITEMS, ITEM_ROWS_REL, 10, SEPS, 2, sel);
+            oyk_tui_draw_dropdown_menu(&tb, &mrect, ITEMS, ITEM_ROWS_REL, 9, SEPS, 2, sel);
             vid_flush();
         }
 
@@ -4651,14 +4666,14 @@ static void open_dos_node_menu(int* running) {
         dirty = 1;
         if (inp == 2) {
             if (mev.kind == OYK_MOUSE_WHEEL) {
-                sel = (mev.wheel_delta < 0) ? ((sel + 9) % 10) : ((sel + 1) % 10);
+                sel = (mev.wheel_delta < 0) ? ((sel + 8) % 9) : ((sel + 1) % 9);
                 continue;
             }
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) break;
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_LEFT)) {
                 if (!oyk_tui_point_in_rect(&mrect, mev.row, mev.col)) break;
-                for (int i = 0; i < 10; ++i) {
-                    if (mev.row == mrect.top + ITEM_ROWS_REL[i]) { chosen = i; break; }
+                for (int i = 0; i < 9; ++i) {
+                    if (mev.row == mrect.top + ITEM_ROWS_REL[i]) { chosen = ITEM_ACTS[i]; break; }
                 }
             }
             continue;
@@ -4666,10 +4681,10 @@ static void open_dos_node_menu(int* running) {
         int ext = 0;
         if (ch == 0 || ch == 0xE0) {
             ext = getch();
-            if (ext == 72) { sel = (sel + 9) % 10; continue; }      /* Up arrow */
-            if (ext == 80) { sel = (sel + 1) % 10; continue; }      /* Down arrow */
+            if (ext == 72) { sel = (sel + 8) % 9; continue; }      /* Up arrow */
+            if (ext == 80) { sel = (sel + 1) % 9; continue; }      /* Down arrow */
         } else if (ch == '\r' || ch == '\n') {
-            chosen = sel;
+            chosen = ITEM_ACTS[sel];
             continue;
         }
         int mapped = oyk_dos_map_menu_key(ch, ext);
@@ -5032,8 +5047,8 @@ int main(int argc, char* argv[]) {
                         run_dos_local_terminal();
                     } else if (mev.row == 0 && mev.col >= ncols - 12) {
                         open_dos_node_menu(&running);
-                    } else if (mev.row == 1 && mev.col >= ncols - 19) {
-                        run_dos_menu_action(g_node.accept_incoming() ? 1 : 0, &running);
+                    } else if (mev.row == (g_vid ? g_vid->rows - 1 : 24) && mev.col >= ncols - 19) {
+                        run_dos_menu_action(g_node.accept_incoming() ? OYK_DACT_DENY_IN : OYK_DACT_ALLOW_IN, &running);
                     }
                 }
                 render_dos_screen();

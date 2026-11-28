@@ -83,29 +83,33 @@ static void test_config_and_file_jail() {
 }
 
 static void test_23_tui_screens() {
-    static const char* const screens[23] = {
+    static const char* const screens[26] = {
         "main", "menu", "settings", "settings_bbs", "settings_chat",
         "settings_ifaces", "peers", "settings_rig", "settings_printer",
         "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-        "edit_iface", "edit_peer", "terminate", "ban", "exit",
-        "theme", "terminal", "terminal_help", "files", "about"
+        "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+        "theme", "terminal", "terminal_help", "files",
+        "yapp_upload", "yapp_download", "about"
     };
     OykSysvApp* app = new OykSysvApp;
     OykSysvCanvas* cv = new OykSysvCanvas;
     char* ansi = new char[32768];
     oyk_sysv_app_init(app, "Motorola 88K SVR4", 1);
 
-    for (int i = 0; i < 23; ++i) {
+    for (int i = 0; i < 26; ++i) {
         CHECK(oyk_sysv_tui_setup_screen(app, screens[i]) == 1);
         oyk_sysv_tui_render(cv, app, 25, 80);
         if (strcmp(screens[i], "main") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "[INCOMING: ALLOW]") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "Ready.") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Interfaces") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Last 5 New Callsigns Heard") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Active Connections") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Node Activity Log") == 1);
         } else if (strcmp(screens[i], "menu") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Allow Incoming") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "Kick / Ban Users...") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "About OYK NODE...") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Peers...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "Theme...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "[X]") == 0); /* dropdown has NO [X] */
@@ -114,9 +118,17 @@ static void test_23_tui_screens() {
             CHECK(oyk_sysv_canvas_find_text(cv, "1:Node") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "7:Prn") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "8:Theme") == 1);
-        } else if (strcmp(screens[i], "terminate") == 0) {
-            CHECK(oyk_sysv_canvas_find_text(cv, "Terminate Active Connection") == 1);
-            CHECK(oyk_sysv_canvas_find_text(cv, "ID    Callsign    Port       State") == 1);
+        } else if (strcmp(screens[i], "bans") == 0) {
+            CHECK(oyk_sysv_canvas_find_text(cv, "Existing Bans") == 1);
+        } else if (strcmp(screens[i], "kick") == 0) {
+            CHECK(oyk_sysv_canvas_find_text(cv, "Kick Connected User") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "Since") == 1);
+        } else if (strcmp(screens[i], "ban") == 0) {
+            CHECK(oyk_sysv_canvas_find_text(cv, "Ban Callsign") == 1);
+        } else if (strcmp(screens[i], "yapp_upload") == 0) {
+            CHECK(oyk_sysv_canvas_find_text(cv, "YAPP Upload - Select File") == 1);
+        } else if (strcmp(screens[i], "yapp_download") == 0) {
+            CHECK(oyk_sysv_canvas_find_text(cv, "YAPP Download Transfer") == 1);
         } else if (strcmp(screens[i], "exit") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Save & Exit") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Review Peers") == 1);
@@ -130,7 +142,7 @@ static void test_23_tui_screens() {
             CHECK(oyk_sysv_canvas_find_text(cv, "Incoming: /") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Files: /") == 1);
         } else if (strcmp(screens[i], "about") == 0) {
-            CHECK(oyk_sysv_canvas_find_text(cv, "About OYK Amateur Radio Packet Node") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "About OYK NODE") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Motorola 88K SVR4") == 1);
         }
     }
@@ -214,6 +226,21 @@ static void test_clean_startup_and_hotkey_preemption() {
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_CTRL_N) == 0 && app->screen == OYK_SYSV_SCR_TERM_HELP);
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ESC) == 1 && app->screen == OYK_SYSV_SCR_TERMINAL);
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_F9) == 1 && app->screen == OYK_SYSV_SCR_MAIN);
+
+    /* Consolidated Kick / Ban picker parity (no-loop Delete, base callsign only, wrap) */
+    oyk_sysv_node_seed_demo(&app->node);
+    oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_BANS);
+    CHECK(app->screen == OYK_SYSV_SCR_BANS);
+    oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_RIGHT);
+    oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ENTER);
+    CHECK(app->screen == OYK_SYSV_SCR_KICK);
+    CHECK(oyk_sysv_tui_handle_key(app, 'r') == 1);
+    CHECK(strcmp(app->kb_input, OYK_FIXTURE_REMOTE_BASE) == 0);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_BS) == 1);
+    CHECK(app->kb_user_sel == -1 && app->kb_suppressed == 1);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_DOWN) == 1);
+    CHECK(strcmp(app->kb_input, OYK_FIXTURE_REMOTE_BASE) == 0);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ESC) == 1 && app->screen == OYK_SYSV_SCR_MAIN);
 
     delete cv;
     delete app;

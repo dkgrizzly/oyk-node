@@ -764,14 +764,14 @@ int ti99_app_exec_action(Ti99App *app, int action)
         app->screen = TI99_SCR_ADD_IFACE_1;
         app->wizard_step = 1;
         return 0;
-    case TI99_ACT_BAN:
-        app->screen = TI99_SCR_BAN;
+    case TI99_ACT_BANS:
+        app->screen = TI99_SCR_BANS;
         return 0;
     case TI99_ACT_TERM:
         app->screen = TI99_SCR_TERMINAL;
         return 0;
     case TI99_ACT_TERMINATE:
-        app->screen = TI99_SCR_TERMINATE;
+        app->screen = TI99_SCR_KICK;
         return 0;
     case TI99_ACT_FILES:
         app->screen = TI99_SCR_FILES;
@@ -824,9 +824,8 @@ int ti99_app_handle_key(Ti99App *app, int key)
         switch (ch) {
         case 's': return ti99_app_exec_action(app, TI99_ACT_SETTINGS);
         case 'a': return ti99_app_exec_action(app, TI99_ACT_ADD_IFACE);
-        case 'b': return ti99_app_exec_action(app, TI99_ACT_BAN);
+        case 'b': return ti99_app_exec_action(app, TI99_ACT_BANS);
         case 't': return ti99_app_exec_action(app, TI99_ACT_TERM);
-        case 'k': return ti99_app_exec_action(app, TI99_ACT_TERMINATE);
         case 'f': return ti99_app_exec_action(app, TI99_ACT_FILES);
         case '?': return ti99_app_exec_action(app, TI99_ACT_ABOUT);
         case 'q': return ti99_app_exec_action(app, TI99_ACT_EXIT);
@@ -906,7 +905,8 @@ int ti99_app_set_screen_by_name(Ti99App *app, const char *name)
     if (strcmp(name, "add_iface_4") == 0) { app->screen = TI99_SCR_ADD_IFACE_4; app->wizard_step = 4; return 0; }
     if (strcmp(name, "edit_iface") == 0) { app->screen = TI99_SCR_EDIT_IFACE; return 0; }
     if (strcmp(name, "edit_peer") == 0) { app->screen = TI99_SCR_EDIT_PEER; return 0; }
-    if (strcmp(name, "terminate") == 0) { app->screen = TI99_SCR_TERMINATE; return 0; }
+    if (strcmp(name, "bans") == 0) { app->screen = TI99_SCR_BANS; return 0; }
+    if (strcmp(name, "kick") == 0 || strcmp(name, "terminate") == 0) { app->screen = TI99_SCR_KICK; return 0; }
     if (strcmp(name, "ban") == 0) { app->screen = TI99_SCR_BAN; return 0; }
     if (strcmp(name, "exit") == 0) { app->screen = TI99_SCR_EXIT; return 0; }
     if (strcmp(name, "theme") == 0) { app->screen = TI99_SCR_THEME; return 0; }
@@ -937,8 +937,10 @@ const char *ti99_app_screen_title(Ti99ScreenId scr)
     case TI99_SCR_ADD_IFACE_4:      return "Add Interface";
     case TI99_SCR_EDIT_IFACE:       return "Edit Interface";
     case TI99_SCR_EDIT_PEER:        return "Edit Peer";
-    case TI99_SCR_TERMINATE:        return "Terminate Active Connection";
-    case TI99_SCR_BAN:              return "Ban / Unban Callsign";
+    case TI99_SCR_BANS:             return "Existing Bans";
+    case TI99_SCR_KICK:
+    case TI99_SCR_TERMINATE:        return "Kick Connected User";
+    case TI99_SCR_BAN:              return "Ban Callsign";
     case TI99_SCR_EXIT:             return "Auto-Learned Peers";
     case TI99_SCR_THEME:            return "Node Settings";
     case TI99_SCR_TERMINAL:         return "Local Terminal";

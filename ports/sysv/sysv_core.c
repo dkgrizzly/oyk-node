@@ -131,8 +131,8 @@ const OykSysvMenuItem *oyk_sysv_node_menu_item(int idx) {
         { OYK_SYSV_ACT_FILES,          "Manage Files Area...",       "Manage Files Area...",       'F', 0 },
         { OYK_SYSV_ACT_RIG,            "Radio Control...",           "Radio Control...",           'R', 0 },
         { OYK_SYSV_ACT_SETTINGS,       "Settings...",                "Settings...",                'S', 0 },
-        { OYK_SYSV_ACT_TERMINATE,      "Terminate Connection...",    "Terminate Connection...",    'K', 0 },
-        { OYK_SYSV_ACT_BAN,            "Ban / Unban Callsign...",    "Ban / Unban Callsign...",    'B', 0 },
+        { OYK_SYSV_ACT_BANS,           "Kick / Ban Users...",        "Kick / Ban Users...",        'B', 0 },
+        { OYK_SYSV_ACT_ABOUT,          "About OYK NODE...",          "About OYK NODE...",          '?', 0 },
         { OYK_SYSV_ACT_NONE,           "-",                          "-",                          0,   1 },
         { OYK_SYSV_ACT_EXIT,           "Exit",                       "Exit",                       'Q', 0 }
     };
@@ -149,8 +149,10 @@ const char *oyk_sysv_screen_title(int screen_id) {
         case OYK_SYSV_SCR_EDIT_IFACE:    return "Edit Interface";
         case OYK_SYSV_SCR_PEERS:         return "Peers";
         case OYK_SYSV_SCR_EDIT_PEER:     return "Edit Peer";
-        case OYK_SYSV_SCR_TERMINATE:     return "Terminate Active Connection";
-        case OYK_SYSV_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_SYSV_SCR_TERMINATE:     return "Kick Connected User";
+        case OYK_SYSV_SCR_BANS:          return "Existing Bans";
+        case OYK_SYSV_SCR_KICK:          return "Kick Connected User";
+        case OYK_SYSV_SCR_BAN:           return "Ban Callsign";
         case OYK_SYSV_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
         case OYK_SYSV_SCR_THEME:         return "Theme Settings";
         case OYK_SYSV_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
@@ -1714,10 +1716,35 @@ void oyk_sysv_app_exec_menu_action(OykSysvApp *app, int action) {
             app->modal_btn = 0;
             break;
         case OYK_SYSV_ACT_TERMINATE:
+        case OYK_SYSV_ACT_KICK:
+            app->kb_mode = 0;
+            app->kb_focus = 0;
+            app->kb_user_sel = -1;
+            app->kb_input[0] = '\0';
+            app->kb_cursor = 0;
+            app->kb_sel_start = 0;
+            app->kb_sel_end = 0;
+            app->kb_suppressed = 0;
+            oyk_sysv_copy_str(app->kb_reason, sizeof(app->kb_reason), "KICKED BY OPERATOR");
             app->modal_btn = 0;
-            app->screen = OYK_SYSV_SCR_TERMINATE;
+            app->screen = OYK_SYSV_SCR_KICK;
+            break;
+        case OYK_SYSV_ACT_BANS:
+            app->modal_btn = 0;
+            app->screen = OYK_SYSV_SCR_BANS;
             break;
         case OYK_SYSV_ACT_BAN:
+            app->kb_mode = 1;
+            app->kb_focus = 0;
+            app->kb_user_sel = -1;
+            app->kb_input[0] = '\0';
+            app->kb_cursor = 0;
+            app->kb_sel_start = 0;
+            app->kb_sel_end = 0;
+            app->kb_suppressed = 0;
+            app->kb_ban_hard = 0;
+            oyk_sysv_copy_str(app->kb_duration, sizeof(app->kb_duration), "permanent");
+            oyk_sysv_copy_str(app->kb_reason, sizeof(app->kb_reason), "BANNED BY OPERATOR");
             app->modal_btn = 0;
             app->screen = OYK_SYSV_SCR_BAN;
             break;

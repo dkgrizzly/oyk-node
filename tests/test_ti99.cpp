@@ -3,6 +3,7 @@
 
 #include "oyk_port_parity_tests.hpp"
 #include "oyk_portable.hpp"
+#include "dos_font8x16.hpp"
 #include "ti99_core.h"
 #include "ti99_rs232.h"
 #include "ti99_sams.h"
@@ -11,7 +12,79 @@
 #include "ti99_vdp.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+
+static void ti99_write_f18a_bmp(const Ti99VdpState *vdp, const OykDosFont *font, const char *path) {
+    /* Standard TMS9918A / F18A 16-color BGR palette (colors 0..15) */
+    static const unsigned char kTmsPal[16][3] = {
+        {0x00, 0x00, 0x00}, /* 0 Transparent -> Black */
+        {0x00, 0x00, 0x00}, /* 1 Black */
+        {0x42, 0xC8, 0x21}, /* 2 Medium Green */
+        {0x78, 0xDC, 0x5E}, /* 3 Light Green */
+        {0xED, 0x55, 0x54}, /* 4 Dark Blue */
+        {0xFC, 0x76, 0x7D}, /* 5 Light Blue */
+        {0x4D, 0x52, 0xD4}, /* 6 Dark Red */
+        {0xF5, 0xEB, 0x42}, /* 7 Cyan */
+        {0x54, 0x55, 0xFC}, /* 8 Medium Red */
+        {0x78, 0x79, 0xFF}, /* 9 Light Red */
+        {0x54, 0xC1, 0xD4}, /* 10 Dark Yellow */
+        {0x80, 0xCE, 0xE6}, /* 11 Light Yellow */
+        {0x3B, 0xB0, 0x21}, /* 12 Dark Green */
+        {0xBA, 0x5B, 0xC9}, /* 13 Magenta */
+        {0xCC, 0xCC, 0xCC}, /* 14 Gray */
+        {0xFF, 0xFF, 0xFF}  /* 15 White */
+    };
+    const int cols = (int)vdp->cols;
+    const int rows = (int)vdp->rows;
+    const int w = cols * 8;
+    const int h = rows * 16;
+    const size_t row_bytes = (size_t)w * 3U;
+    const size_t img_bytes = row_bytes * (size_t)h;
+    unsigned char hdr[54];
+    std::memset(hdr, 0, sizeof(hdr));
+    const uint32_t fsz = 54U + (uint32_t)img_bytes;
+    hdr[0] = 'B'; hdr[1] = 'M';
+    hdr[2] = (unsigned char)(fsz & 0xFFU);
+    hdr[3] = (unsigned char)((fsz >> 8) & 0xFFU);
+    hdr[4] = (unsigned char)((fsz >> 16) & 0xFFU);
+    hdr[5] = (unsigned char)((fsz >> 24) & 0xFFU);
+    hdr[10] = 54U;
+    hdr[14] = 40U;
+    hdr[18] = (unsigned char)(w & 0xFF);
+    hdr[19] = (unsigned char)((w >> 8) & 0xFF);
+    hdr[22] = (unsigned char)(h & 0xFF);
+    hdr[23] = (unsigned char)((h >> 8) & 0xFF);
+    hdr[26] = 1U;
+    hdr[28] = 24U;
+    FILE *fp = std::fopen(path, "wb");
+    if (!fp) return;
+    std::fwrite(hdr, 1U, sizeof(hdr), fp);
+    unsigned char *scan = new unsigned char[row_bytes];
+    for (int py = h - 1; py >= 0; --py) {
+        int r = py / 16;
+        int gy = py % 16;
+        for (int c = 0; c < cols; ++c) {
+            uint8_t ch = vdp->screen[r][c];
+            uint8_t at = vdp->attr[r][c];
+            const oyk_u8 *gl = oyk_dos_font_glyph_ptr(font, 16, ch);
+            uint8_t bits = gl ? gl[gy] : 0U;
+            int fg = (at >> 4) & 0x0F;
+            int bg = at & 0x0F;
+            for (int px = 0; px < 8; ++px) {
+                int on = (bits & (0x80U >> px)) ? 1 : 0;
+                const unsigned char *rgb = on ? kTmsPal[fg] : kTmsPal[bg];
+                size_t off = (size_t)(c * 8 + px) * 3U;
+                scan[off + 0] = rgb[0];
+                scan[off + 1] = rgb[1];
+                scan[off + 2] = rgb[2];
+            }
+        }
+        std::fwrite(scan, 1U, row_bytes, fp);
+    }
+    delete[] scan;
+    std::fclose(fp);
+}
 
 int main() {
     int failures = 0;
@@ -111,29 +184,41 @@ int main() {
         }
         ti99_app_cd(&app, 0, "..");
 
-        static const char *const kScreens[23] = {
+        static const char *const kScreens[25] = {
             "main", "menu", "settings", "settings_bbs", "settings_chat",
             "settings_ifaces", "peers", "settings_rig", "settings_printer",
             "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-            "edit_iface", "edit_peer", "terminate", "ban", "exit",
-            "theme", "terminal", "terminal_help", "files", "about"
+            "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+            "settings_theme", "terminal", "terminal_help", "files",
+            "yapp_upload", "yapp_download"
         };
+        const char *cap_dir = std::getenv("OYK_TI99_CAPTURE_DIR");
+        if (!cap_dir || !cap_dir[0]) cap_dir = std::getenv("OYK_UI_CAPTURE_DIR");
+        OykDosFont font;
+        oyk_dos_font_init(&font);
         for (int f18a = 1; f18a >= 0; --f18a) {
             ti99_vdp_init(&vdp, f18a);
-            for (int s = 0; s < 23; ++s) {
-                ti99_app_set_screen_by_name(&app, kScreens[s]);
+            for (int s = 0; s < 26; ++s) {
+                const char *sname = (s < 25) ? kScreens[s] : "about";
+                ti99_app_set_screen_by_name(&app, sname);
                 ti99_tui_render(&vdp, &app);
-                if (s == 22 && !ti99_vdp_find_text(&vdp, "O Y K")) {
+                if (f18a && cap_dir && cap_dir[0]) {
+                    char path[512];
+                    std::snprintf(path, sizeof(path), "%s/ti99_%s.bmp", cap_dir, sname);
+                    ti99_write_f18a_bmp(&vdp, &font, path);
+                }
+                if (s == 25 && !ti99_vdp_find_text(&vdp, "O Y K")) {
                     std::printf("FAIL: TI-99 about screen missing logo (%s)\n",
                                 f18a ? "F18A" : "40col");
                     ++failures;
                 }
-                if (s == 19 && !ti99_vdp_find_text(&vdp, "Ctrl-A Z:Help")) {
+                if (s == 20 && !ti99_vdp_find_text(&vdp, "Ctrl-A Z:Help")) {
                     std::printf("FAIL: TI-99 terminal missing Ctrl-A Z:Help\n");
                     ++failures;
                 }
             }
         }
+        oyk_dos_font_shutdown(&font);
     }
 
     /* Check hotkey discipline: closed-menu single-letter suppression, Ctrl-N, modal preemption, Esc */

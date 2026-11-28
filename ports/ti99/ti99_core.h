@@ -30,7 +30,8 @@ extern "C" {
 
 #define TI99_ACT_SETTINGS       1
 #define TI99_ACT_ADD_IFACE      2
-#define TI99_ACT_BAN            3
+#define TI99_ACT_BANS           3
+#define TI99_ACT_BAN            TI99_ACT_BANS
 #define TI99_ACT_TERM           4
 #define TI99_ACT_TERMINATE      5
 #define TI99_ACT_FILES          6
@@ -61,6 +62,8 @@ typedef enum Ti99ScreenId {
     TI99_SCR_ADD_IFACE_4,
     TI99_SCR_EDIT_IFACE,
     TI99_SCR_EDIT_PEER,
+    TI99_SCR_BANS,
+    TI99_SCR_KICK,
     TI99_SCR_TERMINATE,
     TI99_SCR_BAN,
     TI99_SCR_EXIT,

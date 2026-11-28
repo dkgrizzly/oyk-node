@@ -379,6 +379,7 @@ def main() -> int:
         env["TERM"] = "xterm-256color"
         env["COLUMNS"] = str(COLS)
         env["LINES"] = str(ROWS)
+        env["OYK_UI_YAPP_DEMO"] = "1"
 
         proc = subprocess.Popen(
             [exe, "--config", cfg_path],
@@ -402,6 +403,10 @@ def main() -> int:
 
             drain_and_wait(master_fd, scr, "W3TRM-1")
             drain_quiet(master_fd, scr, 0.25)
+            main_lines = scr.text().splitlines()
+            assert "Ready." in main_lines[-1] and "[INCOMING: ALLOW]" in main_lines[-1], (
+                f"Bottom status bar missing Ready./[INCOMING: ALLOW]:\n{scr.text()}"
+            )
             save_cap(cap_dir, "main", scr)
 
             # 1a. Closed-menu single-letter hotkeys must be ignored when menu is closed
@@ -420,26 +425,47 @@ def main() -> int:
             assert "[P] Peers" not in scr.text() and "[H] Theme" not in scr.text(), (
                 f"Duplicated Peers/Theme shortcuts still in Node menu:\n{scr.text()}"
             )
+            assert "[B] Kick / Ban Users..." in scr.text() and "[?] About OYK NODE..." in scr.text(), (
+                f"Consolidated Kick/Ban or About OYK NODE missing in menu:\n{scr.text()}"
+            )
             save_cap(cap_dir, "menu", scr)
             os.write(master_fd, b"\x1b")
             drain_and_wait(master_fd, scr, "Radio Interfaces")
 
-            # 2. Terminate Connection modal (via Ctrl-N -> t)
-            os.write(master_fd, b"\x0et")
-            drain_and_wait(master_fd, scr, "Terminate Active Connection")
-            drain_quiet(master_fd, scr, 0.15)
-            term_txt = scr.text()
-            for col_hdr in ("ID", "Callsign", "Port", "State"):
-                assert col_hdr in term_txt, f"Missing column {col_hdr!r} in Terminate modal:\n{term_txt}"
-            save_cap(cap_dir, "terminate", scr)
-            os.write(master_fd, b"\x1b")
-            drain_quiet(master_fd, scr, 0.15)
-
-            # 3. Ban / Unban Callsign modal (via Ctrl-N -> b)
+            # 2. Consolidated Bans -> Kick -> Ban modals (via Ctrl-N -> b)
             os.write(master_fd, b"\x0eb")
-            drain_and_wait(master_fd, scr, "Ban / Unban Callsign")
+            drain_and_wait(master_fd, scr, "Existing Bans")
             drain_quiet(master_fd, scr, 0.15)
+            save_cap(cap_dir, "bans", scr)
+
+            # Open Kick picker (default focused button Kick...): test autocomplete, no-loop backspace, arrow copy
+            os.write(master_fd, b"\r")
+            drain_and_wait(master_fd, scr, "Kick Connected User")
+            drain_quiet(master_fd, scr, 0.15)
+            assert "W3TRM-1" in scr.text() and "Since" in scr.text(), (
+                f"Inbound user or Since missing in Kick modal:\n{scr.text()}"
+            )
+            os.write(master_fd, b"w")
+            drain_and_wait(master_fd, scr, "W3TRM")
+            os.write(master_fd, b"\x7f")
+            drain_quiet(master_fd, scr, 0.1)
+            os.write(master_fd, b"\x1bOB")
+            drain_and_wait(master_fd, scr, "W3TRM")
+            drain_quiet(master_fd, scr, 0.1)
+            save_cap(cap_dir, "kick", scr)
+            os.write(master_fd, b"\x1b")
+            drain_and_wait(master_fd, scr, "Existing Bans")
+
+            # Open Ban picker ('b' shortcut inside Existing Bans)
+            os.write(master_fd, b"b")
+            drain_and_wait(master_fd, scr, "Ban Callsign")
+            drain_quiet(master_fd, scr, 0.15)
+            assert "Duration:" in scr.text() and "Soft" in scr.text(), (
+                f"Inline Ban options missing:\n{scr.text()}"
+            )
             save_cap(cap_dir, "ban", scr)
+            os.write(master_fd, b"\x1b")
+            drain_and_wait(master_fd, scr, "Existing Bans")
             os.write(master_fd, b"\x1b")
             drain_quiet(master_fd, scr, 0.15)
 
@@ -584,6 +610,18 @@ def main() -> int:
             drain_and_wait(master_fd, scr, "/q")
             os.write(master_fd, b"/u\r")
             drain_quiet(master_fd, scr, 0.15)
+            os.write(master_fd, b"\x1bOR")
+            drain_and_wait(master_fd, scr, "YAPP Upload - Select File")
+            drain_quiet(master_fd, scr, 0.1)
+            save_cap(cap_dir, "yapp_upload", scr)
+            os.write(master_fd, b"\x1b")
+            drain_and_wait(master_fd, scr, "LOCAL TERMINAL")
+            os.write(master_fd, b"\x1b[18~")
+            drain_and_wait(master_fd, scr, "YAPP Download Transfer")
+            drain_quiet(master_fd, scr, 0.1)
+            save_cap(cap_dir, "yapp_download", scr)
+            os.write(master_fd, b"\x1b")
+            drain_and_wait(master_fd, scr, "LOCAL TERMINAL")
             os.write(master_fd, b"\x1b")
             drain_and_wait(master_fd, scr, "Tab/F9: Terminal")
 

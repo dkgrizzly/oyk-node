@@ -6,6 +6,8 @@
 #include "oyk/protocol/yapp.hpp"
 #include "../../ports/compat/oyk_tui.hpp"
 #include "../../ports/compat/oyk_term.hpp"
+#include "../../ports/compat/oyk_gui.hpp"
+#include "../../ports/compat/oyk_meta.h"
 
 #include <ncurses.h>
 #include <arpa/inet.h>
@@ -377,7 +379,7 @@ void NcursesUI::run() {
                         open_node_menu(should_exit);
                     } else if (mev.y == 0 && c > 28 && mev.x >= c - 36) {
                         modal_local_terminal();
-                    } else if (mev.y == 1 && mev.x >= std::max(0, c - 20)) {
+                    } else if (mev.y == r - 1 && mev.x >= std::max(0, c - 19)) {
                         engine_.set_accept_incoming(!snap.accept_incoming);
                         set_status(!snap.accept_incoming ? "New incoming connections are now ALLOWED."
                                                          : "New incoming connections are now DENIED.");
@@ -464,10 +466,31 @@ void NcursesUI::draw_screen(const node::NodeSnapshot& snap) {
     draw_sessions_pane(snap, lay.conn_box.top, lay.conn_box.left, lay.conn_box.h, lay.conn_box.w);
     draw_log_pane(snap, lay.log_box.top, lay.log_box.left, lay.log_box.h, lay.log_box.w);
 
-    // Status message line at bottom (no bottom buttons)
-    if (has_colors_) attron(COLOR_PAIR(CP_WARN));
-    print_clipped(lay.status_row, 1, cols - 2, status_message_);
-    if (has_colors_) attroff(COLOR_PAIR(CP_WARN));
+    // Bottom status bar: status severity/message left, [INCOMING: ALLOW/DENY] right
+    const std::string badge = snap.accept_incoming ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ";
+    const int bx = std::max(0, cols - static_cast<int>(badge.size()));
+    const int st_lvl = snap.status_level;
+    const std::string left_msg = (st_lvl > 0)
+        ? oyk_gui_status_text(st_lvl)
+        : (status_message_.empty() ? std::string(OYK_STATUS_TEXT_READY) : status_message_);
+    int st_cp = CP_BASE;
+    if (st_lvl >= OYK_STATUS_ERROR) st_cp = CP_DANGER;
+    else if (st_lvl == OYK_STATUS_WARN) st_cp = CP_WARN;
+    if (has_colors_) attron(COLOR_PAIR(st_cp) | (st_lvl > 0 ? A_BOLD : 0));
+    print_clipped(lay.status_row, 1, std::max(1, bx - 2), left_msg);
+    if (has_colors_) attroff(COLOR_PAIR(st_cp) | (st_lvl > 0 ? A_BOLD : 0));
+
+    if (has_colors_) {
+        attron(COLOR_PAIR(snap.accept_incoming ? CP_OK : CP_DANGER) | A_BOLD | A_REVERSE);
+    } else {
+        attron(A_REVERSE | A_BOLD);
+    }
+    mvaddnstr(lay.status_row, bx, badge.c_str(), cols - bx);
+    if (has_colors_) {
+        attroff(COLOR_PAIR(snap.accept_incoming ? CP_OK : CP_DANGER) | A_BOLD | A_REVERSE);
+    } else {
+        attroff(A_REVERSE | A_BOLD);
+    }
 
     refresh();
 }
@@ -504,31 +527,16 @@ void NcursesUI::draw_header(const node::NodeSnapshot& snap, int y, int cols) {
     mvhline(y, 0, ' ', cols);
 
     std::ostringstream left;
-    left << " OYK PACKET NODE: " << snap.node_callsign;
+    left << " " << OYK_PRODUCT_NAME << ": " << snap.node_callsign;
     if (!snap.node_alias.empty()) {
         left << " (" << snap.node_alias << ")";
     }
     left << "  |  Up: " << format_duration(snap.uptime_seconds)
          << "  |  Active: " << snap.total_active_connections;
-    print_clipped(y, 0, cols - 24, left.str());
+    print_clipped(y, 0, cols - 1, left.str());
 
     if (has_colors_) attroff(COLOR_PAIR(CP_HEADER) | A_BOLD);
     else attroff(A_REVERSE | A_BOLD);
-
-    // Incoming badge on right side of header
-    std::string badge = snap.accept_incoming ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ";
-    int bx = std::max(0, cols - static_cast<int>(badge.size()));
-    if (has_colors_) {
-        attron(COLOR_PAIR(snap.accept_incoming ? CP_OK : CP_DANGER) | A_BOLD | A_REVERSE);
-    } else {
-        attron(A_REVERSE | A_BOLD);
-    }
-    mvaddnstr(y, bx, badge.c_str(), cols - bx);
-    if (has_colors_) {
-        attroff(COLOR_PAIR(snap.accept_incoming ? CP_OK : CP_DANGER) | A_BOLD | A_REVERSE);
-    } else {
-        attroff(A_REVERSE | A_BOLD);
-    }
 }
 
 void NcursesUI::draw_interfaces_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w) {
@@ -673,109 +681,108 @@ void NcursesUI::draw_log_pane(const node::NodeSnapshot& snap, int y, int x, int 
 }
 
 void NcursesUI::open_node_menu(bool& should_exit) {
-    static const char* ITEMS[10] = {
+    static const char* ITEMS[9] = {
         " [A] Allow Incoming Connections ",
         " [D] Deny Incoming Connections  ",
         " [L] Local Terminal...          ",
         " [F] Manage Files Area...       ",
         " [R] Radio Control...           ",
         " [S] Settings...                ",
-        " [T] Terminate Connection...    ",
-        " [B] Ban / Unban Callsign...    ",
-        " [?] About OYK-Node...          ",
+        " [B] Kick / Ban Users...        ",
+        " [?] About OYK NODE...          ",
         " [X] Exit                       "
     };
     // Row offsets inside menu window (with separators after Deny and About)
-    static const int ITEM_ROWS[10] = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 12 };
+    static const int ITEM_ROWS[9] = { 1, 2, 4, 5, 6, 7, 8, 9, 11 };
 
     int rows = 0, cols = 0;
     getmaxyx(stdscr, rows, cols);
     const int w = std::min(36, cols - 2);
-    const int h = 14;
+    const int h = 13;
     if (rows < h + 2 || w < 24) return;
 
     WINDOW* win = newwin(h, w, 1, 1);
     if (!win) return;
-    NcursesShadow shadow(1, 1, h, w, has_colors_);
-    keypad(win, TRUE);
-    wtimeout(win, 200);
-
-    int sel = 0;
     int chosen = -1;
-    while (chosen < 0) {
-        if (external_stop_flag_ && external_stop_flag_->load()) break;
+    {
+        NcursesShadow shadow(1, 1, h, w, has_colors_);
+        keypad(win, TRUE);
+        wtimeout(win, 200);
 
-        werase(win);
-        box(win, 0, 0);
-        mvwhline(win, 3, 1, ACS_HLINE, w - 2);
-        mvwhline(win, 11, 1, ACS_HLINE, w - 2);
+        int sel = 0;
+        while (chosen < 0) {
+            if (external_stop_flag_ && external_stop_flag_->load()) break;
 
-        for (int i = 0; i < 10; ++i) {
-            if (i == sel) wattron(win, A_REVERSE | A_BOLD);
-            mvwaddnstr(win, ITEM_ROWS[i], 1, clip(ITEMS[i], w - 2).c_str(), w - 2);
-            if (i == sel) wattroff(win, A_REVERSE | A_BOLD);
-        }
-        shadow.noutrefresh();
-        wnoutrefresh(win);
-        doupdate();
+            werase(win);
+            box(win, 0, 0);
+            mvwhline(win, 3, 1, ACS_HLINE, w - 2);
+            mvwhline(win, 10, 1, ACS_HLINE, w - 2);
 
-        int ch = wgetch(win);
-        if (ch == ERR) continue;
-        if (ch == KEY_MOUSE) {
-            MEVENT mev{};
-            if (getmouse(&mev) == OK) {
-                int wy = 0, wx = 0;
-                getbegyx(win, wy, wx);
-                int ly = mev.y - wy;
-                int lx = mev.x - wx;
-                if (mev.bstate & BUTTON4_PRESSED) {
-                    sel = (sel + 9) % 10;
-                } else {
+            for (int i = 0; i < 9; ++i) {
+                if (i == sel) wattron(win, A_REVERSE | A_BOLD);
+                mvwaddnstr(win, ITEM_ROWS[i], 1, clip(ITEMS[i], w - 2).c_str(), w - 2);
+                if (i == sel) wattroff(win, A_REVERSE | A_BOLD);
+            }
+            shadow.noutrefresh();
+            wnoutrefresh(win);
+            doupdate();
+
+            int ch = wgetch(win);
+            if (ch == ERR) continue;
+            if (ch == KEY_MOUSE) {
+                MEVENT mev{};
+                if (getmouse(&mev) == OK) {
+                    int wy = 0, wx = 0;
+                    getbegyx(win, wy, wx);
+                    int ly = mev.y - wy;
+                    int lx = mev.x - wx;
+                    if (mev.bstate & BUTTON4_PRESSED) {
+                        sel = (sel + 8) % 9;
+                    } else {
 #ifdef BUTTON5_PRESSED
-                    if (mev.bstate & BUTTON5_PRESSED) { sel = (sel + 1) % 10; continue; }
+                        if (mev.bstate & BUTTON5_PRESSED) { sel = (sel + 1) % 9; continue; }
 #endif
-                    if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
-                    if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
-                        if (ly < 0 || ly >= h || lx < 0 || lx >= w) break;
-                        for (int i = 0; i < 10; ++i) {
-                            if (ly == ITEM_ROWS[i]) { chosen = i; break; }
+                        if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
+                        if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
+                            if (ly < 0 || ly >= h || lx < 0 || lx >= w) break;
+                            for (int i = 0; i < 9; ++i) {
+                                if (ly == ITEM_ROWS[i]) { chosen = i; break; }
+                            }
                         }
                     }
                 }
+                continue;
             }
-            continue;
+            if (ch == 27 || ch == KEY_F(10) || ch == 14) break;
+            if (ch == KEY_UP) {
+                sel = (sel + 8) % 9;
+            } else if (ch == KEY_DOWN) {
+                sel = (sel + 1) % 9;
+            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+                chosen = sel;
+            } else if (ch == 'a' || ch == 'A') {
+                chosen = 0;
+            } else if (ch == 'd' || ch == 'D') {
+                chosen = 1;
+            } else if (ch == 'l' || ch == 'L') {
+                chosen = 2;
+            } else if (ch == 'f' || ch == 'F') {
+                chosen = 3;
+            } else if (ch == 'r' || ch == 'R') {
+                chosen = 4;
+            } else if (ch == 's' || ch == 'S') {
+                chosen = 5;
+            } else if (ch == 'b' || ch == 'B') {
+                chosen = 6;
+            } else if (ch == '?') {
+                chosen = 7;
+            } else if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') {
+                chosen = 8;
+            }
         }
-        if (ch == 27 || ch == KEY_F(10) || ch == 14) break;
-        if (ch == KEY_UP) {
-            sel = (sel + 9) % 10;
-        } else if (ch == KEY_DOWN) {
-            sel = (sel + 1) % 10;
-        } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-            chosen = sel;
-        } else if (ch == 'a' || ch == 'A') {
-            chosen = 0;
-        } else if (ch == 'd' || ch == 'D') {
-            chosen = 1;
-        } else if (ch == 'l' || ch == 'L') {
-            chosen = 2;
-        } else if (ch == 'f' || ch == 'F') {
-            chosen = 3;
-        } else if (ch == 'r' || ch == 'R') {
-            chosen = 4;
-        } else if (ch == 's' || ch == 'S') {
-            chosen = 5;
-        } else if (ch == 't' || ch == 'T') {
-            chosen = 6;
-        } else if (ch == 'b' || ch == 'B') {
-            chosen = 7;
-        } else if (ch == '?') {
-            chosen = 8;
-        } else if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') {
-            chosen = 9;
-        }
+        delwin(win);
     }
-
-    delwin(win);
+    draw_screen(engine_.snapshot());
 
     switch (chosen) {
         case 0:
@@ -799,15 +806,12 @@ void NcursesUI::open_node_menu(bool& should_exit) {
             modal_settings(0);
             break;
         case 6:
-            modal_terminate_connection();
+            modal_bans();
             break;
         case 7:
-            modal_ban_callsign();
-            break;
-        case 8:
             modal_about();
             break;
-        case 9:
+        case 8:
             if (modal_confirm_exit()) {
                 should_exit = true;
             }
@@ -1295,9 +1299,23 @@ void NcursesUI::modal_local_terminal() {
             is_loc = ts->is_local;
         }
         if (!is_conn) {
+            if (const char* yd = std::getenv("OYK_UI_YAPP_DEMO"); yd && yd[0] == '1') {
+                curs_set(0);
+                std::string chosen_file;
+                (void)modal_file_selector("YAPP Upload - Select File", chosen_file);
+                curs_set(1);
+                return;
+            }
             std::lock_guard<std::mutex> lk(ts->mtx);
             ts->append_line("*** Connect to a remote node first before YAPP upload (F2).");
         } else if (is_loc) {
+            if (const char* yd = std::getenv("OYK_UI_YAPP_DEMO"); yd && yd[0] == '1') {
+                curs_set(0);
+                std::string chosen_file;
+                (void)modal_file_selector("YAPP Upload - Select File", chosen_file);
+                curs_set(1);
+                return;
+            }
             std::lock_guard<std::mutex> lk(ts->mtx);
             ts->append_line("*** YAPP file transfer is disallowed when both sides are local.");
         } else {
@@ -1656,6 +1674,14 @@ void NcursesUI::modal_local_terminal() {
             execute_term_cmd(OYK_TCMD_CONNECT);
         } else if (ch == KEY_F(3)) {
             execute_term_cmd(OYK_TCMD_YAPP_SEND);
+        } else if (ch == KEY_F(7)) {
+            if (const char* yd = std::getenv("OYK_UI_YAPP_DEMO"); yd && yd[0] == '1') {
+                curs_set(0);
+                modal_yapp_download_progress(OYK_FIXTURE_YAPP_DN_FILE,
+                                             OYK_FIXTURE_YAPP_DN_BYTES,
+                                             OYK_FIXTURE_YAPP_DN_TOTAL);
+                curs_set(1);
+            }
         } else if (ch == KEY_F(4)) {
             execute_term_cmd(OYK_TCMD_DISCONNECT);
         } else if (ch == KEY_F(6)) {
@@ -1696,19 +1722,14 @@ void NcursesUI::modal_local_terminal() {
                    : "Returned to Operator Console.");
 }
 
-void NcursesUI::modal_terminate_connection() {
-    auto snap = engine_.snapshot();
-    if (snap.active_sessions.empty()) {
-        set_status("No active connections to terminate.");
-        return;
-    }
-
+void NcursesUI::modal_bans() {
     int rows = 0, cols = 0;
     getmaxyx(stdscr, rows, cols);
-    int w = std::min(64, cols - 4);
-    int h = std::min(16, rows - 4);
-    int y = std::max(1, (rows - h) / 2);
-    int x = std::max(1, (cols - w) / 2);
+    const int w = std::min(74, cols - 4);
+    const int h = std::min(18, rows - 4);
+    const int y = std::max(1, (rows - h) / 2);
+    const int x = std::max(1, (cols - w) / 2);
+    if (w < 44 || h < 10) return;
 
     WINDOW* win = newwin(h, w, y, x);
     if (!win) return;
@@ -1717,63 +1738,75 @@ void NcursesUI::modal_terminate_connection() {
     wtimeout(win, 200);
     if (has_colors_) wbkgd(win, COLOR_PAIR(CP_BASE));
 
-    int sel = 0;
+    int unban_sel = 0;
+    int btn_sel = 1; // Default to Kick...
+    std::string feedback;
+
     while (true) {
         if (external_stop_flag_ && external_stop_flag_->load()) break;
 
-        snap = engine_.snapshot();
-        if (snap.active_sessions.empty()) {
-            set_status("All active connections have closed.");
-            break;
-        }
-        if (sel >= static_cast<int>(snap.active_sessions.size())) {
-            sel = static_cast<int>(snap.active_sessions.size()) - 1;
-        }
+        auto snap = engine_.snapshot();
+        const int bcnt = static_cast<int>(snap.ban_entries.size());
+        if (bcnt == 0) unban_sel = 0;
+        else if (unban_sel >= bcnt) unban_sel = bcnt - 1;
 
         werase(win);
-        draw_modal_frame(win, h, w, "Terminate Active Connection", has_colors_, CP_BORDER);
-
+        draw_modal_frame(win, h, w, "Existing Bans", has_colors_, CP_BORDER);
         const int inner_w = w - 4;
         if (has_colors_) wattron(win, COLOR_PAIR(CP_HEADER) | A_BOLD);
         else wattron(win, A_REVERSE | A_BOLD);
         std::ostringstream hdr;
-        hdr << " " << std::left << std::setw(6) << "ID"
-            << std::setw(12) << "Callsign"
-            << std::setw(11) << "Port"
-            << "State";
+        hdr << std::left << std::setw(11) << "Callsign"
+            << std::setw(7) << "Type"
+            << std::setw(17) << "Lift At"
+            << "Reason";
         std::string hdr_s = hdr.str();
         if (static_cast<int>(hdr_s.size()) < inner_w) {
             hdr_s.append(static_cast<std::size_t>(inner_w) - hdr_s.size(), ' ');
         }
-        mvwaddnstr(win, 2, 2, hdr_s.c_str(), inner_w);
+        mvwaddnstr(win, 2, 2, clip(hdr_s, inner_w).c_str(), inner_w);
         if (has_colors_) wattroff(win, COLOR_PAIR(CP_HEADER) | A_BOLD);
         else wattroff(win, A_REVERSE | A_BOLD);
 
-        int list_h = std::max(1, h - 7);
-        int offset = (sel >= list_h) ? (sel - list_h + 1) : 0;
-        for (int i = 0; i < list_h && (offset + i) < static_cast<int>(snap.active_sessions.size()); ++i) {
-            const auto& s = snap.active_sessions[static_cast<std::size_t>(offset + i)];
-            std::ostringstream id_s;
-            id_s << "#" << s.id;
-            std::ostringstream line;
-            line << " " << std::left << std::setw(6) << id_s.str()
-                 << std::setw(12) << s.remote_call
-                 << std::setw(11) << s.interface_id
-                 << "[" << node::Session::state_name(s.state) << "]";
-            std::string row_s = line.str();
-            if (static_cast<int>(row_s.size()) < inner_w) {
-                row_s.append(static_cast<std::size_t>(inner_w) - row_s.size(), ' ');
+        const int list_h = std::max(1, h - 8);
+        if (bcnt == 0) {
+            mvwaddnstr(win, 3, 3, "(none)", inner_w - 1);
+        } else {
+            const int offset = (unban_sel >= list_h) ? (unban_sel - list_h + 1) : 0;
+            for (int i = 0; i < list_h && (offset + i) < bcnt; ++i) {
+                const auto& e = snap.ban_entries[static_cast<std::size_t>(offset + i)];
+                std::ostringstream row;
+                row << std::left << std::setw(11) << clip(e.key, 10)
+                    << std::setw(7) << (e.hard_ban() ? "HARD" : "SOFT")
+                    << std::setw(17) << clip(e.format_lift_at(), 16)
+                    << e.reason;
+                std::string rs = row.str();
+                if (static_cast<int>(rs.size()) < inner_w) {
+                    rs.append(static_cast<std::size_t>(inner_w) - rs.size(), ' ');
+                }
+                const bool is_sel = (offset + i == unban_sel);
+                if (is_sel) wattron(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
+                mvwaddnstr(win, 3 + i, 2, clip(rs, inner_w).c_str(), inner_w);
+                if (is_sel) wattroff(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
             }
-            const bool is_sel = (offset + i == sel);
-            if (is_sel) wattron(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
-            mvwaddnstr(win, 3 + i, 2, clip(row_s, inner_w).c_str(), inner_w);
-            if (is_sel) wattroff(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
         }
 
+        if (!feedback.empty()) {
+            mvwaddnstr(win, h - 4, 2, clip(feedback, inner_w).c_str(), inner_w);
+        }
         if (has_colors_) wattron(win, COLOR_PAIR(CP_BORDER));
         mvwhline(win, h - 3, 1, ACS_HLINE, w - 2);
         if (has_colors_) wattroff(win, COLOR_PAIR(CP_BORDER));
-        mvwaddnstr(win, h - 2, 2, "Up/Down: select | Enter: terminate | Esc: cancel", inner_w);
+
+        NcursesTuiCtx bctx{win, has_colors_};
+        OykTuiBackend bb = make_ncurses_tui_backend(&bctx);
+        const OykTuiButton btns[4] = {
+            { "Unban", bcnt > 0 ? 1 : 0 },
+            { "Kick...", 1 },
+            { "Ban...", 1 },
+            { "Close", 1 }
+        };
+        oyk_tui_draw_button_row(&bb, h - 2, 2, inner_w, btns, 4, btn_sel, "Esc:Close");
         shadow.noutrefresh();
         wnoutrefresh(win);
         doupdate();
@@ -1786,25 +1819,20 @@ void NcursesUI::modal_terminate_connection() {
                 int wy = 0, wx = 0;
                 getbegyx(win, wy, wx);
                 int ly = mev.y - wy;
-                if (mev.bstate & BUTTON4_PRESSED) { if (sel > 0) --sel; continue; }
-#ifdef BUTTON5_PRESSED
-                if (mev.bstate & BUTTON5_PRESSED) {
-                    if (sel + 1 < static_cast<int>(snap.active_sessions.size())) ++sel;
-                    continue;
-                }
-#endif
+                int lx = mev.x - wx;
                 if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
-                if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED)) &&
-                    hit_modal_close_btn(win, mev)) break;
-                if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED)) &&
-                    ly >= 3 && ly < 3 + list_h &&
-                    (offset + ly - 3) < static_cast<int>(snap.active_sessions.size())) {
-                    int idx = offset + (ly - 3);
-                    if ((mev.bstate & BUTTON1_DOUBLE_CLICKED) || idx == sel) {
-                        sel = idx;
+                if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(win, mev)) break;
+                if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
+                    int bhit = oyk_tui_hit_button_row(h - 2, 2, inner_w, btns, 4, ly, lx);
+                    if (bhit >= 0) {
+                        btn_sel = bhit;
                         ch = '\r';
+                    } else if (ly >= 3 && ly < 3 + list_h && bcnt > 0) {
+                        const int offset = (unban_sel >= list_h) ? (unban_sel - list_h + 1) : 0;
+                        const int idx = offset + (ly - 3);
+                        if (idx < bcnt) unban_sel = idx;
+                        continue;
                     } else {
-                        sel = idx;
                         continue;
                     }
                 } else {
@@ -1815,185 +1843,336 @@ void NcursesUI::modal_terminate_connection() {
             }
         }
         if (ch == 27) break;
-        if (ch == KEY_UP && sel > 0) {
-            --sel;
-        } else if (ch == KEY_DOWN && sel + 1 < static_cast<int>(snap.active_sessions.size())) {
-            ++sel;
-        } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-            uint64_t sid = snap.active_sessions[static_cast<std::size_t>(sel)].id;
-            std::string msg;
-            engine_.terminate_session(sid, &msg);
-            set_status(msg);
-            break;
+        if (ch == KEY_UP && unban_sel > 0) { --unban_sel; continue; }
+        if (ch == KEY_DOWN && unban_sel + 1 < bcnt) { ++unban_sel; continue; }
+        if (ch == KEY_LEFT) { btn_sel = (btn_sel + 3) % 4; continue; }
+        if (ch == KEY_RIGHT || ch == '\t') { btn_sel = (btn_sel + 1) % 4; continue; }
+        if (ch == 'k' || ch == 'K') {
+            modal_kick_ban_picker(false);
+            touchwin(win);
+            continue;
+        }
+        if (ch == 'b' || ch == 'B') {
+            modal_kick_ban_picker(true);
+            touchwin(win);
+            continue;
+        }
+        if (ch == 'u' || ch == 'U') btn_sel = 0;
+        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 'u' || ch == 'U') {
+            if (btn_sel == 0 && bcnt > 0) {
+                std::string msg;
+                engine_.unban_callsign(snap.ban_entries[static_cast<std::size_t>(unban_sel)].key, &msg);
+                feedback = msg;
+                set_status(msg);
+            } else if (btn_sel == 1) {
+                modal_kick_ban_picker(false);
+                touchwin(win);
+            } else if (btn_sel == 2) {
+                modal_kick_ban_picker(true);
+                touchwin(win);
+            } else if (btn_sel == 3) {
+                break;
+            }
         }
     }
 
     delwin(win);
 }
 
-void NcursesUI::modal_ban_callsign() {
+void NcursesUI::modal_kick_ban_picker(bool is_ban) {
     int rows = 0, cols = 0;
     getmaxyx(stdscr, rows, cols);
-    int w = std::min(74, cols - 4);
-    int h = std::min(21, rows - 4);
-    int y = std::max(1, (rows - h) / 2);
-    int x = std::max(1, (cols - w) / 2);
+    const int w = std::min(72, cols - 4);
+    const int h = std::min(is_ban ? 20 : 17, rows - 4);
+    const int y = std::max(1, (rows - h) / 2);
+    const int x = std::max(1, (cols - w) / 2);
+    if (w < 44 || h < 14) return;
 
     WINDOW* win = newwin(h, w, y, x);
     if (!win) return;
     NcursesShadow shadow(y, x, h, w, has_colors_);
     keypad(win, TRUE);
     wtimeout(win, 200);
+    if (has_colors_) wbkgd(win, COLOR_PAIR(CP_BASE));
 
-    std::string call_input;
-    std::string lift_input = "permanent";
-    std::string reason_input = "Banned by sysop.";
-    bool hard_ban = false;
-    bool appeal_allowed = true;
+    OykKickBanPicker kb{};
+    oyk_kb_init(&kb, is_ban ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
     std::string feedback;
-    int unban_sel = 0;
-    int focus = 0; // 0=callsign, 1=lift, 2=reason, 3=flags, 4=unban list
 
-    auto submit_ban = [&]() {
-        if (call_input.empty()) {
-            feedback = "Enter a callsign first.";
-            return;
+    auto sync_inbound_users = [&]() {
+        auto snap = engine_.snapshot();
+        const std::string saved_inp = kb.input;
+        const int saved_sel = kb.selected_idx;
+        const int saved_scr = kb.scroll_offset;
+        const int saved_cur = kb.cursor;
+        const int saved_ss = kb.sel_start;
+        const int saved_se = kb.sel_end;
+        const int saved_sup = kb.autocomplete_suppressed;
+        oyk_kb_clear_users(&kb);
+        for (const auto& s : snap.active_sessions) {
+            const bool is_local = (s.interface_id == "local" || s.mode == node::SessionMode::LocalTerminal);
+            const bool is_out = (s.direction == node::SessionDirection::Outbound);
+            const std::string since_s = format_hms(s.connected_at);
+            oyk_kb_add_user(&kb, s.remote_call.c_str(), since_s.c_str(), is_local ? 1 : 0, is_out ? 1 : 0);
         }
-        uint32_t flags = (appeal_allowed ? node::BAN_FLAG_APPEAL_ALLOWED : 0) |
-                         (hard_ban ? node::BAN_FLAG_HARD_BAN : 0);
-        std::string msg;
-        if (engine_.ban_callsign_with_lift_spec(call_input, lift_input, &msg, true, flags, reason_input)) {
-            call_input.clear();
-            lift_input = "permanent";
-            feedback = msg;
-            set_status(msg);
-        } else {
-            feedback = "Error: " + msg;
-        }
-    };
-
-    auto confirm_unban = [&](const std::string& call_key) -> bool {
-        int cw = std::min(46, cols - 4);
-        int ch_h = 6;
-        int cy = std::max(1, (rows - ch_h) / 2);
-        int cx = std::max(1, (cols - cw) / 2);
-        WINDOW* cwin = newwin(ch_h, cw, cy, cx);
-        if (!cwin) return false;
-        NcursesShadow cshadow(cy, cx, ch_h, cw, has_colors_);
-        keypad(cwin, TRUE);
-        wtimeout(cwin, 200);
-        bool yes = false;
-        while (true) {
-            if (external_stop_flag_ && external_stop_flag_->load()) break;
-            werase(cwin);
-            draw_modal_frame(cwin, ch_h, cw, "Confirm Unban", has_colors_, CP_BORDER);
-            mvwaddnstr(cwin, 2, 2, clip("Unban callsign " + call_key + "?", cw - 4).c_str(), cw - 4);
-            mvwaddnstr(cwin, 3, 2, "[Y] Yes   [N] No", cw - 4);
-            cshadow.noutrefresh();
-            wnoutrefresh(cwin);
-            doupdate();
-            int k = wgetch(cwin);
-            if (k == ERR) continue;
-            if (k == KEY_MOUSE) {
-                MEVENT mev{};
-                if (getmouse(&mev) == OK) {
-                    if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) { yes = false; break; }
-                    if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(cwin, mev)) {
-                        yes = false;
-                        break;
-                    }
-                }
-                continue;
-            }
-            if (k == 'y' || k == 'Y') { yes = true; break; }
-            if (k == 'n' || k == 'N' || k == 27) { yes = false; break; }
-        }
-        cshadow.destroy();
-        delwin(cwin);
-        redrawwin(win);
-        return yes;
+        std::snprintf(kb.input, sizeof(kb.input), "%s", saved_inp.c_str());
+        kb.cursor = saved_cur;
+        kb.sel_start = saved_ss;
+        kb.sel_end = saved_se;
+        kb.autocomplete_suppressed = saved_sup;
+        kb.selected_idx = (saved_sel < kb.user_count) ? saved_sel : (kb.user_count > 0 ? kb.user_count - 1 : -1);
+        kb.scroll_offset = std::max(0, std::min(saved_scr, std::max(0, kb.user_count - kb.visible_rows)));
     };
 
     while (true) {
         if (external_stop_flag_ && external_stop_flag_->load()) break;
+        sync_inbound_users();
 
-        auto snap = engine_.snapshot();
-        if (snap.ban_entries.empty()) {
-            if (focus == 4) focus = 0;
-            unban_sel = 0;
-        } else if (unban_sel >= static_cast<int>(snap.ban_entries.size())) {
-            unban_sel = static_cast<int>(snap.ban_entries.size()) - 1;
-        }
-
-        curs_set((focus <= 2) ? 1 : 0);
+        curs_set((kb.focus_zone == OYK_KB_FOCUS_CALLSIGN ||
+                  kb.focus_zone == OYK_KB_FOCUS_REASON ||
+                  (is_ban && kb.focus_zone == OYK_KB_FOCUS_BAN_DUR)) ? 1 : 0);
         werase(win);
-        draw_modal_frame(win, h, w, "Ban / Unban Callsign (banlist.cfg)", has_colors_, CP_BORDER);
+        draw_modal_frame(win, h, w, is_ban ? "Ban Callsign" : "Kick Connected User", has_colors_, CP_BORDER);
+        const int inner_w = w - 4;
 
-        mvwaddnstr(win, 2, 2, "Callsign: ", w - 4);
-        if (focus == 0) wattron(win, A_UNDERLINE | A_BOLD);
-        mvwaddnstr(win, 2, 12,
-                   (call_input + std::string(12 - std::min<std::size_t>(12, call_input.size()), ' ')).c_str(),
-                   w - 14);
-        if (focus == 0) wattroff(win, A_UNDERLINE | A_BOLD);
-
-        mvwaddnstr(win, 3, 2, "Lift At : ", w - 4);
-        int field_w = std::max(10, w - 14);
-        if (focus == 1) wattron(win, A_UNDERLINE | A_BOLD);
-        mvwaddnstr(win, 3, 12, clip(lift_input, field_w).c_str(), field_w);
-        if (focus == 1) wattroff(win, A_UNDERLINE | A_BOLD);
-        if (w > 48) {
-            mvwaddnstr(win, 3, 32, clip("(permanent, 30m, 12h, 7d, YYYY-MM-DD)", w - 34).c_str(), w - 34);
+        if (has_colors_) wattron(win, COLOR_PAIR(CP_HEADER) | A_BOLD);
+        else wattron(win, A_REVERSE | A_BOLD);
+        std::ostringstream uhdr;
+        uhdr << std::left << std::setw(14) << "Callsign" << "Since";
+        std::string uh_s = uhdr.str();
+        if (static_cast<int>(uh_s.size()) < inner_w) {
+            uh_s.append(static_cast<std::size_t>(inner_w) - uh_s.size(), ' ');
         }
+        mvwaddnstr(win, 2, 2, clip(uh_s, inner_w).c_str(), inner_w);
+        if (has_colors_) wattroff(win, COLOR_PAIR(CP_HEADER) | A_BOLD);
+        else wattroff(win, A_REVERSE | A_BOLD);
 
-        mvwaddnstr(win, 4, 2, "Reason  : ", w - 4);
-        if (focus == 2) wattron(win, A_UNDERLINE | A_BOLD);
-        mvwaddnstr(win, 4, 12, clip(reason_input, field_w).c_str(), field_w);
-        if (focus == 2) wattroff(win, A_UNDERLINE | A_BOLD);
-
-        std::string flags_line = std::string("Options : [") + (hard_ban ? "X" : " ") +
-                                 "] Hard Ban (H)   [" + (appeal_allowed ? "X" : " ") +
-                                 "] Appeal Allowed (A)";
-        if (focus == 3) wattron(win, A_REVERSE | A_BOLD);
-        mvwaddnstr(win, 5, 2, clip(flags_line, w - 4).c_str(), w - 4);
-        if (focus == 3) wattroff(win, A_REVERSE | A_BOLD);
-
-        mvwprintw(win, 7, 2, "Active Bans (%zu):", snap.ban_entries.size());
-        int list_h = std::max(1, h - 11);
-        if (snap.ban_entries.empty()) {
-            mvwaddnstr(win, 8, 4, "(none)", w - 6);
+        if (kb.user_count == 0) {
+            mvwaddnstr(win, 3, 2, "(no active inbound non-local users)", inner_w);
         } else {
-            int offset = (unban_sel >= list_h) ? (unban_sel - list_h + 1) : 0;
-            for (int i = 0; i < list_h && (offset + i) < static_cast<int>(snap.ban_entries.size()); ++i) {
-                const auto& e = snap.ban_entries[static_cast<std::size_t>(offset + i)];
-                std::string row = " " + e.key + " [" + (e.hard_ban() ? "HARD" : "SOFT") +
-                                  " " + e.format_lift_at() + "] " + e.reason;
-                bool highlighted = (focus == 4) && (offset + i == unban_sel);
-                if (highlighted) wattron(win, A_REVERSE | A_BOLD);
-                mvwaddnstr(win, 8 + i, 3, clip(row, w - 6).c_str(), w - 6);
-                if (highlighted) wattroff(win, A_REVERSE | A_BOLD);
+            for (int r = 0; r < kb.visible_rows && (kb.scroll_offset + r) < kb.user_count; ++r) {
+                const int ui = kb.scroll_offset + r;
+                std::ostringstream urow;
+                urow << std::left << std::setw(14) << kb.users[ui].callsign << kb.users[ui].since_hms;
+                std::string rs = urow.str();
+                if (static_cast<int>(rs.size()) < inner_w) {
+                    rs.append(static_cast<std::size_t>(inner_w) - rs.size(), ' ');
+                }
+                const bool uhl = (ui == kb.selected_idx);
+                if (uhl) wattron(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
+                mvwaddnstr(win, 3 + r, 2, clip(rs, inner_w).c_str(), inner_w);
+                if (uhl) wattroff(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
             }
         }
 
-        if (!feedback.empty()) {
-            mvwaddnstr(win, h - 3, 2, clip(feedback, w - 4).c_str(), w - 4);
+        const int input_row = 8;
+        mvwaddnstr(win, input_row, 2, "Callsign: ", w - 4);
+        if (kb.focus_zone == OYK_KB_FOCUS_CALLSIGN) wattron(win, A_UNDERLINE | A_BOLD);
+        mvwaddnstr(win, input_row, 12, std::string(15, ' ').c_str(), std::min(15, w - 14));
+        for (int ci = 0; kb.input[ci] && ci < 15 && 12 + ci < w - 2; ++ci) {
+            const bool is_sug = (kb.sel_end > kb.sel_start && ci >= kb.sel_start && ci < kb.sel_end);
+            if (is_sug) wattron(win, A_REVERSE);
+            mvwaddch(win, input_row, 12 + ci, static_cast<unsigned char>(kb.input[ci]));
+            if (is_sug) wattroff(win, A_REVERSE);
         }
-        const char* help_str = (focus == 4)
-                                   ? "Up/Down: pick | Enter: UNBAN (confirm) | Tab: next | Esc: close"
-                                   : (focus == 3)
-                                         ? "H: hard/soft | A: appeal | Enter: BAN | Tab: next | Esc: close"
-                                         : "Enter: BAN | Tab: next field | Esc: close";
-        mvwaddnstr(win, h - 2, 2, clip(help_str, w - 4).c_str(), w - 4);
+        if (kb.focus_zone == OYK_KB_FOCUS_CALLSIGN) wattroff(win, A_UNDERLINE | A_BOLD);
 
-        if (focus == 0) {
-            wmove(win, 2, 12 + static_cast<int>(call_input.size()));
-        } else if (focus == 1) {
-            wmove(win, 3, 12 + std::min(field_w - 1, static_cast<int>(lift_input.size())));
-        } else if (focus == 2) {
-            wmove(win, 4, 12 + std::min(field_w - 1, static_cast<int>(reason_input.size())));
+        mvwaddnstr(win, input_row + 1, 2, "Reason  : ", w - 4);
+        if (kb.focus_zone == OYK_KB_FOCUS_REASON) wattron(win, A_UNDERLINE | A_BOLD);
+        mvwaddnstr(win, input_row + 1, 12, clip(kb.reason, w - 14).c_str(), w - 14);
+        if (kb.focus_zone == OYK_KB_FOCUS_REASON) wattroff(win, A_UNDERLINE | A_BOLD);
+
+        if (is_ban) {
+            std::string opt = std::string("Type    : ") + (kb.ban_hard ? "( ) Soft   (*) Hard" : "(*) Soft   ( ) Hard");
+            if (kb.focus_zone == OYK_KB_FOCUS_BAN_TYPE) wattron(win, A_REVERSE | A_BOLD);
+            mvwaddnstr(win, input_row + 3, 2, clip(opt, inner_w).c_str(), inner_w);
+            if (kb.focus_zone == OYK_KB_FOCUS_BAN_TYPE) wattroff(win, A_REVERSE | A_BOLD);
+
+            mvwaddnstr(win, input_row + 4, 2, "Duration: ", w - 4);
+            if (kb.focus_zone == OYK_KB_FOCUS_BAN_DUR) wattron(win, A_UNDERLINE | A_BOLD);
+            mvwaddnstr(win, input_row + 4, 12, clip(kb.duration, 24).c_str(), std::min(24, w - 14));
+            if (kb.focus_zone == OYK_KB_FOCUS_BAN_DUR) wattroff(win, A_UNDERLINE | A_BOLD);
         }
+
+        if (!feedback.empty()) {
+            mvwaddnstr(win, h - 4, 2, clip(feedback, inner_w).c_str(), inner_w);
+        }
+        if (has_colors_) wattron(win, COLOR_PAIR(CP_BORDER));
+        mvwhline(win, h - 3, 1, ACS_HLINE, w - 2);
+        if (has_colors_) wattroff(win, COLOR_PAIR(CP_BORDER));
+
+        NcursesTuiCtx bctx{win, has_colors_};
+        OykTuiBackend bb = make_ncurses_tui_backend(&bctx);
+        const OykTuiButton btns[2] = { { is_ban ? "Ban" : "Kick", 1 }, { "Cancel", 1 } };
+        const int fbtn = (kb.focus_zone == OYK_KB_FOCUS_BTN_OK) ? 0
+                       : ((kb.focus_zone == OYK_KB_FOCUS_BTN_CXL) ? 1 : -1);
+        oyk_tui_draw_button_row(&bb, h - 2, 2, inner_w, btns, 2, fbtn, "Esc:Cancel");
+
+        if (kb.focus_zone == OYK_KB_FOCUS_CALLSIGN) {
+            wmove(win, input_row, 12 + std::min(14, kb.cursor));
+        } else if (kb.focus_zone == OYK_KB_FOCUS_REASON) {
+            wmove(win, input_row + 1, 12 + std::min(inner_w - 11, static_cast<int>(std::strlen(kb.reason))));
+        } else if (is_ban && kb.focus_zone == OYK_KB_FOCUS_BAN_DUR) {
+            wmove(win, input_row + 4, 12 + std::min(23, static_cast<int>(std::strlen(kb.duration))));
+        }
+
         shadow.noutrefresh();
         wnoutrefresh(win);
         doupdate();
+
+        int ch = wgetch(win);
+        if (ch == ERR) continue;
+        if (ch == KEY_MOUSE) {
+            MEVENT mev{};
+            if (getmouse(&mev) == OK) {
+                int wy = 0, wx = 0;
+                getbegyx(win, wy, wx);
+                int ly = mev.y - wy;
+                int lx = mev.x - wx;
+                if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
+                if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(win, mev)) break;
+                if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED)) {
+                    int bhit = oyk_tui_hit_button_row(h - 2, 2, inner_w, btns, 2, ly, lx);
+                    if (bhit == 1) break;
+                    if (bhit == 0) { ch = '\r'; }
+                    else if (ly >= 3 && ly < 3 + kb.visible_rows) {
+                        const int idx = kb.scroll_offset + (ly - 3);
+                        if (idx >= 0 && idx < kb.user_count) oyk_kb_select_index(&kb, idx);
+                        continue;
+                    } else if (ly == input_row) {
+                        oyk_kb_set_focus(&kb, OYK_KB_FOCUS_CALLSIGN);
+                        continue;
+                    } else if (ly == input_row + 1) {
+                        oyk_kb_set_focus(&kb, OYK_KB_FOCUS_REASON);
+                        continue;
+                    } else if (is_ban && ly == input_row + 3) {
+                        oyk_kb_set_focus(&kb, OYK_KB_FOCUS_BAN_TYPE);
+                        kb.ban_hard = !kb.ban_hard;
+                        continue;
+                    } else if (is_ban && ly == input_row + 4) {
+                        oyk_kb_set_focus(&kb, OYK_KB_FOCUS_BAN_DUR);
+                        continue;
+                    } else {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+        }
+        if (ch == 27) break;
+        if (ch == '\t') {
+            int fz = kb.focus_zone;
+            if (!is_ban) {
+                if (fz == OYK_KB_FOCUS_CALLSIGN) fz = OYK_KB_FOCUS_LIST;
+                else if (fz == OYK_KB_FOCUS_LIST) fz = OYK_KB_FOCUS_REASON;
+                else if (fz == OYK_KB_FOCUS_REASON) fz = OYK_KB_FOCUS_BTN_OK;
+                else if (fz == OYK_KB_FOCUS_BTN_OK) fz = OYK_KB_FOCUS_BTN_CXL;
+                else fz = OYK_KB_FOCUS_CALLSIGN;
+            } else {
+                fz = (fz + 1) % 7;
+            }
+            oyk_kb_set_focus(&kb, fz);
+            continue;
+        }
+        if (oyk_kb_input_or_list_focused(&kb)) {
+            if (ch == KEY_UP) { oyk_kb_on_arrow(&kb, -1); continue; }
+            if (ch == KEY_DOWN) { oyk_kb_on_arrow(&kb, 1); continue; }
+        }
+        if (kb.focus_zone == OYK_KB_FOCUS_CALLSIGN) {
+            if (ch == KEY_DC) { oyk_kb_on_delete(&kb, 0); continue; }
+            if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') { oyk_kb_on_delete(&kb, 1); continue; }
+            if (ch >= 32 && ch < 127) { oyk_kb_on_char(&kb, static_cast<char>(ch)); continue; }
+        }
+        if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+            if (kb.focus_zone == OYK_KB_FOCUS_BTN_CXL) break;
+            if (!kb.input[0]) {
+                feedback = "Enter or select a callsign first.";
+                continue;
+            }
+            std::string msg;
+            bool ok = false;
+            if (is_ban) {
+                const uint32_t flags = (kb.ban_hard ? node::BAN_FLAG_HARD_BAN : 0U) |
+                                       node::BAN_FLAG_APPEAL_ALLOWED;
+                ok = engine_.ban_callsign_with_lift_spec(kb.input, kb.duration, &msg, true, flags, kb.reason);
+            } else {
+                ok = engine_.kick_callsign(kb.input, kb.reason, &msg);
+            }
+            if (ok) {
+                set_status(msg);
+                break;
+            }
+            feedback = "Error: " + msg;
+            continue;
+        }
+        if (is_ban && kb.focus_zone == OYK_KB_FOCUS_BAN_TYPE && (ch == ' ' || ch == 'h' || ch == 'H')) {
+            kb.ban_hard = !kb.ban_hard;
+            continue;
+        }
+        if (kb.focus_zone == OYK_KB_FOCUS_REASON ||
+            (is_ban && kb.focus_zone == OYK_KB_FOCUS_BAN_DUR)) {
+            char* tgt = (kb.focus_zone == OYK_KB_FOCUS_REASON) ? kb.reason : kb.duration;
+            const std::size_t cap = (kb.focus_zone == OYK_KB_FOCUS_REASON) ? sizeof(kb.reason) : sizeof(kb.duration);
+            if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
+                const std::size_t n = std::strlen(tgt);
+                if (n > 0) tgt[n - 1] = '\0';
+            } else if (ch >= 32 && ch < 127) {
+                const std::size_t n = std::strlen(tgt);
+                if (n + 1 < cap) { tgt[n] = static_cast<char>(ch); tgt[n + 1] = '\0'; }
+            }
+        }
+    }
+
+    curs_set(0);
+    delwin(win);
+}
+
+void NcursesUI::modal_yapp_download_progress(const std::string& filename,
+                                             uint64_t bytes_rx,
+                                             uint64_t total_bytes) {
+    int rows = 0, cols = 0;
+    getmaxyx(stdscr, rows, cols);
+    OykTuiRect mr{};
+    oyk_tui_center_modal(rows, cols, 11, 64, &mr);
+    WINDOW* win = newwin(mr.h, mr.w, mr.top, mr.left);
+    if (!win) return;
+    NcursesShadow shadow(mr.top, mr.left, mr.h, mr.w, has_colors_);
+    keypad(win, TRUE);
+    wtimeout(win, 200);
+    if (has_colors_) wbkgd(win, COLOR_PAIR(CP_BASE));
+
+    const int pct = (total_bytes > 0)
+        ? static_cast<int>(std::min<uint64_t>(100, (bytes_rx * 100ULL) / total_bytes))
+        : 0;
+    const int filled = (pct * 32) / 100;
+    std::string pbar = "[";
+    pbar.append(static_cast<std::size_t>(filled), '#');
+    pbar.append(static_cast<std::size_t>(32 - filled), '.');
+    pbar += "] " + std::to_string(pct) + "%";
+
+    while (true) {
+        if (external_stop_flag_ && external_stop_flag_->load()) break;
+        werase(win);
+        draw_modal_frame(win, mr.h, mr.w, "YAPP Download Transfer", has_colors_, CP_BORDER);
+        mvwaddnstr(win, 2, 2, clip("Receiving: " + filename + " -> incoming/" + filename, mr.w - 4).c_str(), mr.w - 4);
+        if (has_colors_) wattron(win, COLOR_PAIR(CP_OK) | A_BOLD);
+        mvwaddnstr(win, 4, 2, pbar.c_str(), mr.w - 4);
+        if (has_colors_) wattroff(win, COLOR_PAIR(CP_OK) | A_BOLD);
+        mvwprintw(win, 5, 2, "%llu / %llu bytes",
+                  static_cast<unsigned long long>(bytes_rx),
+                  static_cast<unsigned long long>(total_bytes));
+        if (has_colors_) wattron(win, COLOR_PAIR(CP_BORDER));
+        mvwhline(win, mr.h - 3, 1, ACS_HLINE, mr.w - 2);
+        if (has_colors_) wattroff(win, COLOR_PAIR(CP_BORDER));
+        NcursesTuiCtx cctx{win, has_colors_};
+        OykTuiBackend cb = make_ncurses_tui_backend(&cctx);
+        const OykTuiButton b[1] = { { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&cb, mr.h - 2, 2, mr.w - 4, b, 1, 0, "Esc:Close");
+        shadow.noutrefresh();
+        wrefresh(win);
 
         int ch = wgetch(win);
         if (ch == ERR) continue;
@@ -2005,71 +2184,8 @@ void NcursesUI::modal_ban_callsign() {
             }
             continue;
         }
-        if (ch == 27) break;
-
-        if (ch == '\t') {
-            focus = (focus + 1) % (snap.ban_entries.empty() ? 4 : 5);
-            continue;
-        }
-
-        if (focus == 4) {
-            if (ch == KEY_UP && unban_sel > 0) {
-                --unban_sel;
-            } else if (ch == KEY_DOWN &&
-                       unban_sel + 1 < static_cast<int>(snap.ban_entries.size())) {
-                ++unban_sel;
-            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                std::string call = snap.ban_entries[static_cast<std::size_t>(unban_sel)].key;
-                curs_set(0);
-                if (confirm_unban(call)) {
-                    std::string msg;
-                    engine_.unban_callsign(call, &msg);
-                    feedback = msg;
-                    set_status(msg);
-                } else {
-                    feedback = "Unban cancelled.";
-                }
-            }
-        } else if (focus == 3) {
-            if (ch == 'h' || ch == 'H') {
-                hard_ban = !hard_ban;
-            } else if (ch == 'a' || ch == 'A') {
-                appeal_allowed = !appeal_allowed;
-            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                submit_ban();
-            }
-        } else if (focus == 0) {
-            if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                submit_ban();
-            } else if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
-                if (!call_input.empty()) call_input.pop_back();
-            } else if (ch >= 32 && ch < 127 && call_input.size() < 9) {
-                char c = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-                if (std::isalnum(static_cast<unsigned char>(c)) || c == '-') {
-                    call_input.push_back(c);
-                }
-            }
-        } else if (focus == 1) {
-            if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                submit_ban();
-            } else if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
-                if (!lift_input.empty()) lift_input.pop_back();
-            } else if (ch >= 32 && ch < 127 && lift_input.size() < 24) {
-                lift_input.push_back(static_cast<char>(ch));
-            }
-        } else if (focus == 2) {
-            if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                if (!call_input.empty()) submit_ban();
-                else focus = 0;
-            } else if (ch == KEY_BACKSPACE || ch == 127 || ch == '\b') {
-                if (!reason_input.empty()) reason_input.pop_back();
-            } else if (ch >= 32 && ch < 127 && reason_input.size() < 120) {
-                reason_input.push_back(static_cast<char>(ch));
-            }
-        }
+        if (ch == 27 || ch == '\n' || ch == '\r' || ch == KEY_ENTER) break;
     }
-
-    curs_set(0);
     delwin(win);
 }
 
@@ -2724,9 +2840,9 @@ void NcursesUI::modal_about() {
     int rows = 0, cols = 0;
     getmaxyx(stdscr, rows, cols);
     OykTuiRect mr{};
-    oyk_tui_center_modal(rows, cols, 16, 72, &mr);
+    oyk_tui_center_modal(rows, cols, 19, 74, &mr);
     if (mr.w < 44 || mr.h < 12) {
-        set_status("OYK Amateur Radio Packet Node - GPL-3.0-or-later");
+        set_status("OYK NODE - GPL-3.0-or-later");
         return;
     }
     const int h = mr.h, w = mr.w, y = mr.top, x = mr.left;
@@ -2737,21 +2853,29 @@ void NcursesUI::modal_about() {
     keypad(win, TRUE);
     wtimeout(win, 250);
 
+    int scroll = 0;
     while (true) {
         if (external_stop_flag_ && external_stop_flag_->load()) break;
         werase(win);
-        draw_modal_frame(win, h, w, "About OYK Amateur Radio Packet Node", has_colors_, CP_BORDER);
+        draw_modal_frame(win, h, w, OYK_ABOUT_TITLE, has_colors_, CP_BORDER);
         NcursesTuiCtx actx{win, has_colors_};
         OykTuiBackend ab = make_ncurses_tui_backend(&actx);
         const OykTuiRect local_r{0, 0, h, w};
-        oyk_tui_draw_about_body(&ab, &local_r, "Platform: POSIX ncurses");
+        int overflow = 0;
+        oyk_tui_draw_about_body_notices(&ab, &local_r,
+                                        OYK_ABOUT_STD_CPP20,
+                                        OYK_ABOUT_RADIO_STD,
+                                        OYK_ABOUT_GW_ALL,
+                                        OYK_NOTICE_NONE,
+                                        scroll, &overflow);
         if (has_colors_) wattron(win, COLOR_PAIR(CP_BORDER));
         mvwaddch(win, h - 3, 0, ACS_LTEE);
         mvwhline(win, h - 3, 1, ACS_HLINE, w - 2);
         mvwaddch(win, h - 3, w - 1, ACS_RTEE);
         if (has_colors_) wattroff(win, COLOR_PAIR(CP_BORDER));
         const OykTuiButton abtns[1] = { { "Close", 1 } };
-        oyk_tui_draw_button_row(&ab, h - 2, 2, w - 4, abtns, 1, 0, "Enter / Esc / Q: Close");
+        oyk_tui_draw_button_row(&ab, h - 2, 2, w - 4, abtns, 1, 0,
+                                overflow ? "Up/Dn: Scroll | Enter/Esc/Q: Close" : "Enter / Esc / Q: Close");
         shadow.noutrefresh();
         wrefresh(win);
 
@@ -2765,6 +2889,8 @@ void NcursesUI::modal_about() {
             }
             continue;
         }
+        if (ch == KEY_UP && scroll > 0) { --scroll; continue; }
+        if (ch == KEY_DOWN && scroll < 8) { ++scroll; continue; }
         if (ch == 27 || ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == 'q' || ch == 'Q') {
             break;
         }
@@ -2871,9 +2997,10 @@ void NcursesUI::modal_settings(int initial_tab) {
     static const char* TAB_NAMES[8] = {
         "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Prn", "8:Thm"
     };
-    static const char* NODE_LABELS[10] = {
+    static const char* NODE_LABELS[11] = {
         "Node Callsign",
         "Node Alias",
+        "Terminal SSID (0-15)",
         "Welcome Message",
         "Info Message",
         "Allow Incoming (Default)",
@@ -2920,12 +3047,12 @@ void NcursesUI::modal_settings(int initial_tab) {
     };
 
     auto tab_item_count = [&](int t) -> int {
-        if (t == 0) return 10;
+        if (t == 0) return 11;
         if (t == 1) return 9;
         if (t == 2) return 6;
         if (t == 3) return static_cast<int>(draft.interfaces.size());
         if (t == 4) return static_cast<int>(draft.peers.size());
-        if (t == 7) return static_cast<int>(kThemeRoleCount);
+        if (t == 7) return has_colors_ ? static_cast<int>(kThemeRoleCount) : 0;
         return 6;
     };
 
@@ -2943,14 +3070,19 @@ void NcursesUI::modal_settings(int initial_tab) {
             switch (idx) {
                 case 0: return draft.callsign.str();
                 case 1: return draft.alias.valid() ? draft.alias.str() : "(none)";
-                case 2: return draft.welcome_text;
-                case 3: return draft.info_text;
-                case 4: return draft.accept_incoming_default ? "[ON]" : "[OFF]";
-                case 5: return node::learned_peer_policy_to_string(draft.learned_peer_policy);
-                case 6: return draft.new_user_welcome.empty() ? "(use default)" : draft.new_user_welcome;
-                case 7: return draft.interfaces_file;
-                case 8: return draft.peers_file;
-                case 9: return draft.themes_file;
+                case 2: {
+                    ax25::Callsign tc(draft.callsign.base(), draft.terminal_ssid);
+                    return std::to_string(static_cast<int>(draft.terminal_ssid)) +
+                           " (resolves: " + tc.str() + ")";
+                }
+                case 3: return draft.welcome_text;
+                case 4: return draft.info_text;
+                case 5: return draft.accept_incoming_default ? "[ON]" : "[OFF]";
+                case 6: return node::learned_peer_policy_to_string(draft.learned_peer_policy);
+                case 7: return draft.new_user_welcome.empty() ? "(use default)" : draft.new_user_welcome;
+                case 8: return draft.interfaces_file;
+                case 9: return draft.peers_file;
+                case 10: return draft.themes_file;
                 default: return "";
             }
         }
@@ -3019,7 +3151,7 @@ void NcursesUI::modal_settings(int initial_tab) {
     bool theme_previewed = false;
     std::string active_theme_name = normalized_port_theme_name(draft.theme_name, false);
     const int content_h = std::max(1, h - 8);
-    std::string feedback = "Config: " + (draft.source_path.empty() ? std::string("./node.cfg") : draft.source_path);
+    std::string feedback = "Edit settings, then press S or F2 to Save & Apply.";
 
     auto collect_theme_names = [&]() -> std::vector<std::string> {
         std::vector<std::string> names{"dark", "light"};
@@ -3094,21 +3226,25 @@ void NcursesUI::modal_settings(int initial_tab) {
         if (tab == 7) {
             const ThemeConfig pal = active_theme_palette();
             const int vis_rows = std::max(1, content_h - 2);
-            mvwprintw(win, 3, 2, "Theme  : < %-20.20s >  (%s)",
-                      active_theme_name.c_str(),
-                      is_builtin_theme_name(active_theme_name) ? "Built-in (not written)" : "Custom");
-            wattron(win, A_BOLD);
-            mvwaddnstr(win, 4, 2, clip("Role              Key            Color     Preview", w - 4).c_str(), w - 4);
-            wattroff(win, A_BOLD);
-            for (int i = 0; i < vis_rows && (theme_scroll + i) < static_cast<int>(kThemeRoleCount); ++i) {
-                const int idx = theme_scroll + i;
-                const bool is_sel = (idx == sel[7]);
-                const std::string hx = format_hex_rgb(pal.colors[static_cast<std::size_t>(idx)]);
-                if (is_sel) wattron(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
-                mvwprintw(win, 5 + i, 2, "%-16.16s  %-13.13s  %-8.8s",
-                          kThemeRoleLabels[idx], kThemeRoleKeys[idx], hx.c_str());
-                if (is_sel) wattroff(win, (has_colors_ ? COLOR_PAIR(CP_MENU_SEL) : A_REVERSE) | A_BOLD);
-                if (has_colors_) {
+            if (!has_colors_) {
+                const bool is_inv = (theme_to_lower(active_theme_name) == "light");
+                mvwprintw(win, 3, 2, "Theme  : < %-20.20s >",
+                          oyk_gui_theme_mono_label(is_inv ? 1 : 0, 1));
+                mvwaddnstr(win, 5, 2,
+                           "Monochrome / VT100 terminal: press Left/Right for Normal or Inverted.",
+                           w - 4);
+            } else {
+                mvwprintw(win, 3, 2, "Theme  : < %-20.20s >", active_theme_name.c_str());
+                wattron(win, A_BOLD);
+                mvwaddnstr(win, 4, 2, clip("Role                      Color     Preview", w - 4).c_str(), w - 4);
+                wattroff(win, A_BOLD);
+                for (int i = 0; i < vis_rows && (theme_scroll + i) < static_cast<int>(kThemeRoleCount); ++i) {
+                    const int idx = theme_scroll + i;
+                    const bool is_sel = (idx == sel[7]);
+                    const std::string hx = format_hex_rgb(pal.colors[static_cast<std::size_t>(idx)]);
+                    if (is_sel) wattron(win, COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
+                    mvwprintw(win, 5 + i, 2, "%-24.24s  %-8.8s", kThemeRoleLabels[idx], hx.c_str());
+                    if (is_sel) wattroff(win, COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
                     const int pair = CP_PREVIEW_BASE + i;
                     if (pair < COLOR_PAIRS) {
                         const uint32_t rgb = pal.colors[static_cast<std::size_t>(idx)];
@@ -3123,7 +3259,7 @@ void NcursesUI::modal_settings(int initial_tab) {
         } else if (tab != 3 && tab != 4) {
             for (int i = 0; i < cnt && i < content_h; ++i) {
                 std::string fval = tab_field_value(tab, i);
-                bool dim_inline = (tab == 0 && (i == 7 || i == 8) && fval.empty());
+                bool dim_inline = (tab == 0 && (i == 8 || i == 9) && fval.empty());
                 std::ostringstream row;
                 row << std::left << std::setw(25) << tab_field_label(tab, i)
                     << ": " << (dim_inline ? std::string() : fval);
@@ -3498,7 +3634,7 @@ void NcursesUI::modal_settings(int initial_tab) {
                 }
             } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
                 std::string hx = format_hex_rgb(pal.colors[static_cast<std::size_t>(sel[7])]);
-                if (prompt_edit(std::string(kThemeRoleKeys[sel[7]]) + " (#RRGGBB): ", hx, 16)) {
+                if (has_colors_ && prompt_edit(std::string(kThemeRoleLabels[sel[7]]) + " (#RRGGBB): ", hx, 16)) {
                     uint32_t new_rgb = 0;
                     if (!parse_hex_rgb(hx, new_rgb)) {
                         feedback = "Invalid hex color (use #RRGGBB).";
@@ -3517,7 +3653,7 @@ void NcursesUI::modal_settings(int initial_tab) {
                             }
                         }
                         apply_theme_preview();
-                        feedback = "Updated " + active_theme_name + " (" + kThemeRoleKeys[sel[7]] + ").";
+                        feedback = "Updated " + active_theme_name + " (" + kThemeRoleLabels[sel[7]] + ").";
                     }
                 }
             }
@@ -3526,8 +3662,8 @@ void NcursesUI::modal_settings(int initial_tab) {
 
         if (ch == '\n' || ch == '\r' || ch == KEY_ENTER || ch == ' ') {
             int f = sel[tab];
-            if (tab == 0 && f == 4) { draft.accept_incoming_default = !draft.accept_incoming_default; continue; }
-            if (tab == 0 && f == 5) {
+            if (tab == 0 && f == 5) { draft.accept_incoming_default = !draft.accept_incoming_default; continue; }
+            if (tab == 0 && f == 6) {
                 using LPP = radio::LearnedPeerPolicy;
                 if (draft.learned_peer_policy == LPP::None) draft.learned_peer_policy = LPP::Inbound;
                 else if (draft.learned_peer_policy == LPP::Inbound) draft.learned_peer_policy = LPP::Outbound;
@@ -3564,12 +3700,13 @@ void NcursesUI::modal_settings(int initial_tab) {
             if (tab == 0) {
                 if (f == 0) val = draft.callsign.str();
                 else if (f == 1) val = draft.alias.valid() ? draft.alias.str() : "";
-                else if (f == 2) val = draft.welcome_text;
-                else if (f == 3) val = draft.info_text;
-                else if (f == 6) val = draft.new_user_welcome;
-                else if (f == 7) val = draft.interfaces_file;
-                else if (f == 8) val = draft.peers_file;
-                else if (f == 9) val = draft.themes_file;
+                else if (f == 2) val = std::to_string(static_cast<int>(draft.terminal_ssid));
+                else if (f == 3) val = draft.welcome_text;
+                else if (f == 4) val = draft.info_text;
+                else if (f == 7) val = draft.new_user_welcome;
+                else if (f == 8) val = draft.interfaces_file;
+                else if (f == 9) val = draft.peers_file;
+                else if (f == 10) val = draft.themes_file;
             } else if (tab == 1) {
                 if (f == 1) val = std::to_string(static_cast<int>(draft.bbs.ssid));
                 else if (f == 2) val = draft.bbs.callsign.valid() ? draft.bbs.callsign.str() : "";
@@ -3609,25 +3746,27 @@ void NcursesUI::modal_settings(int initial_tab) {
                     else if (auto p = ax25::Callsign::parse(val)) draft.alias = *p;
                     else feedback = "Invalid alias '" + val + "'.";
                 } else if (f == 2) {
-                    draft.welcome_text = val;
+                    oyk_u8 sv = 0;
+                    if (!oyk_gui_parse_ssid_str(val.c_str(), &sv)) feedback = "SSID must be integer 0..15.";
+                    else draft.terminal_ssid = sv;
                 } else if (f == 3) {
+                    draft.welcome_text = val;
+                } else if (f == 4) {
                     draft.info_text = val;
-                } else if (f == 6) {
-                    draft.new_user_welcome = val;
                 } else if (f == 7) {
-                    draft.interfaces_file = val;
+                    draft.new_user_welcome = val;
                 } else if (f == 8) {
-                    draft.peers_file = val;
+                    draft.interfaces_file = val;
                 } else if (f == 9) {
+                    draft.peers_file = val;
+                } else if (f == 10) {
                     draft.themes_file = val;
                 }
             } else if (tab == 1) {
                 if (f == 1) {
-                    try {
-                        int sv = std::stoi(val);
-                        if (sv < 0 || sv > 15) feedback = "SSID must be 0..15.";
-                        else draft.bbs.ssid = static_cast<uint8_t>(sv);
-                    } catch (...) { feedback = "Invalid SSID number."; }
+                    oyk_u8 sv = 0;
+                    if (!oyk_gui_parse_ssid_str(val.c_str(), &sv)) feedback = "SSID must be integer 0..15.";
+                    else draft.bbs.ssid = sv;
                 } else if (f == 2) {
                     if (val.empty()) draft.bbs.callsign = ax25::Callsign{};
                     else if (auto p = node::NodeConfig::parse_callsign_with_default_ssid(val, draft.bbs.ssid)) draft.bbs.callsign = *p;
@@ -3645,11 +3784,9 @@ void NcursesUI::modal_settings(int initial_tab) {
                 }
             } else if (tab == 2) {
                 if (f == 1) {
-                    try {
-                        int sv = std::stoi(val);
-                        if (sv < 0 || sv > 15) feedback = "SSID must be 0..15.";
-                        else draft.chat.ssid = static_cast<uint8_t>(sv);
-                    } catch (...) { feedback = "Invalid SSID number."; }
+                    oyk_u8 sv = 0;
+                    if (!oyk_gui_parse_ssid_str(val.c_str(), &sv)) feedback = "SSID must be integer 0..15.";
+                    else draft.chat.ssid = sv;
                 } else if (f == 2) {
                     if (val.empty()) draft.chat.callsign = ax25::Callsign{};
                     else if (auto p = node::NodeConfig::parse_callsign_with_default_ssid(val, draft.chat.ssid)) draft.chat.callsign = *p;

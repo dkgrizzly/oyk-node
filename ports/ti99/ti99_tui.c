@@ -73,10 +73,8 @@ static void render_main_console(Ti99VdpState *vdp, const Ti99App *app)
     }
     ti99_vdp_puts(vdp, 0, 0, line, 0x1FU);
 
-    snprintf(line, sizeof(line), "%s (%s) | %s",
-             app->node.cfg.callsign, app->node.cfg.alias,
-             wide ? (app->node.cfg.allow_incoming ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]")
-                  : (app->node.cfg.allow_incoming ? "[IN:ALLOW]" : "[IN:DENY]"));
+    snprintf(line, sizeof(line), "%s: %s (%s) | TI-99/4A",
+             OYK_PRODUCT_NAME, app->node.cfg.callsign, app->node.cfg.alias);
     ti99_vdp_puts(vdp, 1, 1, line, 0xF1U);
 
     if (wide) {
@@ -129,9 +127,23 @@ static void render_main_console(Ti99VdpState *vdp, const Ti99App *app)
             ti99_vdp_puts(vdp, 20, 2, app->node.logs[app->node.log_count - 1], 0xF4U);
         }
     }
-    ti99_vdp_puts(vdp, (int)vdp->rows - 1, 1,
-                  wide ? "SAMS:1MB  TIPI:OK  RS232:OK  Q:Exit" : "SAMS:1M TIPI:OK Q:Exit",
-                  0x1FU);
+    {
+        const char *st_txt = (app->node.status_level >= 2U) ? "Error!"
+                           : ((app->node.status_level == 1U) ? "Warning!" : "Ready.");
+        uint8_t st_attr = (app->node.status_level >= 2U) ? 0xF6U
+                        : ((app->node.status_level == 1U) ? 0x1BU : 0x1FU);
+        const char *inc = wide
+            ? (app->node.cfg.allow_incoming ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]")
+            : (app->node.cfg.allow_incoming ? "[IN:ALLOW]" : "[IN:DENY]");
+        uint8_t inc_attr = app->node.cfg.allow_incoming ? 0xFCU : 0xF6U;
+        int inc_col = cols - (int)strlen(inc) - 1;
+        if (inc_col < 1) inc_col = 1;
+        ti99_vdp_puts(vdp, (int)vdp->rows - 1, 1, st_txt, st_attr);
+        if (wide) {
+            ti99_vdp_puts(vdp, (int)vdp->rows - 1, 12, "SAMS:1MB  TIPI:OK  RS232:OK", 0x1FU);
+        }
+        ti99_vdp_puts(vdp, (int)vdp->rows - 1, inc_col, inc, inc_attr);
+    }
 }
 
 static void render_local_terminal(Ti99VdpState *vdp, const Ti99App *app)
@@ -170,14 +182,13 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
 
     if (app->screen == TI99_SCR_MENU) {
         draw_box(vdp, 1, 1, 11, wide ? 30 : 28, NULL, 0xF1U, 0);
-        ti99_vdp_puts(vdp, 2, 3, "[S] Node Settings", 0xF1U);
-        ti99_vdp_puts(vdp, 3, 3, "[A] Add Interface", 0xF1U);
-        ti99_vdp_puts(vdp, 4, 3, "[B] Ban Callsign", 0xF1U);
-        ti99_vdp_puts(vdp, 5, 3, "[T] Local Terminal", 0xF1U);
-        ti99_vdp_puts(vdp, 6, 3, "[K] Terminate Conn", 0xF1U);
-        ti99_vdp_puts(vdp, 7, 3, "[F] File Manager", 0xF1U);
-        ti99_vdp_puts(vdp, 8, 3, "[?] About OYK Node", 0xF1U);
-        ti99_vdp_puts(vdp, 9, 3, "[Q] Exit Node", 0xF1U);
+        ti99_vdp_puts(vdp, 2, 3, "[S] Settings...", 0xF1U);
+        ti99_vdp_puts(vdp, 3, 3, "[A] Add Interface...", 0xF1U);
+        ti99_vdp_puts(vdp, 4, 3, "[B] Kick / Ban Users...", 0xF1U);
+        ti99_vdp_puts(vdp, 5, 3, "[T] Local Terminal...", 0xF1U);
+        ti99_vdp_puts(vdp, 6, 3, "[F] Manage Files Area...", 0xF1U);
+        ti99_vdp_puts(vdp, 7, 3, "[?] About OYK NODE...", 0xF1U);
+        ti99_vdp_puts(vdp, 8, 3, "[Q] Exit Node", 0xF1U);
         return;
     }
 
@@ -201,7 +212,8 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
             snprintf(buf, sizeof(buf), "Callsign: %s  Alias: %s",
                      app->node.cfg.callsign, app->node.cfg.alias);
             ti99_vdp_puts(vdp, mr + 4, mc + 2, buf, 0xF1U);
-            snprintf(buf, sizeof(buf), "T1: %us   N2: %u   SAMS: 1MB",
+            snprintf(buf, sizeof(buf), "Term SSID: %u   T1: %us   N2: %u",
+                     (unsigned)app->node.cfg.terminal_ssid,
                      (unsigned)app->node.cfg.t1_sec, (unsigned)app->node.cfg.n2_retries);
             ti99_vdp_puts(vdp, mr + 6, mc + 2, buf, 0xF1U);
         } else if (app->screen == TI99_SCR_SETTINGS_BBS) {
@@ -233,8 +245,8 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         } else {
             snprintf(buf, sizeof(buf), "Theme: < %s >", app->node.cfg.theme_name);
             ti99_vdp_puts(vdp, mr + 4, mc + 2, buf, 0xF1U);
-            ti99_vdp_puts(vdp, mr + 6, mc + 2, "Role / Key / Color / Preview", 0xF1U);
-            ti99_vdp_puts(vdp, mr + 7, mc + 2, "Desktop / Bg / VDP Blue / [####]", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 6, mc + 2, "Role              Color     Preview", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 7, mc + 2, "Background        #0000A8   [####]", 0xF1U);
         }
         draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
         ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Save ]  [ Cancel ]", 0xF1U);
@@ -280,23 +292,79 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Save ]  [ Cancel ]", 0xF1U);
         break;
 
-    case TI99_SCR_TERMINATE:
-        ti99_vdp_puts(vdp, mr + 2, mc + 2, "ID    Callsign    Port       State", 0xF1U);
-        for (i = 0; i < (int)app->node.session_count && i < 6; ++i) {
-            snprintf(buf, sizeof(buf), "%-5u %-11s %-10s %s",
-                     (unsigned)app->node.sessions[i].id,
-                     app->node.sessions[i].callsign,
-                     app->node.sessions[i].port_name,
-                     app->node.sessions[i].state);
-            ti99_vdp_puts(vdp, mr + 3 + i, mc + 2, buf, 0xF1U);
+    case TI99_SCR_BANS:
+        ti99_vdp_puts(vdp, mr + 2, mc + 2, "Callsign   Type  Reason", 0xF1U);
+        if (app->node.ban_count == 0) {
+            ti99_vdp_puts(vdp, mr + 4, mc + 2, "(no active bans)", 0xF1U);
+        } else {
+            for (i = 0; i < (int)app->node.ban_count && i < 6; ++i) {
+                snprintf(buf, sizeof(buf), "%-10s %-5s %.22s",
+                         app->node.bans[i].callsign,
+                         app->node.bans[i].hard ? "HARD" : "SOFT",
+                         app->node.bans[i].reason);
+                ti99_vdp_puts(vdp, mr + 3 + i, mc + 2, buf, 0xF1U);
+            }
         }
         draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
-        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Disconnect ]  [ Cancel ]", 0xF1U);
+        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2,
+                      wide ? "[ Unban ]  [ Kick... ]  [ Ban... ]  [ Close ]"
+                           : "[Unban] [Kick] [Ban] [Close]",
+                      0xF1U);
+        break;
+
+    case TI99_SCR_KICK:
+    case TI99_SCR_TERMINATE:
+        ti99_vdp_puts(vdp, mr + 2, mc + 2, "Callsign: __________", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 4, mc + 2, "Callsign       Since", 0xF1U);
+        {
+            int row_u = 0;
+            for (i = 0; i < (int)app->node.session_count && row_u < 5; ++i) {
+                if (app->node.sessions[i].is_local || app->node.sessions[i].is_outbound) continue;
+                snprintf(buf, sizeof(buf), "%-14s %s",
+                         app->node.sessions[i].callsign,
+                         app->node.sessions[i].since_hms);
+                ti99_vdp_puts(vdp, mr + 5 + row_u, mc + 2, buf, 0xF1U);
+                ++row_u;
+            }
+        }
+        ti99_vdp_puts(vdp, mr + 11, mc + 2, "Reason: KICKED BY OPERATOR", 0xF1U);
+        draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
+        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Kick ]  [ Cancel ]", 0xF1U);
         break;
 
     case TI99_SCR_BAN:
-        ti99_vdp_puts(vdp, mr + 2, mc + 2, "Callsign: __________  Type: Soft/Hard", 0xF1U);
-        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Ban ]  [ Unban ]  [ Close ]", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 2, mc + 2, "Callsign: __________", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 4, mc + 2, "Callsign       Since", 0xF1U);
+        {
+            int row_u = 0;
+            for (i = 0; i < (int)app->node.session_count && row_u < 4; ++i) {
+                if (app->node.sessions[i].is_local || app->node.sessions[i].is_outbound) continue;
+                snprintf(buf, sizeof(buf), "%-14s %s",
+                         app->node.sessions[i].callsign,
+                         app->node.sessions[i].since_hms);
+                ti99_vdp_puts(vdp, mr + 5 + row_u, mc + 2, buf, 0xF1U);
+                ++row_u;
+            }
+        }
+        ti99_vdp_puts(vdp, mr + 10, mc + 2, "Reason: BANNED BY OPERATOR", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 11, mc + 2, "Type: < Soft >  Dur: permanent", 0xF1U);
+        draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
+        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Ban ]  [ Cancel ]", 0xF1U);
+        break;
+
+    case TI99_SCR_YAPP_UPLOAD:
+        ti99_vdp_puts(vdp, mr + 2, mc + 2, "Source Path: files/", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 4, mc + 2, OYK_FIXTURE_YAPP_UP_PATH " (24 KB)", 0xF1U);
+        draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
+        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Upload ]  [ Cancel ]", 0xF1U);
+        break;
+
+    case TI99_SCR_YAPP_DOWNLOAD:
+        ti99_vdp_puts(vdp, mr + 2, mc + 2, "File: " OYK_FIXTURE_YAPP_DN_FILE, 0xF1U);
+        ti99_vdp_puts(vdp, mr + 4, mc + 2, "Progress: [################........] 64%", 0xF1U);
+        ti99_vdp_puts(vdp, mr + 6, mc + 2, "Bytes: 1200 / 1875 bytes", 0xF1U);
+        draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
+        ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Cancel ]", 0xF1U);
         break;
 
     case TI99_SCR_EXIT:
@@ -337,12 +405,18 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
             ti99_vdp_puts(vdp, mr + 2 + i, mc + 2, kTi99LogoAscii[i], 0xF1U);
         }
         if (wide) {
-            ti99_vdp_puts(vdp, mr + 3, mc + 19, "OYK Packet Node (TI-99/4A)", 0xF1U);
-            ti99_vdp_puts(vdp, mr + 5, mc + 19, "TMS9900 + SAMS 1MB + TIPI + F18A", 0xF1U);
-            ti99_vdp_puts(vdp, mr + 7, mc + 19, "GPL-3.0-or-later (C) KR4OYK", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 2, mc + 19, OYK_ABOUT_LINE1, 0xF1U);
+            ti99_vdp_puts(vdp, mr + 3, mc + 19, OYK_ABOUT_STD_C99, 0xF1U);
+            ti99_vdp_puts(vdp, mr + 4, mc + 19, OYK_ABOUT_MODULES, 0xF1U);
+            ti99_vdp_puts(vdp, mr + 5, mc + 19, "Radio: AX.25, KISS, AXUDP, AXIP", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 6, mc + 19, OYK_ABOUT_DATA_PROTO, 0xF1U);
+            ti99_vdp_puts(vdp, mr + 7, mc + 19, "Gateways: TIPI TCP/UDP, RS232", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 8, mc + 19, OYK_ABOUT_COPYRIGHT, 0xF1U);
+            ti99_vdp_puts(vdp, mr + 9, mc + 19, OYK_ABOUT_LICENSE, 0xF1U);
         } else {
-            ti99_vdp_puts(vdp, mr + 13, mc + 2, "OYK Packet Node TI-99/4A", 0xF1U);
+            ti99_vdp_puts(vdp, mr + 13, mc + 2, OYK_PRODUCT_NAME " TI-99/4A", 0xF1U);
         }
+        draw_hsep(vdp, mr + mh - 3, mc, mw, 0xF1U);
         ti99_vdp_puts(vdp, mr + mh - 2, mc + 2, "[ Close ]", 0xF1U);
         break;
 

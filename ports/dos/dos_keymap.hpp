@@ -52,7 +52,6 @@ inline int oyk_dos_map_menu_key(int ch, int ext) {
     if (ch == 'f' || ch == 'F') return OYK_DACT_FILES;
     if (ch == 'r' || ch == 'R') return OYK_DACT_RIG;
     if (ch == 's' || ch == 'S') return OYK_DACT_SETTINGS;
-    if (ch == 't' || ch == 'T') return OYK_DACT_TERMINATE;
     if (ch == 'b' || ch == 'B') return OYK_DACT_BAN;
     if (ch == '?')              return OYK_DACT_ABOUT;
     if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') return OYK_DACT_EXIT;

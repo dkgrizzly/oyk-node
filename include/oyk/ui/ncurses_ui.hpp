@@ -43,8 +43,11 @@ private:
     bool has_active_terminal() const;
     void close_terminal_session();
     bool modal_file_selector(const std::string& title, std::string& selected_path_out);
-    void modal_terminate_connection();
-    void modal_ban_callsign();
+    void modal_bans();
+    void modal_kick_ban_picker(bool is_ban);
+    void modal_yapp_download_progress(const std::string& filename,
+                                      uint64_t bytes_rx,
+                                      uint64_t total_bytes);
     void modal_approve_incoming_files();
     void modal_rig_control();
     void modal_about();

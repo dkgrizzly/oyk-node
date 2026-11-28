@@ -188,16 +188,25 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
                 OYK_TUI_STYLE_BORDER, OYK_TUI_STYLE_BG, 1);
     bk->put_text(bk->ctx, cl.log_box.top, cl.log_box.left + 2, 21, OYK_TUI_STYLE_TITLE,
                  " Node Activity Log ");
-    oyk_tui_draw_status_bar(bk, cl.status_row, cols, "OS/2 2.0+ VIO | Ctrl-N:Menu  Tab/F9:Term  Esc:Close");
+    oyk_tui_draw_status_bar_ex(bk, cl.status_row, cols, OYK_STATUS_READY,
+                               "Ready.  Ctrl-N:Menu  Tab/F9:Term",
+                               node->accept_incoming(), 0);
 
     if (screen_id == OYK_SCR_MENU) {
-        OykTuiRect mr = { 1, 1, 12, 30 };
-        static const char* const items[4] = { "Settings", "Terminal", "Files", "About" };
+        OykTuiRect mr = { 1, 1, 13, 32 };
+        static const char* const items[4] = {
+            "[S] Settings...", "[T] Local Terminal...", "[B] Kick / Ban Users...", "[?] About OYK NODE..."
+        };
         static const int irows[4] = { 2, 3, 4, 5 };
         static const int srows[1] = { 6 };
         oyk_tui_draw_dropdown_menu(bk, &mr, items, irows, 4, srows, 1, 0);
     } else if (screen_id == OYK_SCR_ABOUT) {
-        oyk_tui_draw_about_modal(bk, rows, cols, "OS/2 2.0+ 32-bit VIO Console");
+        oyk_tui_draw_about_modal_notices(bk, rows, cols,
+                                         OYK_ABOUT_STD_CPP98,
+                                         OYK_ABOUT_RADIO_STD,
+                                         OYK_ABOUT_GW_NONE,
+                                         OYK_NOTICE_NONE,
+                                         0, 1);
     } else if (screen_id == OYK_SCR_FILES) {
         OykGuiFileMgr fm;
         oyk_gui_filemgr_init(&fm, "incoming", "files");
@@ -216,21 +225,43 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
             const int active_tab = (screen_id == OYK_SCR_THEME) ? 7 : settings_tab;
             oyk_tui_draw_tabs(bk, r.top + 1, r.left + 2, r.w - 4, tabs, 8, active_tab);
             bk->put_hdiv(bk->ctx, r.top + 2, r.left, r.w, OYK_TUI_STYLE_DLG_BORDER);
-            if (active_tab == 7) {
+            if (active_tab == 0) {
                 bk->put_text(bk->ctx, r.top + 4, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_FILL,
-                             "Role / Key / Color / Preview");
+                             "Node Callsign / Alias / Term SSID (0-15)");
+            } else if (active_tab == 7) {
+                bk->put_text(bk->ctx, r.top + 4, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_FILL,
+                             "Role                      Color     Preview");
             }
         } else if (screen_id == OYK_SCR_ADD_IFACE) {
             char sb[32];
             sprintf(sb, "Step %d: Wizard", wiz_step + 1);
             bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_FILL, sb);
-        } else if (screen_id == OYK_SCR_TERMINATE) {
+        } else if (screen_id == OYK_SCR_BANS) {
             bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_LIST_HDR,
-                         "ID    Callsign    Port       State");
+                         "Callsign     Lift At       Reason");
+        } else if (screen_id == OYK_SCR_KICK || screen_id == OYK_SCR_TERMINATE ||
+                   screen_id == OYK_SCR_BAN) {
+            bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_LIST_HDR,
+                         "Callsign      Since");
+            bk->put_text(bk->ctx, r.top + 6, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_INPUT,
+                         "Callsign: ");
+        } else if (screen_id == OYK_SCR_YAPP_UPLOAD) {
+            bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_LIST_HDR,
+                         "Select file: " OYK_FIXTURE_YAPP_UP_PATH);
+        } else if (screen_id == OYK_SCR_YAPP_DOWNLOAD) {
+            bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_FILL,
+                         "Receiving " OYK_FIXTURE_YAPP_DN_FILE " [64%]");
         }
-        static const OykTuiButton btns[2] = { { "OK", 1 }, { "Cancel", 1 } };
-        oyk_tui_draw_button_row(bk, r.top + r.h - 2, r.left + 2, r.w - 4, btns, 2, 0, NULL);
-        oyk_tui_draw_modal_footer(bk, &r, "Ready", "Esc:Close");
+        if (screen_id == OYK_SCR_BANS) {
+            static const OykTuiButton btns[4] = {
+                { "Unban", 1 }, { "Kick...", 1 }, { "Ban...", 1 }, { "Close", 1 }
+            };
+            oyk_tui_draw_button_row(bk, r.top + r.h - 2, r.left + 2, r.w - 4, btns, 4, 0, NULL);
+        } else {
+            static const OykTuiButton btns[2] = { { "OK", 1 }, { "Cancel", 1 } };
+            oyk_tui_draw_button_row(bk, r.top + r.h - 2, r.left + 2, r.w - 4, btns, 2, 0, NULL);
+        }
+        oyk_tui_draw_modal_footer(bk, &r, OYK_STATUS_TEXT_READY, "Esc:Close");
     }
     bk->present(bk->ctx);
 }
@@ -249,6 +280,7 @@ static int os2_console_handle_key(int key, int* screen_id, int* settings_tab) {
         if (ch == 's') { *screen_id = OYK_SCR_SETTINGS; *settings_tab = 0; return 0; }
         if (ch == 't') { *screen_id = OYK_SCR_TERMINAL; return 0; }
         if (ch == 'f') { *screen_id = OYK_SCR_FILES; return 0; }
+        if (ch == 'b') { *screen_id = OYK_SCR_BANS; return 0; }
         if (ch == '?') { *screen_id = OYK_SCR_ABOUT; return 0; }
         if (ch == 'q' || ch == 'x') { *screen_id = OYK_SCR_EXIT_PEERS; return 0; }
         return -1;
@@ -300,28 +332,32 @@ static int run_os2_console_selftest() {
     if (node->init(cfg, NULL, NULL, err, sizeof(err)) != 1) {
         ++fail;
     } else {
-        static const int screens[23] = {
+        static const int screens[26] = {
             OYK_SCR_MAIN, OYK_SCR_MENU,
             OYK_SCR_SETTINGS, OYK_SCR_SETTINGS, OYK_SCR_SETTINGS, OYK_SCR_SETTINGS,
             OYK_SCR_PEERS, OYK_SCR_RIG, OYK_SCR_SETTINGS,
             OYK_SCR_ADD_IFACE, OYK_SCR_ADD_IFACE, OYK_SCR_ADD_IFACE, OYK_SCR_ADD_IFACE,
-            OYK_SCR_EDIT_IFACE, OYK_SCR_EDIT_PEER, OYK_SCR_TERMINATE, OYK_SCR_BAN,
+            OYK_SCR_EDIT_IFACE, OYK_SCR_EDIT_PEER, OYK_SCR_BANS, OYK_SCR_KICK, OYK_SCR_BAN,
             OYK_SCR_EXIT_PEERS, OYK_SCR_THEME, OYK_SCR_TERMINAL, OYK_SCR_TERM_HELP,
-            OYK_SCR_FILES, OYK_SCR_ABOUT
+            OYK_SCR_FILES, OYK_SCR_YAPP_UPLOAD, OYK_SCR_YAPP_DOWNLOAD, OYK_SCR_ABOUT
         };
-        static const int tabs[23] = {
+        static const int tabs[26] = {
             0, 0, 0, 1, 2, 3, 4, 5, 6,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         };
-        static const int steps[23] = {
+        static const int steps[26] = {
             0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         };
-        for (int i = 0; i < 23; ++i) {
+        for (int i = 0; i < 26; ++i) {
             render_os2_console_screen(&bk, node, screens[i], tabs[i], steps[i]);
+            if (screens[i] == OYK_SCR_MAIN && (!buf_contains(buf, "Ready.") || !buf_contains(buf, "[INCOMING: ALLOW]"))) ++fail;
             if (screens[i] == OYK_SCR_ABOUT && !buf_contains(buf, "O Y K")) ++fail;
             if (screens[i] == OYK_SCR_TERMINAL && !buf_contains(buf, "Ctrl-A Z:Help")) ++fail;
-            if (screens[i] == OYK_SCR_TERMINATE && !buf_contains(buf, "Callsign")) ++fail;
+            if (screens[i] == OYK_SCR_BANS && !buf_contains(buf, "Existing Bans")) ++fail;
+            if (screens[i] == OYK_SCR_KICK && !buf_contains(buf, "Since")) ++fail;
+            if (screens[i] == OYK_SCR_YAPP_UPLOAD && !buf_contains(buf, "YAPP Upload")) ++fail;
+            if (screens[i] == OYK_SCR_YAPP_DOWNLOAD && !buf_contains(buf, "64%")) ++fail;
         }
         /* Hotkey & modal preemption checks */
         {

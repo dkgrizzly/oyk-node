@@ -235,8 +235,6 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
     char call_s[16];
     char alias_s[16];
     char banner[140];
-    const char *pill;
-    int plen;
     int top_h;
     int conn_h;
     int left_w;
@@ -253,21 +251,13 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
     oyk_sysv_canvas_put_text(cv, 0, 1, 6, OYK_SYSV_ST_MENU_SEL, " Node ");
     oyk_sysv_canvas_put_text(cv, 0, cv->cols - 27, 26, OYK_SYSV_ST_MENU_BAR, "Tab/F9:Term  Ctrl-N:Menu ");
 
-    /* Row 1: Status banner + [INCOMING: ALLOW/DENY] */
+    /* Row 1: Status banner (incoming pill lives in bottom-right status bar) */
     oyk_sysv_format_callsign(&n->cfg.callsign, call_s, sizeof(call_s));
     oyk_sysv_format_callsign(&n->cfg.alias, alias_s, sizeof(alias_s));
-    pill = oyk_sysv_format_incoming_pill(n->cfg.accept_incoming, 0);
-    plen = (int)strlen(pill) + 2;
     oyk_sysv_format_console_header(call_s, alias_s, n->uptime_sec,
                                    oyk_sysv_node_active_conn_count(n),
-                                   n->cfg.accept_incoming, 1, banner, sizeof(banner));
-    oyk_sysv_canvas_put_text(cv, 1, 0, cv->cols - plen, OYK_SYSV_ST_HEADER, banner);
-    {
-        char pbuf[24];
-        sprintf(pbuf, " %s ", pill);
-        oyk_sysv_canvas_put_text(cv, 1, cv->cols - (int)strlen(pbuf), (int)strlen(pbuf),
-                                 n->cfg.accept_incoming ? OYK_SYSV_ST_ALLOW : OYK_SYSV_ST_DENY, pbuf);
-    }
+                                   n->cfg.accept_incoming, 0, banner, sizeof(banner));
+    oyk_sysv_canvas_put_text(cv, 1, 0, cv->cols, OYK_SYSV_ST_HEADER, banner);
 
     top_h = (cv->rows >= 30) ? 8 : 7;
     conn_h = (cv->rows >= 30) ? 7 : 6;
@@ -332,9 +322,29 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
                                  OYK_SYSV_ST_NORMAL, n->logs[i]);
     }
 
-    /* Bottom status bar */
-    oyk_sysv_canvas_put_text(cv, cv->rows - 1, 0, cv->cols, OYK_SYSV_ST_STATUS,
-                             "Ctrl-N/F10:Node Menu   Tab/F9:Local Terminal   Esc:Close Dialog");
+    /* Bottom status bar: severity indicator left, hints middle, [INCOMING: ALLOW/DENY] right */
+    {
+        const char *stxt;
+        const char *rpill;
+        char pbuf[24];
+        int st_style;
+        int slen;
+        int rp_len;
+        stxt = oyk_sysv_status_text(n);
+        st_style = (n->status_level >= OYK_STATUS_ERROR) ? OYK_SYSV_ST_DENY
+                 : ((n->status_level == OYK_STATUS_WARN) ? OYK_SYSV_ST_WARN : OYK_SYSV_ST_STATUS);
+        slen = (int)strlen(stxt);
+        rpill = oyk_sysv_format_incoming_pill(n->cfg.accept_incoming, 0);
+        sprintf(pbuf, " %s ", rpill);
+        rp_len = (int)strlen(pbuf);
+        oyk_sysv_canvas_put_text(cv, cv->rows - 1, 0, cv->cols, OYK_SYSV_ST_STATUS, "");
+        oyk_sysv_canvas_put_text(cv, cv->rows - 1, 1, slen, st_style, stxt);
+        oyk_sysv_canvas_put_text(cv, cv->rows - 1, 2 + slen,
+                                 cv->cols - rp_len - slen - 3, OYK_SYSV_ST_STATUS,
+                                 " Ctrl-N/F10:Menu  Tab/F9:Terminal  Esc:Close");
+        oyk_sysv_canvas_put_text(cv, cv->rows - 1, cv->cols - rp_len, rp_len,
+                                 n->cfg.accept_incoming ? OYK_SYSV_ST_ALLOW : OYK_SYSV_ST_DENY, pbuf);
+    }
 }
 
 static void draw_dropdown_menu(OykSysvCanvas *cv, const OykSysvApp *app) {
@@ -398,7 +408,8 @@ static void draw_settings_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         sprintf(buf, "Callsign: %-12s  Alias: %s", call_s, alias_s);
         oyk_sysv_canvas_put_text(cv, r.top + 4, r.left + 3, r.w - 6,
                                  (app->settings_row == 0) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL, buf);
-        sprintf(buf, "Accept Incoming: [%c]    Platform: %s",
+        sprintf(buf, "Term SSID (0-15): %-2u   Accept Incoming: [%c]  %s",
+                (unsigned int)cfg->terminal_ssid,
                 cfg->accept_incoming ? 'X' : ' ', app->node.platform_label);
         oyk_sysv_canvas_put_text(cv, r.top + 6, r.left + 3, r.w - 6,
                                  (app->settings_row == 1) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL, buf);
@@ -462,14 +473,13 @@ static void draw_settings_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
     } else {
         OykSysvThemeConfig pal;
         oyk_sysv_theme_resolve(&app->theme_ctrl, &pal);
-        sprintf(buf, "Active Theme: < %s >   (Space/Enter to cycle preset)", pal.name);
+        sprintf(buf, "Active Theme: < %s >", pal.name);
         oyk_sysv_canvas_put_text(cv, r.top + 4, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_SEL, buf);
         oyk_sysv_canvas_put_text(cv, r.top + 6, r.left + 3, r.w - 6, OYK_SYSV_ST_LIST_HDR,
-                                 "Role          Key         Color    Preview");
+                                 "Role                      Color     Preview");
         for (i = 0; i < 8 && i < OYK_SYSV_THEME_COLOR_COUNT; ++i) {
-            sprintf(buf, "%-13s %-11s #%06lX",
+            sprintf(buf, "%-25s #%06lX",
                     oyk_sysv_theme_role_name(i),
-                    oyk_sysv_theme_role_key(i),
                     (unsigned long)(pal.colors[i] & 0xFFFFFFUL));
             oyk_sysv_canvas_put_text(cv, r.top + 7 + i, r.left + 3, r.w - 14, OYK_SYSV_ST_DLG_FILL, buf);
             oyk_sysv_canvas_put_text(cv, r.top + 7 + i, r.left + r.w - 11, 6,
@@ -541,7 +551,7 @@ static void draw_terminal_view(OykSysvCanvas *cv, const OykSysvApp *app) {
     hotkey_row = cv->rows - 2;
     input_row = cv->rows - 1;
     oyk_sysv_canvas_clear(cv, OYK_SYSV_ST_BG);
-    sprintf(hdr, " OYK Local Packet Terminal (YAPP) | %s", app->term_status);
+    sprintf(hdr, " %s (YAPP) | %s", OYK_TERMINAL_TITLE, app->term_status);
     oyk_sysv_canvas_put_text(cv, hdr_row, 0, cv->cols, OYK_SYSV_ST_HEADER, hdr);
     /* Borderless full-width viewport without any inner frame */
     for (i = 0; i < app->term_line_count && (1 + i) < hotkey_row; ++i) {
@@ -617,23 +627,72 @@ static void draw_about_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
     OykSysvRect r;
     int i;
     int tx;
+    int maxw;
     TuiBtn btn;
-    center_modal(cv->rows, cv->cols, 16, 68, &r);
-    draw_modal(cv, &r, "About OYK Amateur Radio Packet Node", 1);
+    center_modal(cv->rows, cv->cols, 18, 74, &r);
+    draw_modal(cv, &r, OYK_ABOUT_TITLE, 1);
     for (i = 0; i < OYK_SYSV_LOGO_ASCII_ROWS && i < 10; ++i) {
         oyk_sysv_canvas_put_text(cv, r.top + 2 + i, r.left + 2, 16,
                                  OYK_SYSV_ST_OK, kOykSysvLogoAscii[i]);
     }
     tx = r.left + 20;
-    oyk_sysv_canvas_put_text(cv, r.top + 2, tx, r.w - 22, OYK_SYSV_ST_TITLE, "OYK Amateur Radio Packet Node");
-    oyk_sysv_canvas_put_text(cv, r.top + 4, tx, r.w - 22, OYK_SYSV_ST_DLG_FILL, app->node.platform_label);
-    oyk_sysv_canvas_put_text(cv, r.top + 6, tx, r.w - 22, OYK_SYSV_ST_DLG_FILL, "AX.25 / KISS / AXUDP / AXIP / Telnet");
-    oyk_sysv_canvas_put_text(cv, r.top + 8, tx, r.w - 22, OYK_SYSV_ST_DLG_FILL, "Copyright (C) 2026 KR4OYK - David Kuder");
-    oyk_sysv_canvas_put_text(cv, r.top + 9, tx, r.w - 22, OYK_SYSV_ST_DLG_FILL, "License: GPL-3.0-or-later");
+    maxw = r.w - 22;
+    oyk_sysv_canvas_put_text(cv, r.top + 2, tx, maxw, OYK_SYSV_ST_TITLE, OYK_ABOUT_LINE1);
+    oyk_sysv_canvas_put_text(cv, r.top + 3, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_STD_C89);
+    oyk_sysv_canvas_put_text(cv, r.top + 4, tx, maxw, OYK_SYSV_ST_DLG_FILL, app->node.platform_label);
+    oyk_sysv_canvas_put_text(cv, r.top + 6, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_MODULES);
+    oyk_sysv_canvas_put_text(cv, r.top + 7, tx, maxw, OYK_SYSV_ST_DLG_FILL, "Radio: AX.25, KISS, AXUDP, AXIP, Telnet");
+    oyk_sysv_canvas_put_text(cv, r.top + 8, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_DATA_PROTO);
+    oyk_sysv_canvas_put_text(cv, r.top + 9, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_GW_NONE);
+    oyk_sysv_canvas_put_text(cv, r.top + 11, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_COPYRIGHT);
+    oyk_sysv_canvas_put_text(cv, r.top + 12, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_LICENSE);
+    oyk_sysv_canvas_put_text(cv, r.top + 13, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_NOTICE_NONE);
     oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
     btn.label = "OK";
     btn.enabled = 1;
-    draw_btn_row(cv, r.top + r.h - 2, tx, r.w - 22, &btn, 1, 0);
+    draw_btn_row(cv, r.top + r.h - 2, tx, maxw, &btn, 1, 0);
+}
+
+static int kb_toupper(int ch) {
+    return (ch >= 'a' && ch <= 'z') ? (ch - ('a' - 'A')) : ch;
+}
+
+static void kb_base_call(const char *src, char *dst, size_t cap) {
+    size_t i;
+    if (!dst || cap == 0U) return;
+    i = 0U;
+    if (src) {
+        while (src[i] && src[i] != '-' && i + 1U < cap) {
+            dst[i] = src[i];
+            ++i;
+        }
+    }
+    dst[i] = '\0';
+}
+
+static int kb_collect_users(const OykSysvNode *node, int *out_idxs, int max_u) {
+    int i;
+    int cnt;
+    cnt = 0;
+    if (!node || !out_idxs) return 0;
+    for (i = 0; i < OYK_SYSV_MAX_SESSIONS && cnt < max_u; ++i) {
+        if (node->sessions[i].state == 2 &&
+            !node->sessions[i].is_local_term &&
+            !node->sessions[i].is_outbound) {
+            out_idxs[cnt++] = i;
+        }
+    }
+    return cnt;
+}
+
+static int kb_starts_with_ci(const char *hay, const char *pfx) {
+    size_t i;
+    if (!hay || !pfx) return 0;
+    for (i = 0U; pfx[i]; ++i) {
+        if (!hay[i]) return 0;
+        if (kb_toupper((unsigned char)hay[i]) != kb_toupper((unsigned char)pfx[i])) return 0;
+    }
+    return 1;
 }
 
 static void draw_simple_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
@@ -671,34 +730,13 @@ static void draw_simple_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         btns[0].label = "Save"; btns[0].enabled = 1;
         btns[1].label = "Cancel"; btns[1].enabled = 1;
         draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 2, 0);
-    } else if (app->screen == OYK_SYSV_SCR_TERMINATE) {
-        TuiBtn btns[2];
-        center_modal(cv->rows, cv->cols, 13, 62, &r);
-        draw_modal(cv, &r, "Terminate Active Connection", 1);
-        oyk_sysv_canvas_put_text(cv, r.top + 2, r.left + 3, r.w - 6, OYK_SYSV_ST_LIST_HDR,
-                                 "ID    Callsign    Port       State");
-        for (i = 0; i < OYK_SYSV_MAX_SESSIONS && i < 4; ++i) {
-            if (app->node.sessions[i].state == 2) {
-                sprintf(buf, "%-5lu %-11.11s %-10.10s CONNECTED",
-                        (unsigned long)app->node.sessions[i].id,
-                        app->node.sessions[i].callsign,
-                        app->node.sessions[i].port_id);
-                oyk_sysv_canvas_put_text(cv, r.top + 3 + i, r.left + 3, r.w - 6,
-                                         (i == app->term_sess_sel) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
-                                         buf);
-            }
-        }
-        oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
-        btns[0].label = "Terminate"; btns[0].enabled = 1;
-        btns[1].label = "Cancel"; btns[1].enabled = 1;
-        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 2, app->modal_btn);
-    } else if (app->screen == OYK_SYSV_SCR_BAN) {
-        TuiBtn btns[3];
-        center_modal(cv->rows, cv->cols, 13, 64, &r);
-        draw_modal(cv, &r, "Ban / Unban Callsign", 1);
+    } else if (app->screen == OYK_SYSV_SCR_BANS) {
+        TuiBtn btns[4];
+        center_modal(cv->rows, cv->cols, 14, 70, &r);
+        draw_modal(cv, &r, "Existing Bans", 1);
         oyk_sysv_canvas_put_text(cv, r.top + 2, r.left + 3, r.w - 6, OYK_SYSV_ST_LIST_HDR,
                                  "Callsign   Lift At     Reason");
-        for (i = 0; i < app->node.ban_count && i < 4; ++i) {
+        for (i = 0; i < app->node.ban_count && i < 5; ++i) {
             sprintf(buf, "%-10s %-11s %s", app->node.bans[i].key,
                     app->node.bans[i].lift_at, app->node.bans[i].reason);
             oyk_sysv_canvas_put_text(cv, r.top + 3 + i, r.left + 3, r.w - 6,
@@ -706,10 +744,88 @@ static void draw_simple_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
                                      buf);
         }
         oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
-        btns[0].label = "Ban"; btns[0].enabled = 1;
-        btns[1].label = "Unban"; btns[1].enabled = 1;
-        btns[2].label = "Close"; btns[2].enabled = 1;
-        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 3, app->modal_btn);
+        btns[0].label = "Unban";   btns[0].enabled = (app->node.ban_count > 0);
+        btns[1].label = "Kick..."; btns[1].enabled = 1;
+        btns[2].label = "Ban...";  btns[2].enabled = 1;
+        btns[3].label = "Close";   btns[3].enabled = 1;
+        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 4, app->modal_btn);
+    } else if (app->screen == OYK_SYSV_SCR_TERMINATE ||
+               app->screen == OYK_SYSV_SCR_KICK ||
+               app->screen == OYK_SYSV_SCR_BAN) {
+        TuiBtn btns[2];
+        int uidxs[OYK_SYSV_MAX_SESSIONS];
+        int ucnt;
+        int is_ban;
+        is_ban = (app->screen == OYK_SYSV_SCR_BAN) ? 1 : 0;
+        ucnt = kb_collect_users(&app->node, uidxs, OYK_SYSV_MAX_SESSIONS);
+        center_modal(cv->rows, cv->cols, is_ban ? 17 : 15, 68, &r);
+        draw_modal(cv, &r, is_ban ? "Ban Callsign" : "Kick Connected User", 1);
+        oyk_sysv_canvas_put_text(cv, r.top + 2, r.left + 3, r.w - 6, OYK_SYSV_ST_LIST_HDR,
+                                 "Callsign      Since");
+        for (i = 0; i < ucnt && i < 4; ++i) {
+            const OykSysvSession *ss;
+            ss = &app->node.sessions[uidxs[i]];
+            sprintf(buf, "%-13.13s %-10.10s", ss->callsign, ss->since_hms);
+            oyk_sysv_canvas_put_text(cv, r.top + 3 + i, r.left + 3, r.w - 6,
+                                     (i == app->kb_user_sel) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
+                                     buf);
+        }
+        sprintf(buf, "Callsign: %-15.15s", app->kb_input);
+        oyk_sysv_canvas_put_text(cv, r.top + 8, r.left + 3, r.w - 6,
+                                 (app->kb_focus == 0) ? OYK_SYSV_ST_DLG_INPUT : OYK_SYSV_ST_DLG_FILL,
+                                 buf);
+        sprintf(buf, "Reason:   %-48.48s", app->kb_reason);
+        oyk_sysv_canvas_put_text(cv, r.top + 9, r.left + 3, r.w - 6,
+                                 (app->kb_focus == 2) ? OYK_SYSV_ST_DLG_INPUT : OYK_SYSV_ST_DLG_FILL,
+                                 buf);
+        if (is_ban) {
+            sprintf(buf, "Type: (%c) Soft  (%c) Hard    Duration: %s",
+                    app->kb_ban_hard ? ' ' : '*',
+                    app->kb_ban_hard ? '*' : ' ',
+                    app->kb_duration[0] ? app->kb_duration : "permanent");
+            oyk_sysv_canvas_put_text(cv, r.top + 11, r.left + 3, r.w - 6,
+                                     (app->kb_focus == 3) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
+                                     buf);
+        }
+        oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
+        btns[0].label = is_ban ? "Ban" : "Kick"; btns[0].enabled = 1;
+        btns[1].label = "Cancel"; btns[1].enabled = 1;
+        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 2, app->modal_btn);
+    } else if (app->screen == OYK_SYSV_SCR_YAPP_UPLOAD) {
+        TuiBtn btns[2];
+        center_modal(cv->rows, cv->cols, 14, 68, &r);
+        draw_modal(cv, &r, "YAPP Upload - Select File", 1);
+        oyk_sysv_canvas_put_text(cv, r.top + 2, r.left + 3, r.w - 6, OYK_SYSV_ST_LIST_HDR,
+                                 "Filename                       Size");
+        for (i = 0; i < app->fm.files.count && i < 5; ++i) {
+            const OykSysvFileEntry *fe;
+            fe = &app->fm.files.entries[i];
+            if (fe->is_dir) sprintf(buf, "%-30.30s <DIR>", fe->name);
+            else sprintf(buf, "%-30.30s %lu B", fe->name, fe->size);
+            oyk_sysv_canvas_put_text(cv, r.top + 3 + i, r.left + 3, r.w - 6,
+                                     (i == 0) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
+                                     buf);
+        }
+        sprintf(buf, "Selected: %s", OYK_FIXTURE_YAPP_UP_PATH);
+        oyk_sysv_canvas_put_text(cv, r.top + 9, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_INPUT, buf);
+        oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
+        btns[0].label = "Upload"; btns[0].enabled = 1;
+        btns[1].label = "Cancel"; btns[1].enabled = 1;
+        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 2, app->modal_btn);
+    } else if (app->screen == OYK_SYSV_SCR_YAPP_DOWNLOAD) {
+        TuiBtn btn;
+        center_modal(cv->rows, cv->cols, 11, 64, &r);
+        draw_modal(cv, &r, "YAPP Download Transfer", 1);
+        sprintf(buf, "Receiving: %s -> incoming/%s", OYK_FIXTURE_YAPP_DN_FILE, OYK_FIXTURE_YAPP_DN_FILE);
+        oyk_sysv_canvas_put_text(cv, r.top + 2, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_FILL, buf);
+        oyk_sysv_canvas_put_text(cv, r.top + 4, r.left + 3, r.w - 6, OYK_SYSV_ST_OK,
+                                 "[####################............] 64%");
+        sprintf(buf, "%lu / %lu bytes", (unsigned long)OYK_FIXTURE_YAPP_DN_BYTES,
+                (unsigned long)OYK_FIXTURE_YAPP_DN_TOTAL);
+        oyk_sysv_canvas_put_text(cv, r.top + 5, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_FILL, buf);
+        oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
+        btn.label = "Cancel"; btn.enabled = 1;
+        draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, &btn, 1, 0);
     } else if (app->screen == OYK_SYSV_SCR_EXIT_PEERS) {
         TuiBtn btns[4];
         center_modal(cv->rows, cv->cols, 11, 70, &r);
@@ -761,6 +877,8 @@ int oyk_sysv_is_modal_screen(int screen_id) {
         case OYK_SYSV_SCR_PEERS:
         case OYK_SYSV_SCR_EDIT_PEER:
         case OYK_SYSV_SCR_TERMINATE:
+        case OYK_SYSV_SCR_BANS:
+        case OYK_SYSV_SCR_KICK:
         case OYK_SYSV_SCR_BAN:
         case OYK_SYSV_SCR_EXIT_PEERS:
         case OYK_SYSV_SCR_THEME:
@@ -768,6 +886,8 @@ int oyk_sysv_is_modal_screen(int screen_id) {
         case OYK_SYSV_SCR_FILES:
         case OYK_SYSV_SCR_RIG:
         case OYK_SYSV_SCR_ABOUT:
+        case OYK_SYSV_SCR_YAPP_UPLOAD:
+        case OYK_SYSV_SCR_YAPP_DOWNLOAD:
             return 1;
         default:
             return 0;
@@ -1006,41 +1126,137 @@ int oyk_sysv_tui_handle_key(OykSysvApp *app, int key) {
             }
             return 0;
         }
-        if (app->screen == OYK_SYSV_SCR_TERMINATE) {
-            if (key == OYK_SYSV_KEY_UP && app->term_sess_sel > 0) { --app->term_sess_sel; return 1; }
-            if (key == OYK_SYSV_KEY_DOWN && app->term_sess_sel + 1 < OYK_SYSV_MAX_SESSIONS) {
-                ++app->term_sess_sel;
-                return 1;
-            }
-            if (key == OYK_SYSV_KEY_LEFT || key == OYK_SYSV_KEY_RIGHT || key == OYK_SYSV_KEY_TAB) {
-                app->modal_btn = !app->modal_btn;
-                return 1;
-            }
-            if (key == OYK_SYSV_KEY_ENTER || key == '\n') {
-                if (app->modal_btn == 0 && app->term_sess_sel >= 0 &&
-                    app->term_sess_sel < OYK_SYSV_MAX_SESSIONS &&
-                    app->node.sessions[app->term_sess_sel].state == 2) {
-                    oyk_sysv_node_terminate_session(&app->node,
-                                                    app->node.sessions[app->term_sess_sel].id);
-                }
-                app->screen = OYK_SYSV_SCR_MAIN;
-                return 1;
-            }
-            return 0;
-        }
-        if (app->screen == OYK_SYSV_SCR_BAN) {
+        if (app->screen == OYK_SYSV_SCR_BANS) {
             if (key == OYK_SYSV_KEY_UP && app->ban_sel > 0) { --app->ban_sel; return 1; }
             if (key == OYK_SYSV_KEY_DOWN && app->ban_sel + 1 < app->node.ban_count) {
                 ++app->ban_sel;
                 return 1;
             }
-            if (key == OYK_SYSV_KEY_LEFT) { app->modal_btn = (app->modal_btn + 2) % 3; return 1; }
+            if (key == OYK_SYSV_KEY_LEFT) { app->modal_btn = (app->modal_btn + 3) % 4; return 1; }
             if (key == OYK_SYSV_KEY_RIGHT || key == OYK_SYSV_KEY_TAB) {
-                app->modal_btn = (app->modal_btn + 1) % 3;
+                app->modal_btn = (app->modal_btn + 1) % 4;
                 return 1;
             }
             if (key == OYK_SYSV_KEY_ENTER || key == '\n') {
-                if (app->modal_btn == 2) app->screen = OYK_SYSV_SCR_MAIN;
+                if (app->modal_btn == 1) {
+                    oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_KICK);
+                } else if (app->modal_btn == 2) {
+                    oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_BAN);
+                } else if (app->modal_btn == 3) {
+                    app->screen = OYK_SYSV_SCR_MAIN;
+                }
+                return 1;
+            }
+            return 0;
+        }
+        if (app->screen == OYK_SYSV_SCR_TERMINATE ||
+            app->screen == OYK_SYSV_SCR_KICK ||
+            app->screen == OYK_SYSV_SCR_BAN) {
+            int uidxs[OYK_SYSV_MAX_SESSIONS];
+            int ucnt;
+            int is_ban;
+            is_ban = (app->screen == OYK_SYSV_SCR_BAN) ? 1 : 0;
+            ucnt = kb_collect_users(&app->node, uidxs, OYK_SYSV_MAX_SESSIONS);
+            if (key == OYK_SYSV_KEY_TAB) {
+                app->kb_focus = (app->kb_focus + 1) % (is_ban ? 7 : 5);
+                return 1;
+            }
+            if ((app->kb_focus == 0 || app->kb_focus == 1) &&
+                (key == OYK_SYSV_KEY_UP || key == OYK_SYSV_KEY_DOWN)) {
+                int delta;
+                int target;
+                delta = (key == OYK_SYSV_KEY_UP) ? -1 : 1;
+                if (ucnt > 0) {
+                    target = -1;
+                    if (app->kb_user_sel < 0) {
+                        if (app->kb_input[0] && app->kb_cursor > 0) {
+                            int i;
+                            char typed[16];
+                            int tc;
+                            tc = app->kb_cursor;
+                            if (tc > 15) tc = 15;
+                            memcpy(typed, app->kb_input, (size_t)tc);
+                            typed[tc] = '\0';
+                            for (i = 0; i < ucnt; ++i) {
+                                int k;
+                                k = (delta > 0) ? i : (ucnt - 1 - i);
+                                if (kb_starts_with_ci(app->node.sessions[uidxs[k]].callsign, typed)) {
+                                    target = k;
+                                    break;
+                                }
+                            }
+                        }
+                        if (target < 0) target = (delta > 0) ? 0 : (ucnt - 1);
+                    } else {
+                        target = (app->kb_user_sel + delta + ucnt) % ucnt;
+                    }
+                    app->kb_user_sel = target;
+                    kb_base_call(app->node.sessions[uidxs[target]].callsign,
+                                 app->kb_input, sizeof(app->kb_input));
+                    app->kb_cursor = (int)strlen(app->kb_input);
+                    app->kb_sel_start = 0;
+                    app->kb_sel_end = 0;
+                    app->kb_suppressed = 0;
+                }
+                return 1;
+            }
+            if (app->kb_focus == 0 && (key == OYK_SYSV_KEY_BS || key == 8 || key == 127)) {
+                app->kb_user_sel = -1;
+                app->kb_suppressed = 1;
+                if (app->kb_sel_end > app->kb_sel_start) {
+                    app->kb_input[app->kb_sel_start] = '\0';
+                    app->kb_cursor = app->kb_sel_start;
+                } else if (app->kb_cursor > 0) {
+                    --app->kb_cursor;
+                    app->kb_input[app->kb_cursor] = '\0';
+                }
+                app->kb_sel_start = 0;
+                app->kb_sel_end = 0;
+                return 1;
+            }
+            if (app->kb_focus == 0 && key >= 32 && key <= 126) {
+                char typed[16];
+                int i;
+                int tlen;
+                tlen = app->kb_cursor;
+                if (tlen < 0) tlen = 0;
+                if (tlen > 14) tlen = 14;
+                memcpy(typed, app->kb_input, (size_t)tlen);
+                typed[tlen++] = (char)kb_toupper(key);
+                typed[tlen] = '\0';
+                oyk_sysv_copy_str(app->kb_input, sizeof(app->kb_input), typed);
+                app->kb_cursor = tlen;
+                app->kb_suppressed = 0;
+                app->kb_sel_start = 0;
+                app->kb_sel_end = 0;
+                app->kb_user_sel = -1;
+                for (i = 0; i < ucnt; ++i) {
+                    char base[16];
+                    kb_base_call(app->node.sessions[uidxs[i]].callsign, base, sizeof(base));
+                    if (kb_starts_with_ci(base, typed)) {
+                        int blen;
+                        app->kb_user_sel = i;
+                        oyk_sysv_copy_str(app->kb_input, sizeof(app->kb_input), base);
+                        blen = (int)strlen(base);
+                        if (blen > tlen) {
+                            app->kb_sel_start = tlen;
+                            app->kb_sel_end = blen;
+                        }
+                        break;
+                    }
+                }
+                return 1;
+            }
+            if (key == OYK_SYSV_KEY_LEFT || key == OYK_SYSV_KEY_RIGHT) {
+                app->modal_btn = !app->modal_btn;
+                return 1;
+            }
+            if (key == OYK_SYSV_KEY_ENTER || key == '\n') {
+                if (app->modal_btn == 0 && app->kb_input[0]) {
+                    if (is_ban) oyk_sysv_node_ban_callsign(&app->node, app->kb_input, app->kb_reason);
+                    else oyk_sysv_node_kick_callsign(&app->node, app->kb_input, app->kb_reason);
+                }
+                app->screen = OYK_SYSV_SCR_BANS;
                 return 1;
             }
             return 0;
@@ -1221,12 +1437,19 @@ int oyk_sysv_tui_setup_screen(OykSysvApp *app, const char *screen_name) {
     else if (strcmp(screen_name, "add_iface_4") == 0) { app->screen = OYK_SYSV_SCR_ADD_IFACE; app->wiz.step = 3; }
     else if (strcmp(screen_name, "edit_iface") == 0) app->screen = OYK_SYSV_SCR_EDIT_IFACE;
     else if (strcmp(screen_name, "edit_peer") == 0) app->screen = OYK_SYSV_SCR_EDIT_PEER;
-    else if (strcmp(screen_name, "terminate") == 0) app->screen = OYK_SYSV_SCR_TERMINATE;
-    else if (strcmp(screen_name, "ban") == 0) app->screen = OYK_SYSV_SCR_BAN;
+    else if (strcmp(screen_name, "bans") == 0) { oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_BANS); }
+    else if (strcmp(screen_name, "terminate") == 0 || strcmp(screen_name, "kick") == 0) {
+        oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_KICK);
+    }
+    else if (strcmp(screen_name, "ban") == 0) {
+        oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_BAN);
+    }
     else if (strcmp(screen_name, "exit") == 0) app->screen = OYK_SYSV_SCR_EXIT_PEERS;
     else if (strcmp(screen_name, "terminal") == 0) app->screen = OYK_SYSV_SCR_TERMINAL;
     else if (strcmp(screen_name, "terminal_help") == 0) app->screen = OYK_SYSV_SCR_TERM_HELP;
     else if (strcmp(screen_name, "files") == 0) app->screen = OYK_SYSV_SCR_FILES;
+    else if (strcmp(screen_name, "yapp_upload") == 0) app->screen = OYK_SYSV_SCR_YAPP_UPLOAD;
+    else if (strcmp(screen_name, "yapp_download") == 0) app->screen = OYK_SYSV_SCR_YAPP_DOWNLOAD;
     else if (strcmp(screen_name, "about") == 0) app->screen = OYK_SYSV_SCR_ABOUT;
     else return 0;
     return 1;
