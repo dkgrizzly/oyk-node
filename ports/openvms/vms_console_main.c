@@ -14,25 +14,26 @@ static int run_vms_console_selftest(void)
 {
     OykSysvApp app;
     OykSysvCanvas cv;
-    const char *screens[23] = {
+    const char *screens[26] = {
         "main", "menu", "settings", "settings_bbs", "settings_chat",
         "settings_ifaces", "peers", "settings_rig", "settings_printer",
         "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-        "edit_iface", "edit_peer", "terminate", "ban", "exit",
-        "theme", "terminal", "terminal_help", "files", "about"
+        "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+        "theme", "terminal", "terminal_help", "files",
+        "yapp_upload", "yapp_download", "about"
     };
     int i;
 
     oyk_sysv_app_init(&app, OYK_VMS_ARCH_NAME, 1);
-    for (i = 0; i < 23; ++i) {
+    for (i = 0; i < 26; ++i) {
         if (!oyk_sysv_tui_setup_screen(&app, screens[i])) {
             return 1;
         }
         oyk_sysv_tui_render(&cv, &app, 24, 80);
-        if (i == 22 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
+        if (i == 25 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
             return 2;
         }
-        if (i == 19 && !oyk_sysv_canvas_find_text(&cv, "Ctrl-A Z:Help")) {
+        if (i == 20 && !oyk_sysv_canvas_find_text(&cv, "Ctrl-A Z:Help")) {
             return 3;
         }
     }

@@ -154,20 +154,6 @@ static const char* gui_format_learned_policy(oyk_u8 policy) {
     }
 }
 
-static const OykGuiMenuItem kNodeMenuItems[11] = {
-    { OYK_ACT_ALLOW_INCOMING, "Allow Incoming Connections",  "_Allow Incoming Connections",  "Allow Incoming Connections",  'A', 0 },
-    { OYK_ACT_DENY_INCOMING,  "Deny Incoming Connections",   "_Deny Incoming Connections",   "Deny Incoming Connections",   'D', 0 },
-    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
-    { OYK_ACT_LOCAL_TERM,     "Local Terminal...",           "_Local Terminal...",           "Local Terminal...",           'T', 0 },
-    { OYK_ACT_FILES,          "Manage Files Area...",        "Manage _Files Area...",        "Manage Files Area...",        0,   0 },
-    { OYK_ACT_RIG,            "Radio Control...",            "_Radio Control...",            "Radio Control...",            0,   0 },
-    { OYK_ACT_SETTINGS,       "Settings...",                 "_Settings...",                 "Settings...",                 ',', 0 },
-    { OYK_ACT_TERMINATE,      "Terminate Connection...",     "_Terminate Connection...",     "Terminate Connection...",     0,   0 },
-    { OYK_ACT_BAN,            "Ban / Unban Callsign...",     "_Ban / Unban Callsign...",     "Ban / Unban Callsign...",     0,   0 },
-    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
-    { OYK_ACT_EXIT,           "Exit",                        "E_xit",                        "Quit",                        'Q', 0 }
-};
-
 static const OykGuiMenuItem kNodeMenuItemsBansAbout[11] = {
     { OYK_ACT_ALLOW_INCOMING, "Allow Incoming Connections",  "_Allow Incoming Connections",  "Allow Incoming Connections",  'A', 0 },
     { OYK_ACT_DENY_INCOMING,  "Deny Incoming Connections",   "_Deny Incoming Connections",   "Deny Incoming Connections",   'D', 0 },
@@ -201,16 +187,16 @@ int oyk_gui_node_menu_count() {
 
 const OykGuiMenuItem* oyk_gui_node_menu_item(int idx) {
     if (idx < 0 || idx >= 11) return NULL;
-    return &kNodeMenuItems[idx];
+    return &kNodeMenuItemsBansAbout[idx];
 }
 
 int oyk_gui_node_menu_count_ex(int consolidated_bans, int include_about) {
-    if (!consolidated_bans) return 11;
+    (void)consolidated_bans;
     return include_about ? 11 : 10;
 }
 
 const OykGuiMenuItem* oyk_gui_node_menu_item_ex(int idx, int consolidated_bans, int include_about) {
-    if (!consolidated_bans) return oyk_gui_node_menu_item(idx);
+    (void)consolidated_bans;
     if (include_about) {
         if (idx < 0 || idx >= 11) return NULL;
         return &kNodeMenuItemsBansAbout[idx];
@@ -260,7 +246,6 @@ int oyk_gui_is_modal_screen(int screen_id) {
         case OYK_SCR_EDIT_IFACE:
         case OYK_SCR_PEERS:
         case OYK_SCR_EDIT_PEER:
-        case OYK_SCR_TERMINATE:
         case OYK_SCR_BANS:
         case OYK_SCR_KICK:
         case OYK_SCR_BAN:
@@ -291,7 +276,6 @@ const char* oyk_gui_screen_title(int screen_id) {
         case OYK_SCR_EDIT_IFACE:    return "Edit Interface";
         case OYK_SCR_PEERS:         return "Peers";
         case OYK_SCR_EDIT_PEER:     return "Edit Peer";
-        case OYK_SCR_TERMINATE:     return "Terminate Active Connection";
         case OYK_SCR_BANS:          return "Existing Bans";
         case OYK_SCR_KICK:          return "Kick Connected User";
         case OYK_SCR_BAN:           return "Ban Callsign";
@@ -357,15 +341,13 @@ struct GuiTableSchema {
     const char* cols[7];
 };
 
-static const GuiTableSchema kTableSchemas[10] = {
+static const GuiTableSchema kTableSchemas[9] = {
     /* OYK_TBL_IFACES */
     { 5, { "Port", "Type", "Conn", "Status", "RX/TX", NULL, NULL } },
     /* OYK_TBL_HEARD */
     { 4, { "#", "Callsign", "Port", "Heard", NULL, NULL, NULL } },
     /* OYK_TBL_CONNECTIONS */
     { 7, { "ID", "Callsign", "Port", "Dir", "State", "Since", "Role" } },
-    /* OYK_TBL_TERMINATE */
-    { 4, { "ID", "Callsign", "Port", "State", NULL, NULL, NULL } },
     /* OYK_TBL_PEERS */
     { 5, { "ID", "Callsign", "Interface", "Endpoint", "Policy", NULL, NULL } },
     /* OYK_TBL_BANS */
@@ -381,23 +363,14 @@ static const GuiTableSchema kTableSchemas[10] = {
 };
 
 int oyk_gui_table_column_count(int table_id) {
-    if (table_id < 0 || table_id >= 10) return 0;
+    if (table_id < 0 || table_id >= 9) return 0;
     return kTableSchemas[table_id].count;
 }
 
 const char* oyk_gui_table_column(int table_id, int col_idx) {
-    if (table_id < 0 || table_id >= 10) return "";
+    if (table_id < 0 || table_id >= 9) return "";
     if (col_idx < 0 || col_idx >= kTableSchemas[table_id].count) return "";
     return kTableSchemas[table_id].cols[col_idx];
-}
-
-int oyk_gui_terminate_columns(const char** out_cols, int max_cols) {
-    int n = oyk_gui_table_column_count(OYK_TBL_TERMINATE);
-    int c = (max_cols < n) ? max_cols : n;
-    for (int i = 0; i < c; ++i) {
-        out_cols[i] = kTableSchemas[OYK_TBL_TERMINATE].cols[i];
-    }
-    return c;
 }
 
 int oyk_gui_control_box_size(int char_h) {

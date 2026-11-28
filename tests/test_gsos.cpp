@@ -47,15 +47,15 @@ int main() {
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 0) == 1);
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_SETTINGS, 0) == 0);
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 1) == 0);
-    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 0), "ID") == 0);
-    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 1), "Callsign") == 0);
-    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 2), "Port") == 0);
-    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 3), "State") == 0);
+    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 0), "Callsign") == 0);
+    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 1), "Since") == 0);
+    CHECK(oyk_gsos_table_column_count(OYK_GSOS_TBL_BANS) == 5);
+    CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_BANS, 0), "Callsign") == 0);
 
-    CHECK(oyk_gsos_parse_callsign("KR4OYK-7", &cs) == 1);
-    CHECK(strcmp(cs.base, "KR4OYK") == 0 && cs.ssid == 7);
+    CHECK(oyk_gsos_parse_callsign("N0CALL-7", &cs) == 1);
+    CHECK(strcmp(cs.base, "N0CALL") == 0 && cs.ssid == 7);
     oyk_gsos_format_callsign(&cs, buf, sizeof(buf));
-    CHECK(strcmp(buf, "KR4OYK-7") == 0);
+    CHECK(strcmp(buf, "N0CALL-7") == 0);
 
     oyk_gsos_config_init_default(&cfg);
     CHECK(cfg.accept_incoming == 1);
@@ -123,7 +123,7 @@ int main() {
     CHECK(fm.inc.count >= 2 && strcmp(fm.inc.entries[0].name, "..") != 0);
     CHECK(oyk_gsos_filemgr_up(&fm, 0) == 0);
     CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, "../ESCAPE") == 0);
-    CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, "W3TRM-1") == 1);
+    CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, OYK_FIXTURE_INC_SUBDIR) == 1);
     CHECK(strcmp(fm.inc.entries[0].name, "..") == 0);
     CHECK(oyk_gsos_filemgr_up(&fm, 0) == 1 && strcmp(fm.inc.entries[0].name, "..") != 0);
 

@@ -23,12 +23,13 @@ int main(void)
     size_t ax_len;
     size_t k_len;
     OykSysvKissDecoder kd;
-    const char *screens[23] = {
+    const char *screens[26] = {
         "main", "menu", "settings", "settings_bbs", "settings_chat",
         "settings_ifaces", "peers", "settings_rig", "settings_printer",
         "add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-        "edit_iface", "edit_peer", "terminate", "ban", "exit",
-        "theme", "terminal", "terminal_help", "files", "about"
+        "edit_iface", "edit_peer", "bans", "kick", "ban", "exit",
+        "theme", "terminal", "terminal_help", "files",
+        "yapp_upload", "yapp_download", "about"
     };
     int i;
 
@@ -59,7 +60,7 @@ int main(void)
 
     oyk_sysv_app_init(&app, OYK_VMS_ARCH_NAME, 1);
     memset(&frm, 0, sizeof(frm));
-    oyk_sysv_parse_callsign("KR4OYK-7", &frm.src);
+    oyk_sysv_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &frm.src);
     oyk_sysv_parse_callsign("CQ", &frm.dst);
     frm.control = 0x03U;
     frm.pid = 0xF0U;
@@ -78,16 +79,16 @@ int main(void)
         }
     }
 
-    for (i = 0; i < 23; ++i) {
+    for (i = 0; i < 26; ++i) {
         if (!oyk_sysv_tui_setup_screen(&app, screens[i])) {
             return 4;
         }
         oyk_sysv_tui_render(&cv, &app, 24, 80);
-        if (i == 22 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
+        if (i == 25 && !oyk_sysv_canvas_find_text(&cv, "O Y K")) {
             return 5;
         }
     }
 
-    printf("Native OpenVMS core & 23-screen suite PASSED (%s).\n", OYK_VMS_ARCH_NAME);
+    printf("Native OpenVMS core & 26-screen suite PASSED (%s).\n", OYK_VMS_ARCH_NAME);
     return 0;
 }

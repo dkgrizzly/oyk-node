@@ -77,7 +77,7 @@ static void test_config_and_file_jail() {
     CHECK(fm.inc.count >= 2 && strcmp(fm.inc.entries[0].name, "..") != 0);
     CHECK(oyk_sysv_filemgr_up(&fm, 0) == 0);
     CHECK(oyk_sysv_filemgr_enter_dir(&fm, 0, "../escape") == 0);
-    CHECK(oyk_sysv_filemgr_enter_dir(&fm, 0, "W3TRM-1") == 1);
+    CHECK(oyk_sysv_filemgr_enter_dir(&fm, 0, OYK_FIXTURE_INC_SUBDIR) == 1);
     CHECK(strcmp(fm.inc.entries[0].name, "..") == 0);
     CHECK(oyk_sysv_filemgr_up(&fm, 0) == 1 && strcmp(fm.inc.entries[0].name, "..") != 0);
 }

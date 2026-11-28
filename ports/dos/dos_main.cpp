@@ -4610,9 +4610,7 @@ static void run_dos_menu_action(int chosen, int* running) {
         run_dos_rig_control();
     } else if (chosen == OYK_DACT_SETTINGS) {
         run_dos_settings(0);
-    } else if (chosen == OYK_DACT_TERMINATE) {
-        run_dos_kick_ban_picker(OYK_KB_MODE_KICK);
-    } else if (chosen == OYK_DACT_BAN) {
+    } else if (chosen == OYK_DACT_BANS) {
         run_dos_bans_dialog();
     } else if (chosen == OYK_DACT_ABOUT) {
         run_dos_about_modal();
@@ -4639,7 +4637,7 @@ static void open_dos_node_menu(int* running) {
     static const int SEPS[2] = { 3, 10 };
     static const int ITEM_ACTS[9] = {
         OYK_DACT_ALLOW_IN, OYK_DACT_DENY_IN, OYK_DACT_TERM, OYK_DACT_FILES,
-        OYK_DACT_RIG, OYK_DACT_SETTINGS, OYK_DACT_BAN, OYK_DACT_ABOUT, OYK_DACT_EXIT
+        OYK_DACT_RIG, OYK_DACT_SETTINGS, OYK_DACT_BANS, OYK_DACT_ABOUT, OYK_DACT_EXIT
     };
     const OykTuiRect mrect = { 1, 1, 13, 34 };
 

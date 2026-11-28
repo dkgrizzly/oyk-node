@@ -698,28 +698,6 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         } else {
             add_labeled_field(box, "Reason:", "KICKED BY OPERATOR");
         }
-    } else if (app->screen == OYK_SYSV_SCR_TERMINATE) {
-        Widget lst;
-        const char *rows[8];
-        char rb[8][64];
-        int rc;
-        rc = 0;
-        sprintf(rb[rc++], "%-4s %-12s %-10s %s", "ID", "Callsign", "Port", "State");
-        rows[0] = rb[0];
-        for (i = 0; i < OYK_SYSV_MAX_SESSIONS && rc < 8; ++i) {
-            if (app->node.sessions[i].state == 2) {
-                sprintf(rb[rc], "%-4lu %-12.12s %-10.10s CONNECTED",
-                        (unsigned long)app->node.sessions[i].id,
-                        app->node.sessions[i].callsign,
-                        app->node.sessions[i].port_id);
-                rows[rc] = rb[rc];
-                ++rc;
-            }
-        }
-        lst = XmCreateScrolledList(box, "tlst", NULL, 0);
-        XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
-        list_set_rows(lst, rows, rc);
-        XtManageChild(lst);
     } else if (app->screen == OYK_SYSV_SCR_YAPP_UPLOAD) {
         add_labeled_field(box, "Select File:", OYK_FIXTURE_YAPP_UP_PATH);
     } else if (app->screen == OYK_SYSV_SCR_YAPP_DOWNLOAD) {
@@ -752,7 +730,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         targs[1].name = XmNcolumns; targs[1].value = 60;
         targs[2].name = XmNeditable; targs[2].value = False;
         targs[3].name = XmNeditMode; targs[3].value = XmMULTI_LINE_EDIT;
-        targs[4].name = XmNvalue; targs[4].value = (XtArgVal)"*** Connected to KR4OYK-1 Packet BBS\nType H for BBS commands.";
+        targs[4].name = XmNvalue; targs[4].value = (XtArgVal)"*** Connected to " OYK_FIXTURE_LOCAL_BBS " Packet BBS\nType H for BBS commands.";
         txt = XmCreateText(box, "term_out", targs, 5);
         XtManageChild(txt);
         bar = XtVaCreateManagedWidget("hbar", xmLabelWidgetClass, box,

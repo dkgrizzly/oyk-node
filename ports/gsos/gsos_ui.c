@@ -864,38 +864,6 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         gs_draw_text(lx, ty + 24, "Progress: 64% (16384 / 25600 bytes)", GS_CLR_FG, GS_CLR_BG, 64);
         gs_draw_button(mx + mw - 96, by, 82, 13, "Cancel", 1);
         gs_add_hit(ui, mx + mw - 96, by, 82, 13, 999);
-    } else if (scr == OYK_GSOS_SCR_TERMINATE) {
-        int tx[4];
-        const char *th[4];
-        int tw[4];
-        int shown_t = 0;
-        tx[0] = lx + 2; tx[1] = lx + 48; tx[2] = lx + 154; tx[3] = lx + 250;
-        th[0] = oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 0);
-        th[1] = oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 1);
-        th[2] = oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 2);
-        th[3] = oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 3);
-        tw[0] = 5; tw[1] = 12; tw[2] = 11; tw[3] = 14;
-        gs_draw_listview_header(lx, ty + 4, mw - 24, 4, tx, th, GS_CLR_PANEL, GS_CLR_FG);
-        gs_hline(lx, mx + mw - 12, ty + 15, GS_CLR_FG);
-        for (i = 0; i < OYK_GSOS_MAX_SESSIONS; ++i) {
-            const OykGsosSession *s = &ui->node->sessions[i];
-            char id_s[12];
-            const char *cells[4];
-            if (s->state == 0) continue;
-            sprintf(id_s, "%lu", (unsigned long)s->id);
-            cells[0] = id_s;
-            cells[1] = s->callsign;
-            cells[2] = (s->iface_idx == 0) ? "axudp0" : "kiss0";
-            cells[3] = "CONNECTED";
-            gs_draw_listview_row(lx, ty + 19 + shown_t * 11, mw - 24, 10,
-                                 (shown_t == ui->sel_conn), 4, tx, cells, tw,
-                                 GS_CLR_BG, GS_CLR_FG);
-            ++shown_t;
-        }
-        gs_hline(lx, mx + mw - 12, by - 5, GS_CLR_FG);
-        gs_draw_button(mx + mw - 196, by, 82, 13, "Cancel", 0);
-        gs_add_hit(ui, mx + mw - 196, by, 82, 13, 999);
-        gs_draw_button(mx + mw - 108, by, 94, 13, "Terminate", 1);
     } else if (scr == OYK_GSOS_SCR_BAN) {
         int bx_c[5];
         const char *bh[5];
@@ -941,15 +909,15 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         gs_draw_button(mx + mw - 90, by, 76, 13, "Cancel", 0);
         gs_add_hit(ui, mx + mw - 90, by, 76, 13, 999);
     } else if (scr == OYK_GSOS_SCR_TERMINAL) {
-        gs_draw_text(lx, ty + 2, "KR4OYK-11 BBS | EOL: CR | Wrap: ON",
+        gs_draw_text(lx, ty + 2, OYK_FIXTURE_LOCAL_BBS " BBS | EOL: CR | Wrap: ON",
                      GS_CLR_FG, GS_CLR_BG, 70);
         gs_fill_rect(lx, ty + 13, mw - 24, 65, GS_CLR_PANEL);
         gs_frame_rect(lx, ty + 13, mw - 24, 65, GS_CLR_FG);
-        gs_draw_text(lx + 6, ty + 17, "Welcome to KR4OYK-7 BBS on Apple IIGS GS/OS",
+        gs_draw_text(lx + 6, ty + 17, "Welcome to " OYK_FIXTURE_LOCAL_BBS " BBS on Apple IIGS GS/OS",
                      GS_CLR_FG, GS_CLR_PANEL, 68);
         gs_draw_text(lx + 6, ty + 28, "Type 'LIST' or 'B' to disconnect from BBS.",
                      GS_CLR_FG, GS_CLR_PANEL, 68);
-        gs_draw_text(lx + 6, ty + 39, "14:21:08  Msg #42  ALL  de W4ABC-7: Net tonight",
+        gs_draw_text(lx + 6, ty + 39, "14:21:08  Msg #42  ALL  de " OYK_FIXTURE_REMOTE_TERM ": Net tonight",
                      GS_CLR_FG, GS_CLR_PANEL, 68);
         gs_fill_rect(lx, by - 30, mw - 24, 12, GS_CLR_FG);
         gs_draw_text(lx + 4, by - 28, oyk_gsos_term_hotkey_bar_text(0),
@@ -1140,9 +1108,6 @@ static void gs_apply_menu_action(OykGsosUiState *ui, int action) {
     } else if (action == OYK_GSOS_ACT_SETTINGS) {
         ui->active_screen = OYK_GSOS_SCR_SETTINGS;
         ui->settings_tab = 0;
-        gs_redraw(ui);
-    } else if (action == OYK_GSOS_ACT_TERMINATE) {
-        ui->active_screen = OYK_GSOS_SCR_TERMINATE;
         gs_redraw(ui);
     } else if (action == OYK_GSOS_ACT_BANS) {
         ui->active_screen = OYK_GSOS_SCR_BANS;

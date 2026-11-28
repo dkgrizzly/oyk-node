@@ -1149,33 +1149,6 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_add_hit(ui, mx + mw - 176, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 92, by, 80, 22, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
         at_add_hit(ui, mx + mw - 92, by, 80, 22, 999);
-    } else if (scr == OYK_SCR_TERMINATE) {
-        int tx[4] = { lx + 4, lx + 56, lx + 166, lx + 266 };
-        const char* th[4] = {
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 0),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 1),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 2),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 3)
-        };
-        int tw[4] = { 5, 12, 11, 14 };
-        at_draw_listview_header(ui, lx, ty + 8, bw, 4, tx, th, ui->pen_bg, ui->pen_fg);
-        at_hline(ui, lx, mx + mw - 12, ty + 26, ui->pen_fg);
-        int row_idx = 0;
-        for (int i = 0; i < ui->node->max_sessions() && row_idx < 6; ++i) {
-            const OykSession& s = ui->node->session_slot(i);
-            if (s.state == OYK_SESS_FREE) continue;
-            char id_s[12];
-            oyk_format_callsign(&s.remote_call, cs, sizeof(cs));
-            sprintf(id_s, "%lu", static_cast<unsigned long>(s.id));
-            const char* cells[4] = { id_s, cs, (s.iface_idx == 0) ? "axudp0" : "aux0", "CONNECTED" };
-            at_draw_listview_row(ui, lx, ty + 30 + row_idx * row_h, bw, row_h - 1,
-                                 (row_idx == ui->sel_conn), 4, tx, cells, tw, ui->pen_panel, ui->pen_fg);
-            ++row_idx;
-        }
-        at_hline(ui, lx, mx + mw - 12, by - 8, ui->pen_fg);
-        at_draw_button(ui, mx + mw - 196, by, 76, 22, "Cancel", 0);
-        at_add_hit(ui, mx + mw - 196, by, 76, 22, 999);
-        at_draw_button(ui, mx + mw - 114, by, 102, 22, "Terminate", 1);
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
         at_draw_text(ui, lx, ty + 14, "Select file to upload via YAPP:", ui->pen_fg, bw / 8);
         at_draw_field_row(ui, lx, ty + 40, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
@@ -1204,15 +1177,15 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
     } else if (scr == OYK_SCR_TERMINAL) {
         int out_h = mh - 134;
-        at_draw_text(ui, lx, ty + 4, "Session: KR4OYK-1 BBS | EOL: CRLF | Wrap: ON",
+        at_draw_text(ui, lx, ty + 4, "Session: N0CALL-11 BBS | EOL: CRLF | Wrap: ON",
                      ui->pen_fg, bw / 8);
         at_fill_rect(ui, lx, ty + 22, bw, out_h, ui->pen_bg);
         at_frame_rect(ui, lx, ty + 22, bw, out_h, ui->pen_fg);
-        at_draw_text(ui, lx + 8, ty + 30, "Welcome to KR4OYK-7 BBS on Atari ST GEM",
+        at_draw_text(ui, lx + 8, ty + 30, "Welcome to N0CALL-11 Packet BBS on Atari ST GEM",
                      ui->pen_fg, (bw - 16) / 8);
         at_draw_text(ui, lx + 8, ty + 30 + row_h, "Type 'LIST' or 'B' to disconnect from BBS.",
                      ui->pen_fg, (bw - 16) / 8);
-        at_draw_text(ui, lx + 8, ty + 30 + row_h * 2, "14:21:08  Msg #42  ALL  de W4ABC-7: Net tonight",
+        at_draw_text(ui, lx + 8, ty + 30 + row_h * 2, "14:21:08  Msg #42  ALL  de R3MOTE-1: Net tonight",
                      ui->pen_fg, (bw - 16) / 8);
         at_fill_rect(ui, lx, by - 50, bw, 18, ui->pen_status_bg);
         at_draw_text(ui, lx + 6, by - 50 + oyk_gui_vertical_text_offset(18, ui->char_h),
@@ -1241,7 +1214,7 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         int fx1[2] = { lx + 6, lx + pw - 62 };
         const char* fh[2] = { "Name", "Size" };
         int fw[2] = { 22, 7 };
-        const char* fr1a[2] = { "W3TRM-1", "<DIR>" };
+        const char* fr1a[2] = { "R3MOTE-1", "<DIR>" };
         const char* fr1b[2] = { "PACKETS.TXT", "2048 B" };
         int fx2[2] = { lx + pw + 18, lx + bw - 62 };
         const char* fr2a[2] = { "bulletins", "<DIR>" };
@@ -1401,7 +1374,7 @@ static void at_on_theme_preview(const OykThemeConfig* pal, const char* active_na
 static void at_seed_demo_node(OykAtariUiState* ui) {
     OykPortableNode* node = ui->node;
     OykConfig seed = node->config();
-    oyk_parse_callsign("KR4OYK-7", &seed.callsign);
+    oyk_parse_callsign("N0CALL-7", &seed.callsign);
     oyk_parse_callsign("OYKNOD", &seed.alias);
     seed.iface_count = 2;
     memset(&seed.ifaces[0], 0, sizeof(OykIfaceConfig));
@@ -1420,7 +1393,7 @@ static void at_seed_demo_node(OykAtariUiState* ui) {
     seed.peer_count = 2;
     memset(&seed.peers[0], 0, sizeof(OykPeerConfig));
     strcpy(seed.peers[0].id, "remote0");
-    strcpy(seed.peers[0].callsign, "R3MOT-7");
+    strcpy(seed.peers[0].callsign, "R3MOTE-7");
     strcpy(seed.peers[0].interface_id, "axudp0");
     strcpy(seed.peers[0].host, "12.34.56.78");
     seed.peers[0].port = 10093U;
@@ -1429,7 +1402,7 @@ static void at_seed_demo_node(OykAtariUiState* ui) {
 
     memset(&seed.peers[1], 0, sizeof(OykPeerConfig));
     strcpy(seed.peers[1].id, "auto1");
-    strcpy(seed.peers[1].callsign, "W4ABC-7");
+    strcpy(seed.peers[1].callsign, "R3MOTE-1");
     strcpy(seed.peers[1].interface_id, "aux0");
     strcpy(seed.peers[1].host, "145.050");
     seed.peers[1].auto_learned = 1;
@@ -1441,8 +1414,8 @@ static void at_seed_demo_node(OykAtariUiState* ui) {
 
     OykFrame rx_f;
     memset(&rx_f, 0, sizeof(rx_f));
-    oyk_parse_callsign("KR4OYK-7", &rx_f.dst);
-    oyk_parse_callsign("W4ABC-7", &rx_f.src);
+    oyk_parse_callsign("N0CALL-7", &rx_f.dst);
+    oyk_parse_callsign("R3MOTE-1", &rx_f.src);
     rx_f.control = 0x3FU;
     node->on_rx_frame(0, &rx_f, 0x7F000002UL, 10093U, 0U);
 
@@ -1452,8 +1425,8 @@ static void at_seed_demo_node(OykAtariUiState* ui) {
     char err_b[96];
     err_b[0] = '\0';
     node->open_local_terminal(0, "BBS", &sid, &rcall, &isloc, err_b, sizeof(err_b));
-    node->ban_callsign("N0BAD", 0x07UL, "Beacon flood", "7d", err_b, sizeof(err_b));
-    node->log_message(OYK_LOG_INFO, "OYK-Node started on Atari ST GEM");
+    node->ban_callsign("R3MOTE-9", 0x07UL, "Beacon flood", "7d", err_b, sizeof(err_b));
+    node->log_message(OYK_LOG_INFO, "OYK NODE started on Atari ST GEM");
     node->log_message(OYK_LOG_INFO, ui->net ? ui->net->caps.backend_summary : "Atari ST");
 
     oyk_gui_wiz_init(&ui->wiz, &node->config(), OYK_DRV_ALL);
@@ -1670,8 +1643,6 @@ int oyk_atari_ui_run(OykPortableNode* node,
                         ui->active_screen = OYK_SCR_KICK;
                     } else if (act_id == OYK_ACT_BAN) {
                         ui->active_screen = OYK_SCR_BAN;
-                    } else if (act_id == OYK_ACT_TERMINATE) {
-                        ui->active_screen = OYK_SCR_BANS;
                     } else if (act_id == OYK_ACT_ABOUT) {
                         ui->active_screen = OYK_SCR_ABOUT;
                     } else if (act_id == OYK_ACT_EXIT) {

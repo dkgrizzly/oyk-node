@@ -123,9 +123,9 @@ int main() {
         MC_CHECK(!mitem || (mitem->action != OYK_ACT_PEERS && mitem->action != OYK_ACT_THEME),
                  "mac_menu_no_dup_peers_theme");
     }
-    MC_CHECK(strcmp(oyk_gui_table_column(OYK_TBL_TERMINATE, 0), "ID") == 0 &&
-             strcmp(oyk_gui_table_column(OYK_TBL_TERMINATE, 1), "Callsign") == 0,
-             "gui_terminate_cols");
+    MC_CHECK(strcmp(oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0), "Callsign") == 0 &&
+             strcmp(oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1), "Since") == 0,
+             "gui_kick_ban_cols");
 
     OykGuiAddIfaceWizard* wiz = new OykGuiAddIfaceWizard();
     MC_CHECK(wiz != NULL, "alloc_wizard");

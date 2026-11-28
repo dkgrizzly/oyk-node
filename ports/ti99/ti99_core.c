@@ -770,9 +770,6 @@ int ti99_app_exec_action(Ti99App *app, int action)
     case TI99_ACT_TERM:
         app->screen = TI99_SCR_TERMINAL;
         return 0;
-    case TI99_ACT_TERMINATE:
-        app->screen = TI99_SCR_KICK;
-        return 0;
     case TI99_ACT_FILES:
         app->screen = TI99_SCR_FILES;
         return 0;
@@ -938,8 +935,7 @@ const char *ti99_app_screen_title(Ti99ScreenId scr)
     case TI99_SCR_EDIT_IFACE:       return "Edit Interface";
     case TI99_SCR_EDIT_PEER:        return "Edit Peer";
     case TI99_SCR_BANS:             return "Existing Bans";
-    case TI99_SCR_KICK:
-    case TI99_SCR_TERMINATE:        return "Kick Connected User";
+    case TI99_SCR_KICK:             return "Kick Connected User";
     case TI99_SCR_BAN:              return "Ban Callsign";
     case TI99_SCR_EXIT:             return "Auto-Learned Peers";
     case TI99_SCR_THEME:            return "Node Settings";

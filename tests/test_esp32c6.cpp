@@ -171,10 +171,11 @@ static void test_esp32c6_ui_flows_and_captures() {
 
     OykConfig* cfg = new OykConfig;
     oyk_config_init_default(cfg);
-    oyk_parse_callsign("KR4OYK-7", &cfg->callsign);
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
     oyk_parse_callsign("OYKNOD", &cfg->alias);
+    strcpy(cfg->source_path, "node.cfg");
     strcpy(cfg->theme_name, "dark");
-    strcpy(cfg->bbs_files_path, "/tmp/oyk_c6l_fm/files");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
     cfg->iface_count = 3;
     strcpy(cfg->ifaces[0].id, "lora0"); strcpy(cfg->ifaces[0].type, "kiss-serial");
     strcpy(cfg->ifaces[0].device, "lora0");
@@ -185,7 +186,7 @@ static void test_esp32c6_ui_flows_and_captures() {
 
     cfg->peer_count = 1;
     strcpy(cfg->peers[0].id, "remote0");
-    strcpy(cfg->peers[0].callsign, "R3MOT-7");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
     strcpy(cfg->peers[0].interface_id, "wifi0");
     strcpy(cfg->peers[0].host, "12.34.56.78");
     cfg->peers[0].port = 10093;
@@ -201,8 +202,8 @@ static void test_esp32c6_ui_flows_and_captures() {
     /* Add demo session + MHEARD + auto-learned peer */
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
-    oyk_parse_callsign("KR4OYK-7", &sabm.dst);
-    oyk_parse_callsign("W3TRM-1", &sabm.src);
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &sabm.dst);
+    oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src);
     sabm.is_command = 1;
     sabm.control = 0x3FU;
     oyk_u8 raw[320], kiss[650];
@@ -212,7 +213,7 @@ static void test_esp32c6_ui_flows_and_captures() {
 
     OykFrame auto_ui;
     memset(&auto_ui, 0, sizeof(auto_ui));
-    oyk_parse_callsign("KR4OYK-7", &auto_ui.dst);
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &auto_ui.dst);
     oyk_parse_callsign("N9LRN-5", &auto_ui.src);
     auto_ui.control = 0x03U;
     auto_ui.has_pid = 1;
@@ -230,7 +231,7 @@ static void test_esp32c6_ui_flows_and_captures() {
     /* 1. Main Console */
     cap->len = 0; cap->buf[0] = '\0';
     con->render();
-    assert(strstr(cap->buf, "W3TRM-1") != NULL);
+    assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_TERM) != NULL);
     assert(strstr(cap->buf, "Node Activity Log") != NULL);
     c6l_save_capture("main", con, cap);
 
@@ -272,7 +273,7 @@ static void test_esp32c6_ui_flows_and_captures() {
     c6l_save_capture("ban", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2); /* Preempted by Ban modal */
     assert(con->prompt_kind() == C6L_PROMPT_BAN_CALL);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r"), 7);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r"), 9);
     assert(node->ban_count() >= 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(300UL);
@@ -367,20 +368,20 @@ static void test_esp32c6_ui_flows_and_captures() {
         }
         mkdir("/tmp/oyk_c6l_fm", 0755);
         mkdir("/tmp/oyk_c6l_fm/incoming", 0755);
-        mkdir("/tmp/oyk_c6l_fm/incoming/W3TRM-1", 0755);
+        mkdir("/tmp/oyk_c6l_fm/incoming/" OYK_FIXTURE_INC_SUBDIR, 0755);
         mkdir("/tmp/oyk_c6l_fm/files", 0755);
         mkdir("/tmp/oyk_c6l_fm/files/bulletins", 0755);
-        if (FILE* sf = fopen("/tmp/oyk_c6l_fm/incoming/W3TRM-1/fieldday.txt", "wb")) {
+        if (FILE* sf = fopen("/tmp/oyk_c6l_fm/incoming/" OYK_FIXTURE_INC_SUBDIR "/fieldday.txt", "wb")) {
             fputs("Field Day Log 2026\n", sf); fclose(sf);
         }
         if (FILE* sf = fopen("/tmp/oyk_c6l_fm/files/bulletins/welcome.txt", "wb")) {
-            fputs("Welcome to OYK BBS\n", sf); fclose(sf);
+            fputs("Welcome to OYK NODE BBS\n", sf); fclose(sf);
         }
         assert(chdir("/tmp/oyk_c6l_fm") == 0);
 #endif
         cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "f"), 2);
         assert(strstr(cap->buf, "Manage BBS Files Area") != NULL);
-        assert(strstr(cap->buf, "W3TRM-1") != NULL);
+        assert(strstr(cap->buf, OYK_FIXTURE_INC_SUBDIR) != NULL);
         assert(strstr(cap->buf, "bulletins") != NULL);
         assert(strstr(cap->buf, "<UP>") == NULL);
         c6l_save_capture("files", con, cap);
@@ -390,6 +391,18 @@ static void test_esp32c6_ui_flows_and_captures() {
         assert(strstr(cap->buf, "fieldday.txt") != NULL);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x08"), 1);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1); con->tick(2100UL);
+        assert(con->view_mode() == C6L_VIEW_CONSOLE);
+
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\t"), 1);
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "s"), 2);
+        assert(strstr(cap->buf, "YAPP Upload") != NULL);
+        c6l_save_capture("yapp_upload", con, cap);
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+        assert(strstr(cap->buf, "YAPP Download") != NULL);
+        c6l_save_capture("yapp_download", con, cap);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2); con->tick(2300UL);
         assert(con->view_mode() == C6L_VIEW_CONSOLE);
 #ifndef _WIN32
         if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);

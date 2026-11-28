@@ -842,8 +842,8 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_fill_rect(ui, mmx + 4, mmy + 3, mmw, mmh, ui->pen_shadow);
         am_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
         am_bevel_box(ui, mmx, mmy, mmw, mmh, 0);
-        for (int i = 0; i < oyk_gui_node_menu_count(); ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item(i);
+        for (int i = 0; i < oyk_gui_node_menu_count_ex(1, 0); ++i) {
+            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
             if (!mi) continue;
             if (mi->is_separator) {
                 am_fill_rect(ui, mmx + 3, my_pos + 2, mmw - 6, 1, ui->pen_shadow);
@@ -1157,31 +1157,6 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_add_hit(ui, mx + mw - 168, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 88, by, 76, 15, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
         am_add_hit(ui, mx + mw - 88, by, 76, 15, 999);
-    } else if (scr == OYK_SCR_TERMINATE) {
-        int tx[4] = { lx + 2, lx + 48, lx + 156, lx + 250 };
-        const char* th[4] = {
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 0),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 1),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 2),
-            oyk_gui_table_column(OYK_TBL_TERMINATE, 3)
-        };
-        int tw[4] = { 5, 12, 10, 14 };
-        am_draw_listview_header(ui, lx, ty + 4, bw, 4, tx, th, ui->pen_bg, ui->pen_fg);
-        int row_idx = 0;
-        for (int i = 0; i < ui->node->max_sessions() && row_idx < 4; ++i) {
-            const OykSession& s = ui->node->session_slot(i);
-            if (s.state == OYK_SESS_FREE) continue;
-            char id_s[12];
-            oyk_format_callsign(&s.remote_call, cs, sizeof(cs));
-            sprintf(id_s, "%lu", static_cast<unsigned long>(s.id));
-            const char* cells[4] = { id_s, cs, (s.iface_idx == 0) ? "axudp0" : "serial0", "CONNECTED" };
-            am_draw_listview_row(ui, lx, ty + 18 + row_idx * 12, bw, 11, (row_idx == ui->sel_conn),
-                                 4, tx, cells, tw, ui->pen_panel, ui->pen_fg);
-            ++row_idx;
-        }
-        am_draw_button(ui, mx + mw - 188, by, 72, 15, "Cancel", 0);
-        am_add_hit(ui, mx + mw - 188, by, 72, 15, 999);
-        am_draw_button(ui, mx + mw - 108, by, 96, 15, "Terminate", 1);
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
         am_draw_text(ui, lx, ty + 8, "Select file to upload via YAPP:", ui->pen_fg, ui->pen_panel, bw / 8);
         am_draw_field_row(ui, lx, ty + 26, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
@@ -1210,15 +1185,15 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
     } else if (scr == OYK_SCR_TERMINAL) {
-        am_draw_text(ui, lx, ty + 2, "Session: KR4OYK-1 BBS | EOL: LF | Wrap: ON",
+        am_draw_text(ui, lx, ty + 2, "Session: N0CALL-11 BBS | EOL: LF | Wrap: ON",
                      ui->pen_fg, ui->pen_panel, bw / 8);
         am_fill_rect(ui, lx, ty + 14, bw, mh - 96, ui->pen_bg);
         am_bevel_box(ui, lx, ty + 14, bw, mh - 96, 1);
-        am_draw_text(ui, lx + 6, ty + 19, "Welcome to KR4OYK-7 BBS on Amiga Workbench",
+        am_draw_text(ui, lx + 6, ty + 19, "Welcome to N0CALL-11 Packet BBS on Amiga Workbench",
                      ui->pen_fg, ui->pen_bg, (bw - 12) / 8);
         am_draw_text(ui, lx + 6, ty + 31, "Type 'LIST' or 'B' to disconnect from BBS.",
                      ui->pen_fg, ui->pen_bg, (bw - 12) / 8);
-        am_draw_text(ui, lx + 6, ty + 43, "14:21:08  Msg #42  ALL  de W4ABC-7: Net tonight",
+        am_draw_text(ui, lx + 6, ty + 43, "14:21:08  Msg #42  ALL  de R3MOTE-1: Net tonight",
                      ui->pen_fg, ui->pen_bg, (bw - 12) / 8);
         am_fill_rect(ui, lx, by - 36, bw, 13, ui->pen_status_bg);
         am_draw_text(ui, lx + 4, by - 33, oyk_term_hotkey_bar_text(0, 0),
@@ -1248,7 +1223,7 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         int fx1[2] = { lx + 4, lx + pw - 58 };
         const char* fh[2] = { "Name", "Size" };
         int fw1[2] = { 21, 7 };
-        const char* fr1a[2] = { "W3TRM-1", "<DIR>" };
+        const char* fr1a[2] = { "R3MOTE-1", "<DIR>" };
         const char* fr1b[2] = { "PACKETS.TXT", "2048 B" };
         int fx2[2] = { lx + pw + 14, lx + bw - 58 };
         int fw2[2] = { 21, 7 };
@@ -1459,7 +1434,7 @@ static void am_close_display(OykAmigaUiState* ui) {
 static void am_seed_demo_node(OykAmigaUiState* ui) {
     OykPortableNode* node = ui->node;
     OykConfig seed = node->config();
-    oyk_parse_callsign("KR4OYK-7", &seed.callsign);
+    oyk_parse_callsign("N0CALL-7", &seed.callsign);
     oyk_parse_callsign("OYKNOD", &seed.alias);
     seed.iface_count = 2;
     memset(&seed.ifaces[0], 0, sizeof(OykIfaceConfig));
@@ -1482,7 +1457,7 @@ static void am_seed_demo_node(OykAmigaUiState* ui) {
     seed.peer_count = 2;
     memset(&seed.peers[0], 0, sizeof(OykPeerConfig));
     strcpy(seed.peers[0].id, "remote0");
-    strcpy(seed.peers[0].callsign, "R3MOT-7");
+    strcpy(seed.peers[0].callsign, "R3MOTE-7");
     strcpy(seed.peers[0].interface_id, "axudp0");
     strcpy(seed.peers[0].host, "12.34.56.78");
     seed.peers[0].port = 10093U;
@@ -1491,7 +1466,7 @@ static void am_seed_demo_node(OykAmigaUiState* ui) {
 
     memset(&seed.peers[1], 0, sizeof(OykPeerConfig));
     strcpy(seed.peers[1].id, "auto1");
-    strcpy(seed.peers[1].callsign, "W4ABC-7");
+    strcpy(seed.peers[1].callsign, "R3MOTE-1");
     strcpy(seed.peers[1].interface_id, "serial0");
     strcpy(seed.peers[1].host, "145.050");
     seed.peers[1].auto_learned = 1;
@@ -1503,8 +1478,8 @@ static void am_seed_demo_node(OykAmigaUiState* ui) {
 
     OykFrame rx_f;
     memset(&rx_f, 0, sizeof(rx_f));
-    oyk_parse_callsign("KR4OYK-7", &rx_f.dst);
-    oyk_parse_callsign("W4ABC-7", &rx_f.src);
+    oyk_parse_callsign("N0CALL-7", &rx_f.dst);
+    oyk_parse_callsign("R3MOTE-1", &rx_f.src);
     rx_f.control = 0x3FU; /* SABM+P */
     node->on_rx_frame(0, &rx_f, 0x7F000002UL, 10093U, 0U);
 
@@ -1514,8 +1489,8 @@ static void am_seed_demo_node(OykAmigaUiState* ui) {
     char err_b[96];
     err_b[0] = '\0';
     node->open_local_terminal(0, "BBS", &sid, &rcall, &isloc, err_b, sizeof(err_b));
-    node->ban_callsign("N0BAD", 0x07UL, "Beacon flood", "7d", err_b, sizeof(err_b));
-    node->log_message(OYK_LOG_INFO, "OYK-Node started on Amiga Workbench");
+    node->ban_callsign("R3MOTE-9", 0x07UL, "Beacon flood", "7d", err_b, sizeof(err_b));
+    node->log_message(OYK_LOG_INFO, "OYK NODE started on Amiga Workbench");
     node->log_message(OYK_LOG_INFO, ui->net ? ui->net->caps.backend_summary : "AmigaOS");
 
     oyk_gui_wiz_init(&ui->wiz, &node->config(), OYK_DRV_ALL);
@@ -1691,8 +1666,6 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                                 ui->active_screen = OYK_SCR_BANS;
                             } else if (act_id == OYK_ACT_KICK) {
                                 ui->active_screen = OYK_SCR_KICK;
-                            } else if (act_id == OYK_ACT_TERMINATE) {
-                                ui->active_screen = OYK_SCR_TERMINATE;
                             } else if (act_id == OYK_ACT_BAN) {
                                 ui->active_screen = OYK_SCR_BAN;
                             } else if (act_id == OYK_ACT_ABOUT) {

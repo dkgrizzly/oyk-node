@@ -1010,6 +1010,7 @@ static void test_prn_cb(oyk_u32 level, const char* line, void* ctx) {
     c->last_line[sizeof(c->last_line) - 1] = '\0';
 }
 
+#if OYK_ENABLE_PRINTER
 static void test_portable_printer() {
     assert(oyk_printer_parse_protocol("generic") == OYK_PRN_GENERIC);
     assert(oyk_printer_parse_protocol("MX-80") == OYK_PRN_MX80);
@@ -1078,6 +1079,7 @@ static void test_portable_printer() {
     delete cfg;
     printf("[PASS] test_portable_printer\n");
 }
+#endif /* OYK_ENABLE_PRINTER */
 
 static void test_dos_video_dirty_diff_and_attrs() {
     oyk_u16* sim = new oyk_u16[OYK_DOS_VID_CELLS];
@@ -2231,7 +2233,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node  2:BBS  3:CHAT  4:Ifaces  [5:Peers]  6:Rig  7:Prn", mr.w - 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 1, lhdr, "ID        Callsign   Iface   Endpoint          In/Out", mr.w - 2);
-    dos_vid_puts(v, mr.top + 4, mr.left + 1, sel,  "remote0   R3MOT-7    axudp0  12.34.56.78:10093 ON/ON ", mr.w - 2);
+    dos_vid_puts(v, mr.top + 4, mr.left + 1, sel,  "remote0   " OYK_FIXTURE_REMOTE_NODE "   axudp0  12.34.56.78:10093 ON/ON ", mr.w - 2);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + mr.h - 2, mr.left + 2, bar, "A:Add  E/Enter:Edit  K:Del  S/F2:Save  Esc:Close", mr.w - 4);
     assert(dos_vid_flush(v) > 0);
@@ -2243,7 +2245,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     oyk_tui_center_modal(rows, cols, 17, 60, &mr);
     dos_modal_frame(v, g, mr, "Edit Peer", bdr, fill);
     dos_vid_puts(v, mr.top + 2, mr.left + 2, fill, "Peer ID        : ", 17); dos_vid_puts(v, mr.top + 2, mr.left + 19, sel, "remote0", 28);
-    dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Callsign       : ", 17); dos_vid_puts(v, mr.top + 3, mr.left + 19, inp, "R3MOT-7", 28);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Callsign       : ", 17); dos_vid_puts(v, mr.top + 3, mr.left + 19, inp, OYK_FIXTURE_REMOTE_NODE, 28);
     dos_vid_puts(v, mr.top + 5, mr.left + 2, fill, "Interface      : < axudp0 >", 38);
     dos_vid_puts(v, mr.top + 6, mr.left + 2, fill, "Host / DMR ID  : ", 17); dos_vid_puts(v, mr.top + 6, mr.left + 19, inp, "12.34.56.78", 28);
     dos_vid_puts(v, mr.top + 8, mr.left + 2, fill, "Allow Inbound  : [ON]", 30);
@@ -2262,7 +2264,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     oyk_tui_center_modal(rows, cols, 17, 74, &mr);
     dos_modal_frame(v, g, mr, "Existing Bans", bdr, fill);
     dos_vid_puts(v, mr.top + 2, mr.left + 2, lhdr, "Callsign   Type  Lift At          Reason", mr.w - 4);
-    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  "B4NTST     SOFT  permanent        BANNED BY OPERATOR", mr.w - 4);
+    dos_vid_puts(v, mr.top + 3, mr.left + 2, sel,  OYK_FIXTURE_REMOTE_BASE "-9   SOFT  permanent        BANNED BY OPERATOR", mr.w - 4);
     dos_vid_hdiv(v, mr.top + mr.h - 3, mr.left, mr.w, bdr);
     {
         const OykTuiButton bb[4] = { { "Unban", 1 }, { "Kick...", 1 }, { "Ban...", 1 }, { "Close", 1 } };
@@ -2364,17 +2366,17 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_clear(v, p.bg);
     dos_vid_hline(v, tlay.header_row, 0, tlay.cols, p.hdr, ' ');
     dos_vid_puts(v, tlay.header_row, 0, p.hdr,
-                 " LOCAL TERMINAL | CONNECTED: KR4OYK-1 (LOCAL) [EOL:CR]", tlay.cols);
+                 " LOCAL TERMINAL | CONNECTED: " OYK_FIXTURE_LOCAL_BBS " (LOCAL) [EOL:CR]", tlay.cols);
     int row_cur = tlay.body_top;
     const char* sample_lines[8] = {
         "*** OYK Local Terminal (Ctrl-A Z:Help  Ctrl-A B:BBS  Ctrl-A T:CHAT)",
-        "*** Connected locally to KR4OYK-1 (BBS)",
-        "Welcome to KR4OYK-1 Packet BBS - automatic word wrapping handles long bulletin lines cleanly across narrow and wide screens.",
+        "*** Connected locally to " OYK_FIXTURE_LOCAL_BBS " (BBS)",
+        "Welcome to " OYK_FIXTURE_LOCAL_BBS " Packet BBS - automatic word wrapping handles long bulletin lines cleanly across narrow and wide screens.",
         "Type L to list messages, R # to read, B to bye.",
-        "KR4OYK-1> L",
+        OYK_FIXTURE_LOCAL_BBS "> L",
         "Msg#  Size  From     To       Subject",
-        "1     248   W3TRM-1  ALL      Welcome to OYK Packet Node",
-        "KR4OYK-1> "
+        "1     248   " OYK_FIXTURE_REMOTE_TERM " ALL      Welcome to OYK NODE",
+        OYK_FIXTURE_LOCAL_BBS "> "
     };
     for (int li = 0; li < 8; ++li) {
         const char* ln = sample_lines[li];
@@ -2418,7 +2420,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
         const int div_col = dlay.right_pane.left - 1;
         const int right_col = dlay.right_pane.left;
         const int right_w = dlay.right_pane.w;
-        dos_vid_puts(v, dlay.path_row, dlay.left_pane.left + 1, sel, "Incoming: /W3TRM-1", left_w - 2);
+        dos_vid_puts(v, dlay.path_row, dlay.left_pane.left + 1, sel, "Incoming: /" OYK_FIXTURE_INC_SUBDIR, left_w - 2);
         dos_vid_puts(v, dlay.path_row, right_col + 1, bdr, "Files: /", right_w - 2);
         dos_vid_puts(v, dlay.hdr_row, dlay.left_pane.left + 1, lhdr, "Name                        Size", left_w - 2);
         dos_vid_puts(v, dlay.hdr_row, right_col + 1, lhdr, "Name                        Size", right_w - 2);
@@ -2597,7 +2599,7 @@ static void test_dos_keymap_discipline() {
     assert(oyk_dos_map_menu_key('p', 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_menu_key('h', 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_menu_key('t', 0) == OYK_DACT_NONE);
-    assert(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BAN);
+    assert(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BANS);
     assert(oyk_dos_map_menu_key('?', 0) == OYK_DACT_ABOUT);
     printf("[PASS] test_dos_keymap_discipline\n");
 }
@@ -2610,7 +2612,9 @@ int oyk_run_portable_tests() {
     test_portable_bbs();
     test_portable_settings_reconfig_and_readonly();
     test_portable_rig_and_dos_usb();
+#if OYK_ENABLE_PRINTER
     test_portable_printer();
+#endif
     oyk_run_portable_term_tests();
     test_dos_video_dirty_diff_and_attrs();
     test_derive_default_iface_id();

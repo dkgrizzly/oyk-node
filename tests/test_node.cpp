@@ -2776,6 +2776,7 @@ void test_rig_control_rigctl_and_radiofoundry() {
     std::cout << "[PASS] test_rig_control_rigctl_and_radiofoundry\n";
 }
 
+#if !defined(OYK_ENABLE_PRINTER) || OYK_ENABLE_PRINTER
 void test_direct_printer_logging_pty_and_config() {
     namespace fs = std::filesystem;
 
@@ -2869,6 +2870,7 @@ void test_direct_printer_logging_pty_and_config() {
 
     std::cout << "[PASS] test_direct_printer_logging_pty_and_config\n";
 }
+#endif /* OYK_ENABLE_PRINTER */
 
 void test_derive_default_iface_id_node() {
     std::vector<radio::RadioInterfaceConfig> existing;
@@ -3722,7 +3724,9 @@ int main() {
     test_live_settings_reconfig_and_readonly_fs();
     test_files_dots_case_insensitivity_and_approved_removal();
     test_rig_control_rigctl_and_radiofoundry();
+#if !defined(OYK_ENABLE_PRINTER) || OYK_ENABLE_PRINTER
     test_direct_printer_logging_pty_and_config();
+#endif
     test_derive_default_iface_id_node();
     test_peer_sections_acl_migration_and_auto_learn();
     test_iface_directions_netmask_and_dmr_id();

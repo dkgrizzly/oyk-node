@@ -280,13 +280,13 @@ static void test_pico_ui_flows_and_captures() {
 
     OykConfig* cfg = new OykConfig();
     oyk_config_init_default(cfg);
-    oyk_parse_callsign("KR4OYK-7", &cfg->callsign);
-    strcpy(cfg->source_path, "/nonexistent_ro_dir/node.cfg");
-    strcpy(cfg->bbs_files_path, "/tmp/oyk_pico_fm/files");
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    strcpy(cfg->source_path, "node.cfg");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
     cfg->peer_count = 1;
     strcpy(cfg->peers[0].id, "remote0");
-    strcpy(cfg->peers[0].callsign, "R3MOT-7");
-    strcpy(cfg->peers[0].description, "Remote PoPT Node");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
+    strcpy(cfg->peers[0].description, "Remote Packet Node");
     strcpy(cfg->peers[0].interface_id, "axudp0");
     strcpy(cfg->peers[0].host, "12.34.56.78");
     cfg->peers[0].port = 10093;
@@ -313,7 +313,7 @@ static void test_pico_ui_flows_and_captures() {
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
     sabm.dst = cfg->callsign;
-    assert(oyk_parse_callsign("W3TRM-1", &sabm.src) == 1);
+    assert(oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src) == 1);
     sabm.is_command = 1;
     sabm.control = 0x3FU;
     node->on_rx_frame(0, &sabm, 0x0A000005UL, 10093U, 0);
@@ -323,7 +323,7 @@ static void test_pico_ui_flows_and_captures() {
     /* 1. Main Console */
     cap->len = 0; cap->buf[0] = '\0';
     con->render();
-    assert(strstr(cap->buf, "W3TRM-1") != NULL);
+    assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_TERM) != NULL);
     assert(strstr(cap->buf, "Node Activity Log") != NULL);
     pico_save_capture("main", con, cap);
 
@@ -348,9 +348,9 @@ static void test_pico_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("k"), 1);
     assert(con->prompt_kind() == PICO_PROMPT_KICK);
     assert(strstr(cap->buf, "Kick Connected User") != NULL);
-    assert(strstr(cap->buf, "W3TRM-1") != NULL);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3); /* Down copies W3TRM (no SSID) */
-    assert(strstr(cap->buf, "W3TRM") != NULL);
+    assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_TERM) != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3); /* Down copies R3MOTE (no SSID) */
+    assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_BASE) != NULL);
     pico_save_capture("kick", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(node->total_active_connections() == 0);
@@ -361,7 +361,7 @@ static void test_pico_ui_flows_and_captures() {
     assert(con->prompt_kind() == PICO_PROMPT_BAN_CALL);
     assert(strstr(cap->buf, "Ban Callsign") != NULL);
     pico_save_capture("ban", con, cap);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r"), 7);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r"), 9);
     assert(node->ban_count() >= 1);
     assert(con->prompt_kind() == PICO_PROMPT_BANS);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
@@ -431,7 +431,7 @@ static void test_pico_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("5"), 1);
     assert(con->settings_tab() == 4);
-    assert(strstr(cap->buf, "R3MOT-7") != NULL);
+    assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_NODE) != NULL);
     pico_save_capture("peers", con, cap);
 
     /* 8. Edit Peer Modal */
@@ -498,7 +498,7 @@ static void test_pico_ui_flows_and_captures() {
     assert(strstr(cap->buf, "[EOL:CR]") != NULL);
     assert(strstr(cap->buf, "Ctrl-A Z:Help") != NULL);
     assert(strstr(cap->buf, "Packet BBS") != NULL);
-    assert(strstr(cap->buf, "de KR4OYK-11") != NULL);
+    assert(strstr(cap->buf, "de " OYK_FIXTURE_LOCAL_BBS) != NULL);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("?\r"), 2);
     pico_save_capture("terminal", con, cap);
@@ -528,7 +528,7 @@ static void test_pico_ui_flows_and_captures() {
     con->tick(1900UL);
     assert(con->view_mode() == PICO_VIEW_CONSOLE);
 
-    /* 8b3. Files Area Manager (Dual-pane jailed navigation) */
+    /* 8b3. Files Area Manager & YAPP Upload / Download captures */
     {
         char orig_cwd[256];
         orig_cwd[0] = '\0';
@@ -543,21 +543,21 @@ static void test_pico_ui_flows_and_captures() {
         }
         mkdir("/tmp/oyk_pico_fm", 0755);
         mkdir("/tmp/oyk_pico_fm/incoming", 0755);
-        mkdir("/tmp/oyk_pico_fm/incoming/W3TRM-1", 0755);
+        mkdir("/tmp/oyk_pico_fm/incoming/" OYK_FIXTURE_INC_SUBDIR, 0755);
         mkdir("/tmp/oyk_pico_fm/files", 0755);
         mkdir("/tmp/oyk_pico_fm/files/bulletins", 0755);
-        if (FILE* sf = fopen("/tmp/oyk_pico_fm/incoming/W3TRM-1/fieldday.txt", "wb")) {
+        if (FILE* sf = fopen("/tmp/oyk_pico_fm/incoming/" OYK_FIXTURE_INC_SUBDIR "/fieldday.txt", "wb")) {
             fputs("Field Day Log 2026\n", sf); fclose(sf);
         }
         if (FILE* sf = fopen("/tmp/oyk_pico_fm/files/bulletins/welcome.txt", "wb")) {
-            fputs("Welcome to OYK BBS\n", sf); fclose(sf);
+            fputs("Welcome to OYK NODE BBS\n", sf); fclose(sf);
         }
         assert(chdir("/tmp/oyk_pico_fm") == 0);
 #endif
         cap->len = 0; cap->buf[0] = '\0';
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "f"), 2);
         assert(con->view_mode() == PICO_VIEW_FILES);
-        assert(strstr(cap->buf, "W3TRM-1") != NULL);
+        assert(strstr(cap->buf, OYK_FIXTURE_INC_SUBDIR) != NULL);
         assert(strstr(cap->buf, "bulletins") != NULL);
         assert(strstr(cap->buf, "<UP>") == NULL);
         pico_save_capture("files", con, cap);
@@ -568,6 +568,20 @@ static void test_pico_ui_flows_and_captures() {
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x7f"), 1);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
         con->tick(2100UL);
+        assert(con->view_mode() == PICO_VIEW_CONSOLE);
+
+        /* YAPP Upload -> Download progress captures via Local Terminal */
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\t"), 1);
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "s"), 2);
+        assert(strstr(cap->buf, "YAPP Upload") != NULL);
+        pico_save_capture("yapp_upload", con, cap);
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+        assert(strstr(cap->buf, "YAPP Download") != NULL);
+        pico_save_capture("yapp_download", con, cap);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+        con->tick(2300UL);
         assert(con->view_mode() == PICO_VIEW_CONSOLE);
 #ifndef _WIN32
         if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
@@ -717,9 +731,9 @@ static void test_picocalc_ui_flows_and_captures() {
 
     OykConfig* cfg = new OykConfig();
     oyk_config_init_default(cfg);
-    oyk_parse_callsign("KR4OYK-7", &cfg->callsign);
-    strcpy(cfg->source_path, "/nonexistent_ro_dir/node.cfg");
-    strcpy(cfg->bbs_files_path, "/tmp/oyk_pico_fm/files");
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    strcpy(cfg->source_path, "node.cfg");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
     cfg->iface_count = 3;
     memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
     strcpy(cfg->ifaces[0].id, "axudp0"); strcpy(cfg->ifaces[0].type, "axudp");
@@ -733,8 +747,8 @@ static void test_picocalc_ui_flows_and_captures() {
 
     cfg->peer_count = 1;
     strcpy(cfg->peers[0].id, "remote0");
-    strcpy(cfg->peers[0].callsign, "R3MOT-7");
-    strcpy(cfg->peers[0].description, "Remote PoPT Node");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
+    strcpy(cfg->peers[0].description, "Remote Packet Node");
     strcpy(cfg->peers[0].interface_id, "axudp0");
     strcpy(cfg->peers[0].host, "12.34.56.78");
     cfg->peers[0].port = 10093;
@@ -761,7 +775,7 @@ static void test_picocalc_ui_flows_and_captures() {
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
     sabm.dst = cfg->callsign;
-    assert(oyk_parse_callsign("W3TRM-1", &sabm.src) == 1);
+    assert(oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src) == 1);
     sabm.is_command = 1;
     sabm.control = 0x3FU;
     node->on_rx_frame(0, &sabm, 0x0A000005UL, 10093U, 0);
@@ -775,7 +789,7 @@ static void test_picocalc_ui_flows_and_captures() {
     /* Framebuffer pixels must be populated across 320x320 screen */
     assert(pc->lcd()->sample_pixel(10U, 10U) != 0U || pc->lcd()->sample_pixel(2U, 2U) != 0U);
 
-    /* 2..23: Drive all remaining canonical screens into 320x320 RGB565 captures.
+    /* Drive all canonical PicoCalc screens (7 Settings tabs without Printer).
      * Mouseless PicoCalc hardware MUST omit [X] close boxes on all popup modals. */
     con->feed_input(reinterpret_cast<const oyk_u8*>("sbfht?u"), 7);
     assert(con->view_mode() == PICO_VIEW_CONSOLE);
@@ -784,13 +798,15 @@ static void test_picocalc_ui_flows_and_captures() {
     picocalc_save_capture("menu", con, pc);
     con->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    picocalc_save_capture("terminate", con, pc);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    picocalc_save_capture("bans", con, pc);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k\033[B"), 4);
+    picocalc_save_capture("kick", con, pc);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     picocalc_save_capture("ban", con, pc);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r\x1b"), 10);
     con->tick(700UL);
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);
@@ -833,9 +849,10 @@ static void test_picocalc_ui_flows_and_captures() {
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
     picocalc_save_capture("settings_rig", con, pc);
+    /* PicoCalc omits Printer tab (7 tabs -> Tab 7 key selects index 6 Theme) */
+    assert(oyk_gui_settings_tab_count_ex(0) == 7);
     con->feed_input(reinterpret_cast<const oyk_u8*>("7"), 1);
-    picocalc_save_capture("settings_printer", con, pc);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("8"), 1);
+    assert(con->settings_tab() == 6);
     picocalc_save_capture("settings_theme", con, pc);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(1500UL);
@@ -862,14 +879,14 @@ static void test_picocalc_ui_flows_and_captures() {
         }
         mkdir("/tmp/oyk_pico_fm", 0755);
         mkdir("/tmp/oyk_pico_fm/incoming", 0755);
-        mkdir("/tmp/oyk_pico_fm/incoming/W3TRM-1", 0755);
+        mkdir("/tmp/oyk_pico_fm/incoming/" OYK_FIXTURE_INC_SUBDIR, 0755);
         mkdir("/tmp/oyk_pico_fm/files", 0755);
         mkdir("/tmp/oyk_pico_fm/files/bulletins", 0755);
-        if (FILE* sf = fopen("/tmp/oyk_pico_fm/incoming/W3TRM-1/fieldday.txt", "wb")) {
+        if (FILE* sf = fopen("/tmp/oyk_pico_fm/incoming/" OYK_FIXTURE_INC_SUBDIR "/fieldday.txt", "wb")) {
             fputs("Field Day Log 2026\n", sf); fclose(sf);
         }
         if (FILE* sf = fopen("/tmp/oyk_pico_fm/files/bulletins/welcome.txt", "wb")) {
-            fputs("Welcome to OYK BBS\n", sf); fclose(sf);
+            fputs("Welcome to OYK NODE BBS\n", sf); fclose(sf);
         }
         assert(chdir("/tmp/oyk_pico_fm") == 0);
 #endif
@@ -877,6 +894,13 @@ static void test_picocalc_ui_flows_and_captures() {
         picocalc_save_capture("files", con, pc);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
         con->tick(2100UL);
+
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "s"), 3);
+        picocalc_save_capture("yapp_upload", con, pc);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+        picocalc_save_capture("yapp_download", con, pc);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+        con->tick(2300UL);
 #ifndef _WIN32
         if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
         if (abs_cap[0]) setenv("OYK_UI_CAPTURE_DIR", cap_dir, 1);

@@ -16,8 +16,7 @@ enum OykDosKeyAction {
     OYK_DACT_FILES     = 3,
     OYK_DACT_RIG       = 4,
     OYK_DACT_SETTINGS  = 5,
-    OYK_DACT_TERMINATE = 6,
-    OYK_DACT_BAN       = 7,
+    OYK_DACT_BANS      = 7,
     OYK_DACT_ABOUT     = 8,
     OYK_DACT_EXIT      = 9,
     OYK_DACT_OPEN_MENU = 10,
@@ -52,7 +51,7 @@ inline int oyk_dos_map_menu_key(int ch, int ext) {
     if (ch == 'f' || ch == 'F') return OYK_DACT_FILES;
     if (ch == 'r' || ch == 'R') return OYK_DACT_RIG;
     if (ch == 's' || ch == 'S') return OYK_DACT_SETTINGS;
-    if (ch == 'b' || ch == 'B') return OYK_DACT_BAN;
+    if (ch == 'b' || ch == 'B') return OYK_DACT_BANS;
     if (ch == '?')              return OYK_DACT_ABOUT;
     if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') return OYK_DACT_EXIT;
     return OYK_DACT_NONE;

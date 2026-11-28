@@ -324,9 +324,9 @@ static void test_lyra_picocalc_kbd_battery_backlight_audio_and_fonts() {
 
 static void init_shared_picocalc_config(OykConfig* cfg) {
     oyk_config_init_default(cfg);
-    oyk_parse_callsign("KR4OYK-7", &cfg->callsign);
-    strcpy(cfg->source_path, "/nonexistent_ro_dir/node.cfg");
-    strcpy(cfg->bbs_files_path, "/tmp/oyk_lyra_fm/files");
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    strcpy(cfg->source_path, "node.cfg");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
     cfg->iface_count = 1;
     memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
     strcpy(cfg->ifaces[0].id, "ppp0");
@@ -338,7 +338,7 @@ static void init_shared_picocalc_config(OykConfig* cfg) {
 
     cfg->peer_count = 1;
     strcpy(cfg->peers[0].id, "remote0");
-    strcpy(cfg->peers[0].callsign, "R3MOT-7");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
     strcpy(cfg->peers[0].description, "Remote PoPT Node");
     strcpy(cfg->peers[0].interface_id, "ppp0");
     strcpy(cfg->peers[0].host, "12.34.56.78");
@@ -367,10 +367,10 @@ static void test_picocalc_cross_port_ui_parity() {
     if (getcwd(orig_cwd, sizeof(orig_cwd)) == NULL) orig_cwd[0] = '\0';
     mkdir("/tmp/oyk_lyra_fm", 0755);
     mkdir("/tmp/oyk_lyra_fm/incoming", 0755);
-    mkdir("/tmp/oyk_lyra_fm/incoming/W3TRM-1", 0755);
+    mkdir("/tmp/oyk_lyra_fm/incoming/" OYK_FIXTURE_INC_SUBDIR, 0755);
     mkdir("/tmp/oyk_lyra_fm/files", 0755);
     mkdir("/tmp/oyk_lyra_fm/files/bulletins", 0755);
-    if (FILE* sf = fopen("/tmp/oyk_lyra_fm/incoming/W3TRM-1/fieldday.txt", "wb")) {
+    if (FILE* sf = fopen("/tmp/oyk_lyra_fm/incoming/" OYK_FIXTURE_INC_SUBDIR "/fieldday.txt", "wb")) {
         fputs("Field Day Log 2026\n", sf); fclose(sf);
     }
     if (FILE* sf = fopen("/tmp/oyk_lyra_fm/files/bulletins/welcome.txt", "wb")) {
@@ -421,11 +421,11 @@ static void test_picocalc_cross_port_ui_parity() {
     assert(lcon->term_rows() == 40 && lcon->term_cols() == 80);
     assert(pcon->term_rows() == 40 && pcon->term_cols() == 80);
 
-    /* Inject identical incoming SABM from W3TRM-1 so active conn + MHEARD + auto-learned peer match */
+    /* Inject identical incoming SABM from R3MOTE-1 so active conn + MHEARD + auto-learned peer match */
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
     sabm.dst = lcfg->callsign;
-    assert(oyk_parse_callsign("W3TRM-1", &sabm.src) == 1);
+    assert(oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src) == 1);
     sabm.is_command = 1;
     sabm.control = 0x3FU;
     lnode->on_rx_frame(0, &sabm, 0x0A000005UL, 10093U, 0);
@@ -485,8 +485,8 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     check_shared_screen_exact("ban", lcon, lpc, pcon, ppc);
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r\x1b"), 10);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r\x1b"), 10);
     lcon->tick(700UL); pcon->tick(700UL);
 
     /* 5..8. settings tabs 1..4 (mouseless PicoCalc omits [X] close box) */
@@ -582,7 +582,7 @@ static void test_picocalc_cross_port_ui_parity() {
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
     lcon->tick(1900UL); pcon->tick(1900UL);
 
-    /* 21. files (jailed dual-pane file manager) */
+    /* 21..23. files & YAPP Upload / Download */
 #ifndef _WIN32
     assert(chdir("/tmp/oyk_lyra_fm") == 0);
 #endif
@@ -592,6 +592,18 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     lcon->tick(2100UL); pcon->tick(2100UL);
+
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "s"), 3);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "s"), 3);
+    check_shared_screen_exact("yapp_upload", lcon, lpc, pcon, ppc);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+    check_shared_screen_exact("yapp_download", lcon, lpc, pcon, ppc);
+    assert(lcon->view_mode() == LYRA_VIEW_YAPP_DOWNLOAD);
+    assert(pcon->view_mode() == PICO_VIEW_YAPP_DOWNLOAD);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+    lcon->tick(2300UL); pcon->tick(2300UL);
 #ifndef _WIN32
     if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
 #endif
@@ -638,9 +650,9 @@ static void test_lyra_standalone_ui_parity() {
 
     OykConfig* cfg = new OykConfig();
     oyk_config_init_default(cfg);
-    oyk_parse_callsign("KR4OYK-7", &cfg->callsign);
-    strcpy(cfg->source_path, "/nonexistent_ro_dir/node.cfg");
-    strcpy(cfg->bbs_files_path, "/tmp/oyk_lyra_fm/files");
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    strcpy(cfg->source_path, "node.cfg");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
     cfg->iface_count = 3;
     memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
     strcpy(cfg->ifaces[0].id, "eth0"); strcpy(cfg->ifaces[0].type, "axudp");
@@ -655,7 +667,7 @@ static void test_lyra_standalone_ui_parity() {
 
     cfg->peer_count = 1;
     strcpy(cfg->peers[0].id, "remote0");
-    strcpy(cfg->peers[0].callsign, "R3MOT-7");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
     strcpy(cfg->peers[0].interface_id, "eth0");
     strcpy(cfg->peers[0].host, "12.34.56.78");
     cfg->peers[0].port = 10093;
@@ -680,7 +692,7 @@ static void test_lyra_standalone_ui_parity() {
     OykFrame sabm;
     memset(&sabm, 0, sizeof(sabm));
     sabm.dst = cfg->callsign;
-    assert(oyk_parse_callsign("W3TRM-1", &sabm.src) == 1);
+    assert(oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src) == 1);
     sabm.is_command = 1;
     sabm.control = 0x3FU;
     node->on_rx_frame(0, &sabm, 0x0A000005UL, 10093U, 0);
@@ -702,7 +714,7 @@ static void test_lyra_standalone_ui_parity() {
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     lyra_save_ansi("ban", cap, con);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r\x1b"), 10);
     con->tick(700UL);
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);
@@ -772,6 +784,14 @@ static void test_lyra_standalone_ui_parity() {
         lyra_save_ansi("files", cap, con);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
         con->tick(2100UL);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "s"), 3);
+        assert(con->view_mode() == LYRA_VIEW_YAPP_UPLOAD);
+        lyra_save_ansi("yapp_upload", cap, con);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+        assert(con->view_mode() == LYRA_VIEW_YAPP_DOWNLOAD);
+        lyra_save_ansi("yapp_download", cap, con);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+        con->tick(2300UL);
 #ifndef _WIN32
         if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
         if (abs_cap[0]) setenv("OYK_LYRA_CAPTURE_DIR", cap_dir, 1);

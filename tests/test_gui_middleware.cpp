@@ -35,7 +35,9 @@ static void test_menus_titles_tabs_and_tables() {
     assert(oyk_gui_global_hotkey_allowed(OYK_SCR_TERM_HELP, 0) == 0);
 
     assert(strcmp(oyk_gui_screen_title(OYK_SCR_SETTINGS), "Node Settings") == 0);
-    assert(strcmp(oyk_gui_screen_title(OYK_SCR_TERMINATE), "Terminate Active Connection") == 0);
+    assert(strcmp(oyk_gui_screen_title(OYK_SCR_BANS), "Existing Bans") == 0);
+    assert(strcmp(oyk_gui_screen_title(OYK_SCR_KICK), "Kick Connected User") == 0);
+    assert(strcmp(oyk_gui_screen_title(OYK_SCR_BAN), "Ban Callsign") == 0);
     assert(strcmp(oyk_gui_screen_title(OYK_SCR_THEME), "Theme Settings") == 0);
     assert(strcmp(oyk_gui_screen_title(OYK_SCR_EXIT_PEERS), "Auto-Learned Peers") == 0);
     assert(strcmp(oyk_gui_screen_title(OYK_SCR_MENU), "Node Menu") == 0);
@@ -58,19 +60,19 @@ static void test_menus_titles_tabs_and_tables() {
     assert(strcmp(oyk_gui_settings_tab_title(6), "Printer") == 0);
     assert(strcmp(oyk_gui_settings_tab_title(7), "Theme") == 0);
 
-    const char* tcols[4];
-    assert(oyk_gui_terminate_columns(tcols, 4) == 4);
-    assert(strcmp(tcols[0], "ID") == 0);
-    assert(strcmp(tcols[1], "Callsign") == 0);
-    assert(strcmp(tcols[2], "Port") == 0);
-    assert(strcmp(tcols[3], "State") == 0);
+    assert(oyk_gui_table_column_count(OYK_TBL_KICK_BAN_USERS) == 2);
+    assert(strcmp(oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 0), "Callsign") == 0);
+    assert(strcmp(oyk_gui_table_column(OYK_TBL_KICK_BAN_USERS, 1), "Since") == 0);
+    assert(oyk_gui_table_column_count(OYK_TBL_BANS) == 5);
+    assert(strcmp(oyk_gui_table_column(OYK_TBL_BANS, 0), "Callsign") == 0);
+    assert(strcmp(oyk_gui_table_column(OYK_TBL_BANS, 4), "Reason") == 0);
     printf("[PASS] test_menus_titles_tabs_and_tables\n");
 }
 
 static void test_banners_exit_prompt_and_validation() {
     char buf[160];
-    oyk_gui_format_console_banner("KR4OYK-7", "OYKNOD", 1, 2, 1, buf, sizeof(buf));
-    assert(strstr(buf, "KR4OYK-7 (OYKNOD)") != NULL);
+    oyk_gui_format_console_banner("N0CALL-7", "OYKNOD", 1, 2, 1, buf, sizeof(buf));
+    assert(strstr(buf, "N0CALL-7 (OYKNOD)") != NULL);
     assert(strstr(buf, "[INCOMING:") == NULL);
     assert(strstr(buf, "Conn: 2") != NULL);
 

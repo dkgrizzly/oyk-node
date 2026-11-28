@@ -147,7 +147,8 @@ static inline int oyk_run_shared_port_parity_tests(OykPortableNode* node,
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_ADD_IFACE, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_EDIT_IFACE, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_EDIT_PEER, 0) == 0 &&
-                                oyk_gui_global_hotkey_allowed(OYK_SCR_TERMINATE, 0) == 0 &&
+                                oyk_gui_global_hotkey_allowed(OYK_SCR_BANS, 0) == 0 &&
+                                oyk_gui_global_hotkey_allowed(OYK_SCR_KICK, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_BAN, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_EXIT_PEERS, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_FILES, 0) == 0 &&

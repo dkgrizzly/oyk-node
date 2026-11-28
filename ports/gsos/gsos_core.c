@@ -72,7 +72,6 @@ const char *oyk_gsos_screen_title(int screen_id) {
         case OYK_GSOS_SCR_EDIT_IFACE:    return "Edit Interface";
         case OYK_GSOS_SCR_PEERS:         return "Peers";
         case OYK_GSOS_SCR_EDIT_PEER:     return "Edit Peer";
-        case OYK_GSOS_SCR_TERMINATE:     return "Kick Connected User";
         case OYK_GSOS_SCR_BANS:          return "Existing Bans";
         case OYK_GSOS_SCR_KICK:          return "Kick Connected User";
         case OYK_GSOS_SCR_BAN:           return "Ban Callsign";
@@ -138,12 +137,12 @@ int oyk_gsos_table_column_count(int table_id) {
         case OYK_GSOS_TBL_IFACES:         return 5;
         case OYK_GSOS_TBL_HEARD:          return 4;
         case OYK_GSOS_TBL_CONNECTIONS:    return 7;
-        case OYK_GSOS_TBL_TERMINATE:      return 4;
         case OYK_GSOS_TBL_PEERS:          return 5;
         case OYK_GSOS_TBL_BANS:           return 5;
         case OYK_GSOS_TBL_FILES_INCOMING: return 3;
         case OYK_GSOS_TBL_FILES_APPROVED: return 2;
         case OYK_GSOS_TBL_THEME:          return 3;
+        case OYK_GSOS_TBL_KICK_BAN_USERS: return 2;
         default:                          return 0;
     }
 }
@@ -165,10 +164,9 @@ const char *oyk_gsos_table_column(int table_id, int col_idx) {
             case 3: return "Dir"; case 4: return "State"; case 5: return "Since";
             case 6: return "Role"; default: return "";
         }
-    } else if (table_id == OYK_GSOS_TBL_TERMINATE) {
+    } else if (table_id == OYK_GSOS_TBL_KICK_BAN_USERS) {
         switch (col_idx) {
-            case 0: return "ID"; case 1: return "Callsign"; case 2: return "Port";
-            case 3: return "State"; default: return "";
+            case 0: return "Callsign"; case 1: return "Since"; default: return "";
         }
     } else if (table_id == OYK_GSOS_TBL_PEERS) {
         switch (col_idx) {
@@ -666,7 +664,7 @@ void oyk_gsos_node_seed_demo(OykGsosNode *node) {
     g_copy(node->sessions[1].since_hms, 10U, "12:04:15");
 
     node->ban_count = 1;
-    g_copy(node->bans[0].key, 12U, "N0BAD");
+    g_copy(node->bans[0].key, 12U, "R3MOTE-9");
     g_copy(node->bans[0].banned_at, 16U, "20261126-120000");
     g_copy(node->bans[0].lift_at, 16U, "permanent");
     node->bans[0].flags = 0x07UL;
@@ -1184,7 +1182,7 @@ static void gsos_populate_demo_pane(OykGsosFilePane *p, int is_inc) {
     }
     if (is_inc) {
         if (!p->rel[0]) {
-            g_copy(p->entries[n].name, sizeof(p->entries[n].name), "W3TRM-1");
+            g_copy(p->entries[n].name, sizeof(p->entries[n].name), OYK_FIXTURE_INC_SUBDIR);
             p->entries[n].is_dir = 1; ++n;
             g_copy(p->entries[n].name, sizeof(p->entries[n].name), "PACKETS.TXT");
             p->entries[n].size = 2048UL; ++n;

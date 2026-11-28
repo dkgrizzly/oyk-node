@@ -251,8 +251,8 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
         (void)oyk_config_load(config_path, &impl_->cfg, err_out, err_cap);
     }
     if (seed_demo_data) {
-        oyk_parse_callsign("KR4OYK-7", &impl_->cfg.callsign);
-        oyk_parse_callsign("OYKNOD", &impl_->cfg.alias);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &impl_->cfg.callsign);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &impl_->cfg.alias);
         if (impl_->cfg.iface_count == 0) {
             impl_->cfg.iface_count = 1;
             memset(&impl_->cfg.ifaces[0], 0, sizeof(OykIfaceConfig));
@@ -266,7 +266,7 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
             impl_->cfg.peer_count = 1;
             memset(&impl_->cfg.peers[0], 0, sizeof(OykPeerConfig));
             mb_copy(impl_->cfg.peers[0].id, 16, "remote0");
-            mb_copy(impl_->cfg.peers[0].callsign, 16, "R3MOT-7");
+            mb_copy(impl_->cfg.peers[0].callsign, 16, OYK_FIXTURE_REMOTE_NODE);
             mb_copy(impl_->cfg.peers[0].interface_id, 16, impl_->cfg.ifaces[0].id);
             mb_copy(impl_->cfg.peers[0].host, 64, "12.34.56.78");
             impl_->cfg.peers[0].port = 10093U;
@@ -285,12 +285,12 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
     if (seed_demo_data) {
         OykFrame rx_f;
         memset(&rx_f, 0, sizeof(rx_f));
-        oyk_parse_callsign("KR4OYK-7", &rx_f.dst);
-        oyk_parse_callsign("W4ABC-7", &rx_f.src);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &rx_f.dst);
+        oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &rx_f.src);
         rx_f.control = 0x3FU;
         impl_->node.on_rx_frame(0, &rx_f, 0x0C22384EU, 10093U, 0U);
         char bmsg[96];
-        impl_->node.ban_callsign("W9SPAM-9", 1UL, "Flooding", "7d", bmsg, sizeof(bmsg));
+        impl_->node.ban_callsign("R3MOTE-9", 1UL, "Flooding", "7d", bmsg, sizeof(bmsg));
         impl_->node.log_message(OYK_LOG_INFO, "macOS portable node initialized");
     }
     return 1;
@@ -542,8 +542,8 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
         (void)oyk_config_load(config_path, &impl_->cached_portable_cfg, err_out, err_cap);
     }
     if (seed_demo_data) {
-        nc.callsign = oyk::ax25::Callsign("KR4OYK", 7);
-        nc.alias = oyk::ax25::Callsign("OYKNOD", 0);
+        nc.callsign = oyk::ax25::Callsign(OYK_FIXTURE_LOCAL_BASE, 7);
+        nc.alias = oyk::ax25::Callsign(OYK_FIXTURE_LOCAL_ALIAS, 0);
         if (nc.interfaces.empty()) {
             oyk::radio::RadioInterfaceConfig ic;
             ic.id = "axudp0";
@@ -556,14 +556,14 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
         if (nc.peers.empty()) {
             oyk::radio::PeerConfig pc;
             pc.id = "remote0";
-            pc.callsign = "R3MOT-7";
+            pc.callsign = OYK_FIXTURE_REMOTE_NODE;
             pc.interface_id = nc.interfaces[0].id;
             pc.host = "12.34.56.78";
             pc.port = 10093;
             nc.peers.push_back(pc);
         }
-        oyk_parse_callsign("KR4OYK-7", &impl_->cached_portable_cfg.callsign);
-        oyk_parse_callsign("OYKNOD", &impl_->cached_portable_cfg.alias);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &impl_->cached_portable_cfg.callsign);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &impl_->cached_portable_cfg.alias);
     }
     impl_->engine = std::make_unique<oyk::node::NodeEngine>(std::move(nc));
     std::string serr;
@@ -574,7 +574,7 @@ int OykMacOsEngine::init_and_start(const char* config_path, int seed_demo_data,
     if (seed_demo_data) {
         std::string bmsg;
         impl_->engine->ban_callsign_with_lift_spec(
-            "W9SPAM-9", "7d", &bmsg, false, 1U, "Flooding");
+            "R3MOTE-9", "7d", &bmsg, false, 1U, "Flooding");
         impl_->engine->logger().log(oyk::node::LOG_INFO,
                                     "macOS native C++20 NodeEngine started");
     }

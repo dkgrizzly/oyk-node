@@ -29,7 +29,7 @@ int main() {
 
     OykMacOsSnapshot* snap = new OykMacOsSnapshot();
     eng->get_snapshot(snap);
-    MB_CHECK(strcmp(snap->node_callsign, "KR4OYK-7") == 0, "snap_callsign");
+    MB_CHECK(strcmp(snap->node_callsign, OYK_FIXTURE_LOCAL_NODE) == 0, "snap_callsign");
     MB_CHECK(snap->iface_count >= 1, "snap_iface_count");
     MB_CHECK(snap->ban_count >= 1, "snap_ban_seeded");
 

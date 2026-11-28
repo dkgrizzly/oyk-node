@@ -749,8 +749,7 @@ static void draw_simple_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         btns[2].label = "Ban...";  btns[2].enabled = 1;
         btns[3].label = "Close";   btns[3].enabled = 1;
         draw_btn_row(cv, r.top + r.h - 2, r.left + 3, r.w - 6, btns, 4, app->modal_btn);
-    } else if (app->screen == OYK_SYSV_SCR_TERMINATE ||
-               app->screen == OYK_SYSV_SCR_KICK ||
+    } else if (app->screen == OYK_SYSV_SCR_KICK ||
                app->screen == OYK_SYSV_SCR_BAN) {
         TuiBtn btns[2];
         int uidxs[OYK_SYSV_MAX_SESSIONS];
@@ -876,7 +875,6 @@ int oyk_sysv_is_modal_screen(int screen_id) {
         case OYK_SYSV_SCR_EDIT_IFACE:
         case OYK_SYSV_SCR_PEERS:
         case OYK_SYSV_SCR_EDIT_PEER:
-        case OYK_SYSV_SCR_TERMINATE:
         case OYK_SYSV_SCR_BANS:
         case OYK_SYSV_SCR_KICK:
         case OYK_SYSV_SCR_BAN:
@@ -1149,8 +1147,7 @@ int oyk_sysv_tui_handle_key(OykSysvApp *app, int key) {
             }
             return 0;
         }
-        if (app->screen == OYK_SYSV_SCR_TERMINATE ||
-            app->screen == OYK_SYSV_SCR_KICK ||
+        if (app->screen == OYK_SYSV_SCR_KICK ||
             app->screen == OYK_SYSV_SCR_BAN) {
             int uidxs[OYK_SYSV_MAX_SESSIONS];
             int ucnt;

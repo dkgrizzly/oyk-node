@@ -339,33 +339,37 @@ def main() -> int:
 
     tmp = tempfile.mkdtemp(prefix="oyk_ncurses_ui_")
     try:
-        os.makedirs(os.path.join(tmp, "incoming", "W3TRM-1"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "incoming", "R3MOTE-1"), exist_ok=True)
         os.makedirs(os.path.join(tmp, "files", "bulletins"), exist_ok=True)
-        with open(os.path.join(tmp, "incoming", "W3TRM-1", "fieldday.txt"), "w", encoding="utf-8") as f:
+        with open(os.path.join(tmp, "incoming", "R3MOTE-1", "fieldday.txt"), "w", encoding="utf-8") as f:
             f.write("Field Day 2026 operating plan and frequencies.\n")
         with open(os.path.join(tmp, "files", "bulletins", "welcome.txt"), "w", encoding="utf-8") as f:
-            f.write("Welcome to KR4OYK-1 Packet BBS Files Area.\n")
+            f.write("Welcome to N0CALL-11 Packet BBS Files Area.\n")
         with open(os.path.join(tmp, "files", "README.TXT"), "w", encoding="utf-8") as f:
-            f.write("OYK-Node BBS File Index\n")
+            f.write("OYK NODE BBS File Index\n")
         cfg_path = os.path.join(tmp, "node.cfg")
         with open(cfg_path, "w", encoding="utf-8") as f:
             f.write(
                 f"[node]\n"
-                f"callsign = KR4OYK-7\n"
+                f"callsign = N0CALL-7\n"
                 f"alias = OYKNOD\n"
-                f"logpath = {os.path.join(tmp, 'logs')}\n"
-                f"banlist = {os.path.join(tmp, 'banlist.cfg')}\n"
-                f"welcome = Welcome to KR4OYK-7\n\n"
+                f"terminal_ssid = 1\n"
+                f"logpath = logs\n"
+                f"banlist = banlist.cfg\n"
+                f"welcome = Welcome to N0CALL-7\n\n"
                 f"[bbs]\n"
                 f"enabled = true\n"
-                f"callsign = KR4OYK-1\n"
-                f"files_path = {os.path.join(tmp, 'files')}\n\n"
+                f"callsign = N0CALL-11\n"
+                f"files_path = files\n\n"
+                f"[chat]\n"
+                f"enabled = true\n"
+                f"callsign = N0CALL-12\n\n"
                 f"[interface axudp0]\n"
                 f"type = axudp\n"
                 f"bind_host = 127.0.0.1\n"
                 f"bind_port = {udp_port}\n\n"
                 f"[peer remote0]\n"
-                f"callsign = R3MOT-7\n"
+                f"callsign = R3MOTE-7\n"
                 f"description = Remote PoPT Node\n"
                 f"interface = axudp0\n"
                 f"host = 12.34.56.78\n"
@@ -396,12 +400,12 @@ def main() -> int:
         try:
             drain_and_wait(master_fd, scr, "axudp0")
 
-            # Inject a real AXUDP SABM so Main/Terminate/Auto-Learned Exit show live state
+            # Inject a real AXUDP SABM so Main/Kick/Auto-Learned Exit show live state
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.sendto(build_sabm_packet("KR4OYK-7", "W3TRM-1"), ("127.0.0.1", udp_port))
+            sock.sendto(build_sabm_packet("N0CALL-7", "R3MOTE-1"), ("127.0.0.1", udp_port))
             sock.close()
 
-            drain_and_wait(master_fd, scr, "W3TRM-1")
+            drain_and_wait(master_fd, scr, "R3MOTE-1")
             drain_quiet(master_fd, scr, 0.25)
             main_lines = scr.text().splitlines()
             assert "Ready." in main_lines[-1] and "[INCOMING: ALLOW]" in main_lines[-1], (
@@ -442,15 +446,15 @@ def main() -> int:
             os.write(master_fd, b"\r")
             drain_and_wait(master_fd, scr, "Kick Connected User")
             drain_quiet(master_fd, scr, 0.15)
-            assert "W3TRM-1" in scr.text() and "Since" in scr.text(), (
+            assert "R3MOTE-1" in scr.text() and "Since" in scr.text(), (
                 f"Inbound user or Since missing in Kick modal:\n{scr.text()}"
             )
-            os.write(master_fd, b"w")
-            drain_and_wait(master_fd, scr, "W3TRM")
+            os.write(master_fd, b"r")
+            drain_and_wait(master_fd, scr, "R3MOTE")
             os.write(master_fd, b"\x7f")
             drain_quiet(master_fd, scr, 0.1)
             os.write(master_fd, b"\x1bOB")
-            drain_and_wait(master_fd, scr, "W3TRM")
+            drain_and_wait(master_fd, scr, "R3MOTE")
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "kick", scr)
             os.write(master_fd, b"\x1b")
@@ -531,7 +535,7 @@ def main() -> int:
 
             # 7. Peers Tab
             os.write(master_fd, b"5")
-            drain_and_wait(master_fd, scr, "R3MOT-7")
+            drain_and_wait(master_fd, scr, "R3MOTE-7")
             drain_quiet(master_fd, scr, 0.15)
             save_cap(cap_dir, "peers", scr)
 
@@ -654,7 +658,7 @@ def main() -> int:
             drain_and_wait(master_fd, scr, "Radio Interfaces")
             assert "[A] Allow Incoming" not in scr.text(), f"Node menu did not close on right-click:\n{scr.text()}"
 
-            # 9. Auto-Learned Peers Exit Modal (via Ctrl-N -> x) + verify 73 de KR4OYK-7 stdout sign-off
+            # 9. Auto-Learned Peers Exit Modal (via Ctrl-N -> x) + verify 73 de N0CALL-7 stdout sign-off
             os.write(master_fd, b"\x0ex")
             drain_and_wait(master_fd, scr, "Auto-Learned Peers")
             drain_quiet(master_fd, scr, 0.15)
@@ -678,7 +682,7 @@ def main() -> int:
             rc = proc.wait(timeout=3)
             tail_txt = tail.decode("utf-8", errors="replace")
             assert rc == 0, f"Unexpected ncurses exit code: {rc}\nOutput tail:\n{tail_txt[-4000:]}"
-            assert "73 de KR4OYK-7" in tail_txt, f"Missing sign-off in stdout: {tail_txt!r}"
+            assert "73 de N0CALL-7" in tail_txt, f"Missing sign-off in stdout: {tail_txt!r}"
         finally:
             os.close(master_fd)
             if proc.poll() is None:

@@ -127,9 +127,9 @@ int main(void) {
              oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_SETTINGS, 0) == 0 &&
              oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 1) == 0,
              "gui_modal_preemption_rules");
-    GS_CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 0), "ID") == 0 &&
-             strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_TERMINATE, 1), "Callsign") == 0,
-             "gui_terminate_cols");
+    GS_CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 0), "Callsign") == 0 &&
+             strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 1), "Since") == 0,
+             "gui_kick_ban_cols");
     oyk_gsos_wiz_init(&wiz, &g_test_cfg);
     GS_CHECK(oyk_gsos_wiz_driver_count() == 5, "gui_wiz_5_drivers");
     for (di = 0; di < 5; ++di) {
@@ -137,7 +137,7 @@ int main(void) {
     }
     GS_CHECK(strcmp(oyk_gsos_wiz_driver_name(2), "kiss-serial") == 0 &&
              oyk_gsos_wiz_driver_desc(2)[0] != '\0', "parity_wiz_5_drivers_and_descs");
-    oyk_gsos_format_console_header("KR4OYK-7", "OYKNOD", 1, hdr_buf, sizeof(hdr_buf));
+    oyk_gsos_format_console_header("N0CALL-7", "OYKNOD", 1, hdr_buf, sizeof(hdr_buf));
     GS_CHECK(strstr(hdr_buf, "OYK NODE:") != NULL &&
              strcmp(oyk_gsos_format_incoming_pill(1), "[INCOMING: ALLOW]") == 0 &&
              strcmp(oyk_gsos_format_incoming_pill(0), "[INCOMING: DENY]") == 0,
@@ -173,7 +173,7 @@ int main(void) {
     GS_CHECK(fm.inc.count >= 2 && strcmp(fm.inc.entries[0].name, "..") != 0, "fm_no_parent_at_root");
     GS_CHECK(oyk_gsos_filemgr_up(&fm, 0) == 0, "fm_jail_blocks_up_at_root");
     GS_CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, "../ESC") == 0, "fm_jail_blocks_traversal");
-    GS_CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, "W3TRM-1") == 1 && strcmp(fm.inc.entries[0].name, "..") == 0, "fm_parent_in_subdir");
+    GS_CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, OYK_FIXTURE_INC_SUBDIR) == 1 && strcmp(fm.inc.entries[0].name, "..") == 0, "fm_parent_in_subdir");
     GS_CHECK(oyk_gsos_filemgr_up(&fm, 0) == 1 && strcmp(fm.inc.entries[0].name, "..") != 0, "fm_return_to_root");
 
     /* 6. Rig & Printer */

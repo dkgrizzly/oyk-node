@@ -30,7 +30,6 @@ enum OykGuiAction {
     OYK_ACT_SETTINGS,
     OYK_ACT_PEERS,
     OYK_ACT_THEME,
-    OYK_ACT_TERMINATE,
     OYK_ACT_BAN,
     OYK_ACT_BANS,
     OYK_ACT_KICK,
@@ -55,7 +54,6 @@ enum OykGuiScreenId {
     OYK_SCR_EDIT_IFACE,
     OYK_SCR_PEERS,
     OYK_SCR_EDIT_PEER,
-    OYK_SCR_TERMINATE,
     OYK_SCR_BANS,
     OYK_SCR_KICK,
     OYK_SCR_BAN,
@@ -75,7 +73,6 @@ enum OykGuiTableId {
     OYK_TBL_IFACES = 0,
     OYK_TBL_HEARD,
     OYK_TBL_CONNECTIONS,
-    OYK_TBL_TERMINATE,
     OYK_TBL_PEERS,
     OYK_TBL_BANS,
     OYK_TBL_FILES_INCOMING,
@@ -152,7 +149,6 @@ const char*          oyk_gui_settings_tab_title_ex(int tab_idx, int enable_print
                                                    int numbered, int compact);
 int                  oyk_gui_table_column_count(int table_id);
 const char*          oyk_gui_table_column(int table_id, int col_idx);
-int                  oyk_gui_terminate_columns(const char** out_cols, int max_cols);
 int                  oyk_gui_is_modal_screen(int screen_id);
 int                  oyk_gui_global_hotkey_allowed(int screen_id, int menu_open);
 

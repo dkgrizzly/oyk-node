@@ -546,7 +546,7 @@ static NSImage* oykCreateLogoImage(void) {
                             c.peers[i].auto_learned ? "AUTO" : "STATIC"];
         }
     } else if (scr == OYK_SCR_EDIT_PEER) {
-        [s appendString:@"Peer ID:   remote0\nCallsign:  R3MOT-7\nInterface: axudp0\nHost/Port: 12.34.56.78:10093\n"];
+        [s appendString:@"Peer ID:   remote0\nCallsign:  " OYK_FIXTURE_REMOTE_NODE "\nInterface: axudp0\nHost/Port: 12.34.56.78:10093\n"];
     } else if (scr == OYK_SCR_BANS) {
         [s appendFormat:@"%s | %s | %s | %s\n\n",
                         oyk_gui_table_column(OYK_TBL_BANS, 0),
@@ -602,7 +602,7 @@ static NSImage* oykCreateLogoImage(void) {
                         static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_BYTES),
                         static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_TOTAL)];
     } else if (scr == OYK_SCR_TERMINAL) {
-        [s appendString:@"*** Connected to KR4OYK-1 BBS [EOL:CR]\nWelcome to OYK Packet BBS (YAPP-C).\nBBS> L\n1   248   W3TRM-1  ALL   Welcome to OYK Packet Node\n"];
+        [s appendString:@"*** Connected to " OYK_FIXTURE_LOCAL_BBS " BBS [EOL:CR]\nWelcome to OYK Packet BBS (YAPP-C).\nBBS> L\n1   248   " OYK_FIXTURE_REMOTE_TERM "  ALL   Welcome to " OYK_PRODUCT_NAME "\n"];
         [s appendString:@"------------------------------------------------------------------------\n"];
         [s appendFormat:@"%s\n", oyk_term_hotkey_bar_text(0, 0)];
         [s appendString:@"> _                                                              [Send]\n"];
@@ -618,7 +618,7 @@ static NSImage* oykCreateLogoImage(void) {
         [s appendString:@"Incoming: /                         | Files: /\n"];
         [s appendString:@"Name                      Size      | Name                      Size\n"];
         [s appendString:@"------------------------------------+-------------------------------------\n"];
-        [s appendString:@"W3TRM-1                   <DIR>     | bulletins                 <DIR>\n"];
+        [s appendString:OYK_FIXTURE_INC_SUBDIR "                   <DIR>     | bulletins                 <DIR>\n"];
         [s appendString:@"                                    | readme.txt                1420 B\n"];
         [s appendString:@"\n[ Upload... ]  [ Approve -> ]  [ Rename ]  [ New Dir ]  [ Delete ]  [ View ]\n"];
     } else if (scr == OYK_SCR_MENU) {

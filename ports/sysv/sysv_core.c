@@ -149,7 +149,6 @@ const char *oyk_sysv_screen_title(int screen_id) {
         case OYK_SYSV_SCR_EDIT_IFACE:    return "Edit Interface";
         case OYK_SYSV_SCR_PEERS:         return "Peers";
         case OYK_SYSV_SCR_EDIT_PEER:     return "Edit Peer";
-        case OYK_SYSV_SCR_TERMINATE:     return "Kick Connected User";
         case OYK_SYSV_SCR_BANS:          return "Existing Bans";
         case OYK_SYSV_SCR_KICK:          return "Kick Connected User";
         case OYK_SYSV_SCR_BAN:           return "Ban Callsign";
@@ -183,12 +182,12 @@ int oyk_sysv_table_column_count(int table_id) {
         case OYK_SYSV_TBL_IFACES:         return 5;
         case OYK_SYSV_TBL_HEARD:          return 4;
         case OYK_SYSV_TBL_CONNECTIONS:    return 7;
-        case OYK_SYSV_TBL_TERMINATE:      return 4;
         case OYK_SYSV_TBL_PEERS:          return 5;
         case OYK_SYSV_TBL_BANS:           return 5;
         case OYK_SYSV_TBL_FILES_INCOMING: return 3;
         case OYK_SYSV_TBL_FILES_APPROVED: return 2;
         case OYK_SYSV_TBL_THEME:          return 3;
+        case OYK_SYSV_TBL_KICK_BAN_USERS: return 2;
         default:                          return 0;
     }
 }
@@ -197,7 +196,7 @@ const char *oyk_sysv_table_column(int table_id, int col_idx) {
     static const char * const c_ifaces[5] = { "Port", "Type", "Conn", "Status", "RX/TX" };
     static const char * const c_heard[4]  = { "#", "Callsign", "Port", "Heard" };
     static const char * const c_conns[7]  = { "ID", "Callsign", "Port", "Dir", "State", "Since", "Role" };
-    static const char * const c_term[4]   = { "ID", "Callsign", "Port", "State" };
+    static const char * const c_kb[2]     = { "Callsign", "Since" };
     static const char * const c_peers[5]  = { "ID", "Callsign", "Interface", "Endpoint", "Policy" };
     static const char * const c_bans[5]   = { "Callsign", "Banned At", "Lift At", "Flags", "Reason" };
     static const char * const c_finc[3]   = { "Uploader", "Filename", "Size" };
@@ -208,7 +207,7 @@ const char *oyk_sysv_table_column(int table_id, int col_idx) {
         case OYK_SYSV_TBL_IFACES:         return (col_idx >= 0 && col_idx < 5) ? c_ifaces[col_idx] : "";
         case OYK_SYSV_TBL_HEARD:          return (col_idx >= 0 && col_idx < 4) ? c_heard[col_idx]  : "";
         case OYK_SYSV_TBL_CONNECTIONS:    return (col_idx >= 0 && col_idx < 7) ? c_conns[col_idx]  : "";
-        case OYK_SYSV_TBL_TERMINATE:      return (col_idx >= 0 && col_idx < 4) ? c_term[col_idx]   : "";
+        case OYK_SYSV_TBL_KICK_BAN_USERS: return (col_idx >= 0 && col_idx < 2) ? c_kb[col_idx]     : "";
         case OYK_SYSV_TBL_PEERS:          return (col_idx >= 0 && col_idx < 5) ? c_peers[col_idx]  : "";
         case OYK_SYSV_TBL_BANS:           return (col_idx >= 0 && col_idx < 5) ? c_bans[col_idx]   : "";
         case OYK_SYSV_TBL_FILES_INCOMING: return (col_idx >= 0 && col_idx < 3) ? c_finc[col_idx]   : "";
@@ -1035,7 +1034,7 @@ void oyk_sysv_node_seed_demo(OykSysvNode *node) {
     oyk_sysv_copy_str(node->sessions[1].role, 12U, "CHAT");
 
     node->ban_count = 1;
-    oyk_sysv_copy_str(node->bans[0].key, 12U, "N0BAD");
+    oyk_sysv_copy_str(node->bans[0].key, 12U, "R3MOTE-9");
     oyk_sysv_copy_str(node->bans[0].banned_at, 18U, "20261127-1200");
     oyk_sysv_copy_str(node->bans[0].lift_at, 18U, "PERMANENT");
     node->bans[0].flags = 0x05UL;
@@ -1570,7 +1569,7 @@ static void s_seed_pane_entries(OykSysvFilePane *p, int is_inc) {
         p->entries[p->count].size = is_inc ? 512UL : 256UL;
         p->count++;
     } else if (is_inc) {
-        oyk_sysv_copy_str(p->entries[p->count].name, 48U, "W3TRM-1");
+        oyk_sysv_copy_str(p->entries[p->count].name, 48U, OYK_FIXTURE_INC_SUBDIR);
         p->entries[p->count].is_dir = 1;
         p->count++;
         oyk_sysv_copy_str(p->entries[p->count].name, 48U, "packet.txt");
@@ -1715,7 +1714,6 @@ void oyk_sysv_app_exec_menu_action(OykSysvApp *app, int action) {
             app->settings_row = 0;
             app->modal_btn = 0;
             break;
-        case OYK_SYSV_ACT_TERMINATE:
         case OYK_SYSV_ACT_KICK:
             app->kb_mode = 0;
             app->kb_focus = 0;

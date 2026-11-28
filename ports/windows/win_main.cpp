@@ -1881,12 +1881,12 @@ OYK_DLG_RET TerminalDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             lterm_update_status();
 #if defined(_WIN32) && !defined(OYK_WIN16)
             if (g_win_ui_test) {
-                lterm_append_line("*** Connected locally to KR4OYK-1 (YAPP disabled)");
-                lterm_append_line("Welcome to KR4OYK-1 Packet BBS (OYKNOD)");
+                lterm_append_line("*** Connected locally to N0CALL-11 (YAPP disabled)");
+                lterm_append_line("Welcome to N0CALL-11 Packet BBS (OYKNOD)");
                 lterm_append_line("Type L to list messages, R # to read, B to bye.");
-                lterm_append_line("KR4OYK-1> L");
+                lterm_append_line("N0CALL-11> L");
                 lterm_append_line("Msg#  Size  From     To       Subject");
-                lterm_append_line("1     248   W3TRM-1  ALL      Welcome to OYK Packet Node");
+                lterm_append_line("1     248   R3MOTE-1 ALL      Welcome to OYK NODE");
                 SetTimer(hdlg, 99, 250, NULL);
             }
 #endif
@@ -5321,7 +5321,7 @@ int PASCAL WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmdline, int nshow) {
             OykFrame sabm;
             memset(&sabm, 0, sizeof(sabm));
             sabm.dst = g_node.config().callsign;
-            oyk_parse_callsign("W3TRM-1", &sabm.src);
+            oyk_parse_callsign("R3MOTE-1", &sabm.src);
             sabm.is_command = 1;
             sabm.control = 0x3FU;
             oyk_u32 peer_ip = 0;

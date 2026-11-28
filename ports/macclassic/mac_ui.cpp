@@ -1035,7 +1035,7 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         char pbuf[16];
         sprintf(pbuf, "%u", pc ? static_cast<unsigned int>(pc->port) : 10093U);
         mc_draw_field_row(ui, lx, ty + 8, "Peer ID:", pc ? pc->id : "remote0", 150);
-        mc_draw_field_row(ui, lx, ty + 26, "Callsign:", pc ? pc->callsign : "R3MOT-7", 120);
+        mc_draw_field_row(ui, lx, ty + 26, "Callsign:", pc ? pc->callsign : "R3MOTE-7", 120);
         mc_draw_field_row(ui, lx, ty + 44, "Interface:", pc ? pc->interface_id : "axudp0", 140);
         mc_draw_field_row(ui, lx, ty + 62, "Host / DMR:", pc ? pc->host : "12.34.56.78", 160);
         mc_draw_field_row(ui, lx, ty + 80, "UDP Port:", pbuf, 100);
@@ -1088,31 +1088,6 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         mc_draw_button(ui, box.right - 176, by, 78, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
         mc_draw_button(ui, box.right - 92, by, 78, 20,
                        (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1, MC_HIT_CLOSE_MODAL, 0);
-    } else if (scr == OYK_SCR_TERMINATE) {
-        int tx[4] = { lx + 2, lx + 48, lx + 150, lx + 240 };
-        const char* cols[4];
-        oyk_gui_terminate_columns(cols, 4);
-        int tw[4] = { 5, 12, 11, 12 };
-        mc_draw_listview_header(ui, lx, ty, bw, 4, tx, cols);
-        MoveTo(lx, ty + 5);
-        LineTo(lx + bw, ty + 5);
-        int y = ty + 20;
-        int row_idx = 0;
-        for (int i = 0; i < ui->node->max_sessions(); ++i) {
-            const OykSession& s = ui->node->session_slot(i);
-            if (s.state == OYK_SESS_FREE) continue;
-            char cs[16], id_s[12];
-            oyk_format_callsign(&s.remote_call, cs, sizeof(cs));
-            sprintf(id_s, "%lu", static_cast<unsigned long>(s.id));
-            const char* pname = (s.iface_idx >= 0 && s.iface_idx < cfg.iface_count)
-                                    ? cfg.ifaces[s.iface_idx].id : "local";
-            const char* cells[4] = { id_s, cs, pname, "CONNECTED" };
-            mc_draw_listview_row(ui, lx, y, bw, (row_idx == ui->sel_conn), 4, tx, cells, tw);
-            y += 14;
-            ++row_idx;
-        }
-        mc_draw_button(ui, lx, by, 108, 20, "Kick Selected", 0, MC_HIT_CLOSE_MODAL, 0);
-        mc_draw_button(ui, box.right - 92, by, 78, 20, "Cancel", 1, MC_HIT_CLOSE_MODAL, 0);
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
         mc_draw_text(lx, ty + 10, "Select file to upload via YAPP:");
         mc_draw_field_row(ui, lx, ty + 28, "File:", OYK_FIXTURE_YAPP_UP_PATH, bw - 80);
@@ -1145,7 +1120,7 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         mc_draw_button(ui, lx + 172, by, 92, 20, "Review Peers", 0, MC_HIT_SET_SCREEN, OYK_SCR_PEERS);
         mc_draw_button(ui, box.right - 84, by, 70, 20, "Cancel", 0, MC_HIT_CLOSE_MODAL, 0);
     } else if (scr == OYK_SCR_TERMINAL) {
-        mc_draw_text_clip(lx, ty, "Session: KR4OYK-1 BBS (LOCAL) | EOL: CR", bw / 6);
+        mc_draw_text_clip(lx, ty, "Session: N0CALL-11 BBS (LOCAL) | EOL: CR", bw / 6);
         Rect term_r;
         SetRect(&term_r, static_cast<short>(lx), static_cast<short>(ty + 6),
                 static_cast<short>(lx + bw), static_cast<short>(by - 40));
@@ -1215,7 +1190,7 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         int fw2[2] = { 21, 7 };
         mc_draw_listview_header(ui, lx + half + 10, ty + 22, half - 4, 2, fx2, fh2);
 
-        const char* fr1a[2] = { "W3TRM-1", "<DIR>" };
+        const char* fr1a[2] = { "R3MOTE-1", "<DIR>" };
         const char* fr1b[2] = { "PACKETS.TXT", "2048 B" };
         mc_draw_listview_row(ui, lx + 2, ty + 36, half - 4, 1, 2, fx1, fr1a, fw1);
         mc_draw_listview_row(ui, lx + 2, ty + 49, half - 4, 0, 2, fx1, fr1b, fw1);
@@ -1434,9 +1409,6 @@ static void mc_dispatch_action(OykMacUiState* ui, int action) {
             ui->settings_tab = 0;
             ui->active_screen = OYK_SCR_SETTINGS;
             break;
-        case OYK_ACT_TERMINATE:
-            ui->active_screen = OYK_SCR_TERMINATE;
-            break;
         case OYK_ACT_BANS:
             ui->active_screen = OYK_SCR_BANS;
             break;
@@ -1487,15 +1459,15 @@ static void mc_handle_menu(OykMacUiState* ui, long choice) {
 static void mc_seed_gallery_fixture(OykMacUiState* ui) {
     OykPortableNode* n = ui->node;
     char lbuf[112];
-    n->log_message(OYK_LOG_INFO, "OYK-Node started on Classic Macintosh");
+    n->log_message(OYK_LOG_INFO, "OYK NODE started on Classic Macintosh");
     sprintf(lbuf, "Driver: %s", ui->net->caps.backend_summary);
     n->log_message(OYK_LOG_INFO, lbuf);
 
-    /* Simulate inbound SABM from W4ABC-7 (matching 127.0.0.x netmask) for Heard & Connections */
+    /* Simulate inbound SABM from R3MOTE-1 (matching 127.0.0.x netmask) for Heard & Connections */
     OykFrame rx_f;
     memset(&rx_f, 0, sizeof(rx_f));
-    oyk_parse_callsign("KR4OYK-7", &rx_f.dst);
-    oyk_parse_callsign("W4ABC-7", &rx_f.src);
+    oyk_parse_callsign("N0CALL-7", &rx_f.dst);
+    oyk_parse_callsign("R3MOTE-1", &rx_f.src);
     rx_f.control = 0x3FU; /* SABM+P */
     rx_f.has_pid = 0;
     n->on_rx_frame(0, &rx_f, 0x7F000002UL, 10093U, 0U);
@@ -1507,15 +1479,15 @@ static void mc_seed_gallery_fixture(OykMacUiState* ui) {
     char err_b[96];
     err_b[0] = '\0';
     n->open_local_terminal(0, "BBS", &sid, &rcall, &isloc, err_b, sizeof(err_b));
-    n->ban_callsign("W9SPAM-9", 1UL, "Flooding", "7d", err_b, sizeof(err_b));
+    n->ban_callsign("R3MOTE-9", 1UL, "Flooding", "7d", err_b, sizeof(err_b));
 
     /* Seed sample terminal session lines */
-    mc_append_term_line(ui, "*** Connected to N0BBS-7 via axudp0");
-    mc_append_term_line(ui, "Welcome to N0BBS-7 Classic Packet BBS (YAPP-C enabled).");
-    mc_append_term_line(ui, "Msg#  Date    From    Subject");
-    mc_append_term_line(ui, "  104 Nov 26  W4ABC-7 AXUDP link tests on System 6.0.8");
-    mc_append_term_line(ui, "  105 Nov 26  KR4OYK  Cross-port oyk_gui parity confirmed");
-    mc_append_term_line(ui, "BBS> L");
+    mc_append_term_line(ui, "*** Connected to N0CALL-11 via local BBS");
+    mc_append_term_line(ui, "Welcome to N0CALL-11 Packet BBS (YAPP-C enabled).");
+    mc_append_term_line(ui, "Msg#  Date    From      Subject");
+    mc_append_term_line(ui, "  104 Nov 26  R3MOTE-1  AXUDP link tests on System 6.0.8");
+    mc_append_term_line(ui, "  105 Nov 26  N0CALL    Cross-port oyk_gui parity confirmed");
+    mc_append_term_line(ui, "N0CALL-11> L");
     mu_copy(ui->term_input, sizeof(ui->term_input), "B");
 
     /* Seed sample files + wizard state for clear screenshots */

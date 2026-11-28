@@ -239,8 +239,7 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
         } else if (screen_id == OYK_SCR_BANS) {
             bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_LIST_HDR,
                          "Callsign     Lift At       Reason");
-        } else if (screen_id == OYK_SCR_KICK || screen_id == OYK_SCR_TERMINATE ||
-                   screen_id == OYK_SCR_BAN) {
+        } else if (screen_id == OYK_SCR_KICK || screen_id == OYK_SCR_BAN) {
             bk->put_text(bk->ctx, r.top + 2, r.left + 2, r.w - 4, OYK_TUI_STYLE_LIST_HDR,
                          "Callsign      Since");
             bk->put_text(bk->ctx, r.top + 6, r.left + 2, r.w - 4, OYK_TUI_STYLE_DLG_INPUT,

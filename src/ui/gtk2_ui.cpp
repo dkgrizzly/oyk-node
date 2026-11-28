@@ -129,7 +129,7 @@ void gtk_inject_demo_sabm(node::NodeEngine* engine) {
         }
     }
     if (udp_port == 0) return;
-    auto sabm = ax25::Frame::make_sabm(cfg.callsign, ax25::Callsign("W3TRM", 1));
+    auto sabm = ax25::Frame::make_sabm(cfg.callsign, ax25::Callsign("R3MOTE", 1));
     auto raw = sabm.encode();
     ax25::append_fcs(raw);
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -1023,13 +1023,13 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
     if (g_gtk_test.enabled) {
         gtk_term_append_text_ui(
             ts,
-            "*** Connected to KR4OYK-1 BBS\n"
-            "Welcome to KR4OYK-1 Packet BBS (OYKNOD)\n"
+            "*** Connected to N0CALL-11 BBS\n"
+            "Welcome to N0CALL-11 Packet BBS (OYKNOD)\n"
             "Type L to list messages, R # to read, B to bye.\n"
-            "KR4OYK-1> L\n"
+            "N0CALL-11> L\n"
             "Msg#  Size  From     To       Subject\n"
-            "1     248   W3TRM-1  ALL      Welcome to OYK Packet Node\n"
-            "KR4OYK-1> ");
+            "1     248   R3MOTE-1 ALL      Welcome to OYK NODE\n"
+            "N0CALL-11> ");
     }
     gtk_widget_show_all(ts->win);
 }

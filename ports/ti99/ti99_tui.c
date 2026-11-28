@@ -313,7 +313,6 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         break;
 
     case TI99_SCR_KICK:
-    case TI99_SCR_TERMINATE:
         ti99_vdp_puts(vdp, mr + 2, mc + 2, "Callsign: __________", 0xF1U);
         ti99_vdp_puts(vdp, mr + 4, mc + 2, "Callsign       Since", 0xF1U);
         {
