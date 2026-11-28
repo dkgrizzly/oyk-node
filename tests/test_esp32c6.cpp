@@ -248,23 +248,32 @@ static void test_esp32c6_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
     assert(con->view_mode() == C6L_VIEW_CONSOLE);
 
-    /* 3. Terminate */
+    /* 3. Consolidated Kick / Ban Users (Existing Bans -> Kick -> Ban) + modal preemption */
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    assert(strstr(cap->buf, "Terminate Active Connection") != NULL);
-    c6l_save_capture("terminate", con, cap);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2); /* Preempted by Terminate modal */
-    assert(con->prompt_kind() == C6L_PROMPT_TERM_SID);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    assert(strstr(cap->buf, "Existing Bans") != NULL);
+    c6l_save_capture("bans", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2); /* Preempted by Bans modal */
+    assert(con->prompt_kind() == C6L_PROMPT_BANS);
+
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k"), 1);
+    assert(strstr(cap->buf, "Kick Connected User") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3);
+    c6l_save_capture("kick", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2); /* Preempted by Kick modal */
+    assert(con->prompt_kind() == C6L_PROMPT_KICK);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
 
     /* 4. Ban */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
     cap->len = 0; cap->buf[0] = '\0';
-    con->render();
-    assert(strstr(cap->buf, "Ban / Unban Callsign") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
+    assert(strstr(cap->buf, "Ban Callsign") != NULL);
     c6l_save_capture("ban", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2); /* Preempted by Ban modal */
     assert(con->prompt_kind() == C6L_PROMPT_BAN_CALL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r"), 7);
+    assert(node->ban_count() >= 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(300UL);
     assert(con->prompt_kind() == C6L_PROMPT_NONE);
@@ -317,7 +326,7 @@ static void test_esp32c6_ui_flows_and_captures() {
     /* 6. Settings Tab 8 Theme + live preview + Esc revert */
     cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("8"), 1);
     assert(con->settings_tab() == 7);
-    assert(strstr(cap->buf, "Active Theme:") != NULL);
+    assert(strstr(cap->buf, "Theme  :") != NULL);
     c6l_save_capture("settings_theme", con, cap);
     cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("\033[C"), 3);
     assert(strstr(cap->buf, "light") != NULL);

@@ -710,6 +710,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_tui.cpp
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
+        ports/compat/oyk_vt_console.cpp
     )
     target_include_directories(oyk_tinytmux_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat
@@ -751,6 +752,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_tui.cpp
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
+        ports/compat/oyk_vt_console.cpp
     )
     target_include_directories(oyk_pico_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat
@@ -795,6 +797,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_tui.cpp
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
+        ports/compat/oyk_vt_console.cpp
     )
     target_include_directories(oyk_esp32c6_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat
@@ -846,6 +849,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_tui.cpp
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
+        ports/compat/oyk_vt_console.cpp
     )
     target_include_directories(oyk_lyra_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat

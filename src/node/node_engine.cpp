@@ -401,6 +401,60 @@ bool NodeEngine::terminate_session(uint64_t session_id, std::string* message_out
     return found;
 }
 
+bool NodeEngine::kick_callsign(std::string_view callsign_spec,
+                               const std::string& reason,
+                               std::string* message_out) {
+    auto key_opt = BanList::normalize_key(callsign_spec);
+    if (!key_opt) {
+        if (message_out) *message_out = "Invalid callsign format";
+        return false;
+    }
+    const bool exact_ssid = (callsign_spec.find('-') != std::string_view::npos);
+    const std::string final_reason = reason.empty() ? "KICKED BY OPERATOR" : reason;
+    const std::string notice = "\r*** " + final_reason + "\r";
+
+    std::vector<PendingTx> pending;
+    std::size_t kicked = 0;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        for (auto it = sessions_.begin(); it != sessions_.end();) {
+            Session& sess = *it->second;
+            if (!sess.is_active() ||
+                sess.direction() != SessionDirection::Inbound ||
+                sess.mode() == SessionMode::LocalTerminal ||
+                sess.is_local_loopback()) {
+                ++it;
+                continue;
+            }
+            const bool matched = exact_ssid
+                ? (to_upper(sess.remote_call().str()) == *key_opt)
+                : (to_upper(sess.remote_call().base()) == *key_opt);
+            if (!matched) {
+                ++it;
+                continue;
+            }
+            if (sess.state() == SessionState::Connected) {
+                auto msg_ev = sess.queue_text(notice);
+                queue_session_frames(sess, msg_ev.tx_frames, pending);
+            }
+            teardown_bridge_locked(sess, final_reason, pending);
+            auto ev = sess.initiate_disconnect(final_reason);
+            queue_session_frames(sess, ev.tx_frames, pending);
+            ++kicked;
+            if (sess.state() == SessionState::Closed) {
+                it = sessions_.erase(it);
+                continue;
+            }
+            ++it;
+        }
+        std::string msg = "Kicked " + *key_opt + " (" + std::to_string(kicked) + " active): " + final_reason;
+        log_msg(LOG_KICK, msg);
+        if (message_out) *message_out = msg;
+    }
+    dispatch_tx(pending);
+    return kicked > 0;
+}
+
 bool NodeEngine::ban_callsign(std::string_view callsign_spec,
                               std::string* message_out,
                               bool disconnect_active,
@@ -429,7 +483,7 @@ bool NodeEngine::ban_callsign(std::string_view callsign_spec,
             entry.permanent = true;
         }
         entry.flags = flags;
-        entry.reason = reason.empty() ? "Banned by sysop." : reason;
+        entry.reason = reason.empty() ? "BANNED BY OPERATOR" : reason;
 
         ban_list_.upsert(entry);
         bool ban_saved = true;
@@ -442,11 +496,20 @@ bool NodeEngine::ban_callsign(std::string_view callsign_spec,
         }
 
         if (disconnect_active) {
+            const std::string ban_notice = "\r*** " + entry.reason + "\r";
             for (auto it = sessions_.begin(); it != sessions_.end();) {
                 Session& sess = *it->second;
-                if (sess.is_active() && is_banned_locked(sess.remote_call())) {
-                    teardown_bridge_locked(sess, "Callsign banned", pending);
-                    auto ev = sess.initiate_disconnect("Callsign banned");
+                if (sess.is_active() &&
+                    sess.direction() == SessionDirection::Inbound &&
+                    sess.mode() != SessionMode::LocalTerminal &&
+                    !sess.is_local_loopback() &&
+                    is_banned_locked(sess.remote_call())) {
+                    if (sess.state() == SessionState::Connected) {
+                        auto msg_ev = sess.queue_text(ban_notice);
+                        queue_session_frames(sess, msg_ev.tx_frames, pending);
+                    }
+                    teardown_bridge_locked(sess, entry.reason, pending);
+                    auto ev = sess.initiate_disconnect(entry.reason);
                     queue_session_frames(sess, ev.tx_frames, pending);
                     ++disconnected;
                     if (sess.state() == SessionState::Closed) {

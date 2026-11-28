@@ -566,13 +566,27 @@ int ti99_node_is_banned(const Ti99Node *node, const char *call, uint8_t *hard_ou
 int ti99_node_add_ban(Ti99Node *node, const char *call, uint8_t hard, const char *reason)
 {
     uint8_t i;
+    const char *rsn;
     if (!node || !call || !call[0]) {
         return -1;
+    }
+    rsn = (reason && reason[0]) ? reason : "BANNED BY OPERATOR";
+    for (i = 0; i < node->session_count; ) {
+        if (!node->sessions[i].is_local && !node->sessions[i].is_outbound &&
+            ti99_stricmp(node->sessions[i].callsign, call) == 0) {
+            uint8_t j;
+            for (j = i + 1U; j < node->session_count; ++j) {
+                node->sessions[j - 1U] = node->sessions[j];
+            }
+            --node->session_count;
+            continue;
+        }
+        ++i;
     }
     for (i = 0; i < node->ban_count; ++i) {
         if (ti99_stricmp(node->bans[i].callsign, call) == 0) {
             node->bans[i].hard = hard ? 1U : 0U;
-            ti99_strcpy_safe(node->bans[i].reason, sizeof(node->bans[i].reason), reason);
+            ti99_strcpy_safe(node->bans[i].reason, sizeof(node->bans[i].reason), rsn);
             return 0;
         }
     }
@@ -582,7 +596,7 @@ int ti99_node_add_ban(Ti99Node *node, const char *call, uint8_t hard, const char
     i = node->ban_count++;
     ti99_strcpy_safe(node->bans[i].callsign, sizeof(node->bans[i].callsign), call);
     node->bans[i].hard = hard ? 1U : 0U;
-    ti99_strcpy_safe(node->bans[i].reason, sizeof(node->bans[i].reason), reason);
+    ti99_strcpy_safe(node->bans[i].reason, sizeof(node->bans[i].reason), rsn);
     return 0;
 }
 
@@ -622,6 +636,51 @@ int ti99_node_terminate_session(Ti99Node *node, uint16_t session_id)
         }
     }
     return -1;
+}
+
+int ti99_node_kick_callsign(Ti99Node *node, const char *call, const char *reason)
+{
+    uint8_t i;
+    int exact_ssid, kicked = 0;
+    char key[12];
+    const char *rsn;
+    Ti99Callsign cs;
+    if (!node || !call || !call[0] || ti99_parse_callsign(call, &cs) != 0) {
+        return 0;
+    }
+    exact_ssid = (strchr(call, '-') != NULL) ? 1 : 0;
+    if (exact_ssid && cs.ssid > 0U) {
+        ti99_format_callsign(&cs, key, sizeof(key));
+    } else {
+        ti99_strcpy_safe(key, sizeof(key), cs.base);
+    }
+    rsn = (reason && reason[0]) ? reason : "KICKED BY OPERATOR";
+    for (i = 0; i < node->session_count; ) {
+        if (!node->sessions[i].is_local && !node->sessions[i].is_outbound) {
+            Ti99Callsign sc;
+            char sk[12];
+            if (ti99_parse_callsign(node->sessions[i].callsign, &sc) == 0) {
+                if (exact_ssid && sc.ssid > 0U) ti99_format_callsign(&sc, sk, sizeof(sk));
+                else ti99_strcpy_safe(sk, sizeof(sk), sc.base);
+                if (ti99_stricmp(sk, key) == 0) {
+                    uint8_t j;
+                    for (j = i + 1U; j < node->session_count; ++j) {
+                        node->sessions[j - 1U] = node->sessions[j];
+                    }
+                    --node->session_count;
+                    ++kicked;
+                    continue;
+                }
+            }
+        }
+        ++i;
+    }
+    if (kicked > 0) {
+        char logline[64];
+        snprintf(logline, sizeof(logline), "Kicked %s (%d): %.24s", key, kicked, rsn);
+        ti99_node_log(node, logline);
+    }
+    return kicked > 0 ? 1 : 0;
 }
 
 void ti99_node_send_bbs_prompt(Ti99Node *node, const char *call, char *out, size_t cap)

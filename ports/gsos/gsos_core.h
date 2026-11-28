@@ -42,6 +42,8 @@ typedef enum {
     OYK_GSOS_ACT_THEME,
     OYK_GSOS_ACT_TERMINATE,
     OYK_GSOS_ACT_BAN,
+    OYK_GSOS_ACT_BANS,
+    OYK_GSOS_ACT_KICK,
     OYK_GSOS_ACT_EXIT,
     OYK_GSOS_ACT_HELP_HOTKEYS
 } OykGsosGuiAction;
@@ -54,6 +56,8 @@ typedef enum {
     OYK_GSOS_SCR_PEERS,
     OYK_GSOS_SCR_EDIT_PEER,
     OYK_GSOS_SCR_TERMINATE,
+    OYK_GSOS_SCR_BANS,
+    OYK_GSOS_SCR_KICK,
     OYK_GSOS_SCR_BAN,
     OYK_GSOS_SCR_EXIT_PEERS,
     OYK_GSOS_SCR_THEME,
@@ -211,6 +215,7 @@ typedef struct {
     int      state; /* 0=free, 1=opening, 2=connected */
     int      iface_idx;
     int      is_local_term;
+    int      is_outbound;
     char     callsign[12];
     char     since_hms[10];
 } OykGsosSession;
@@ -309,6 +314,7 @@ void oyk_gsos_node_log(OykGsosNode *node, const char *line);
 int  oyk_gsos_node_active_conn_count(const OykGsosNode *node);
 int  oyk_gsos_node_auto_peer_count(const OykGsosNode *node);
 int  oyk_gsos_node_terminate_session(OykGsosNode *node, gsos_u32 sess_id);
+int  oyk_gsos_node_kick_callsign(OykGsosNode *node, const char *call, const char *reason);
 int  oyk_gsos_node_ban_callsign(OykGsosNode *node, const char *call, const char *reason);
 
 /* Add-interface wizard */

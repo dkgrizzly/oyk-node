@@ -18,6 +18,7 @@ idf_component_register(
         "../../compat/oyk_tui.cpp"
         "../../compat/oyk_term.cpp"
         "../../compat/oyk_gui.cpp"
+        "../../compat/oyk_vt_console.cpp"
         "../../tinytmux/oyk_tinytmux/oyk_ppp.cpp"
     INCLUDE_DIRS
         "."

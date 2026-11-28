@@ -1095,12 +1095,52 @@ int oyk_sysv_node_terminate_session(OykSysvNode *node, sysv_u32 sess_id) {
     return 0;
 }
 
+int oyk_sysv_node_kick_callsign(OykSysvNode *node, const char *call, const char *reason) {
+    OykSysvCallsign cs;
+    char key[16];
+    const char *rsn;
+    int exact_ssid, kicked = 0, i;
+    if (!node || !oyk_sysv_parse_callsign(call, &cs)) return 0;
+    exact_ssid = (strchr(call, '-') != NULL) ? 1 : 0;
+    if (exact_ssid && cs.ssid > 0) oyk_sysv_format_callsign(&cs, key, sizeof(key));
+    else oyk_sysv_copy_str(key, sizeof(key), cs.base);
+    rsn = (reason && reason[0]) ? reason : "KICKED BY OPERATOR";
+    for (i = 0; i < OYK_SYSV_MAX_SESSIONS; ++i) {
+        if (node->sessions[i].state != 0 && !node->sessions[i].is_local_term && !node->sessions[i].is_outbound) {
+            OykSysvCallsign sc;
+            char sk[16];
+            if (!oyk_sysv_parse_callsign(node->sessions[i].callsign, &sc)) continue;
+            if (exact_ssid && sc.ssid > 0) oyk_sysv_format_callsign(&sc, sk, sizeof(sk));
+            else oyk_sysv_copy_str(sk, sizeof(sk), sc.base);
+            if (oyk_sysv_strieq(sk, key)) {
+                node->sessions[i].state = 0;
+                ++kicked;
+            }
+        }
+    }
+    if (kicked > 0) {
+        char logline[96];
+        sprintf(logline, "Kicked %s (%d): %.48s", key, kicked, rsn);
+        oyk_sysv_node_log(node, logline);
+    }
+    return kicked > 0 ? 1 : 0;
+}
+
 int oyk_sysv_node_ban_callsign(OykSysvNode *node, const char *call, const char *reason) {
     OykSysvCallsign cs;
     char key[16];
+    const char *rsn;
     int i;
     if (!node || !oyk_sysv_parse_callsign(call, &cs)) return 0;
     oyk_sysv_format_callsign(&cs, key, sizeof(key));
+    rsn = (reason && reason[0]) ? reason : "BANNED BY OPERATOR";
+    for (i = 0; i < OYK_SYSV_MAX_SESSIONS; ++i) {
+        if (node->sessions[i].state != 0 && !node->sessions[i].is_local_term && !node->sessions[i].is_outbound) {
+            if (oyk_sysv_strieq(node->sessions[i].callsign, key)) {
+                node->sessions[i].state = 0;
+            }
+        }
+    }
     for (i = 0; i < node->ban_count; ++i) {
         if (oyk_sysv_strieq(node->bans[i].key, key)) return 1;
     }
@@ -1110,7 +1150,7 @@ int oyk_sysv_node_ban_callsign(OykSysvNode *node, const char *call, const char *
     oyk_sysv_copy_str(node->bans[i].key, sizeof(node->bans[i].key), key);
     oyk_sysv_copy_str(node->bans[i].banned_at, sizeof(node->bans[i].banned_at), "NOW");
     oyk_sysv_copy_str(node->bans[i].lift_at, sizeof(node->bans[i].lift_at), "PERMANENT");
-    oyk_sysv_copy_str(node->bans[i].reason, sizeof(node->bans[i].reason), reason ? reason : "Sysop ban");
+    oyk_sysv_copy_str(node->bans[i].reason, sizeof(node->bans[i].reason), rsn);
     return 1;
 }
 

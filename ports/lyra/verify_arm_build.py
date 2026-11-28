@@ -36,6 +36,7 @@ def compile_and_check(cxx_bin: str, cc_bin: str, root: str, is_picocalc: int, bo
         os.path.join(compat_dir, "oyk_term.cpp"),
         os.path.join(compat_dir, "oyk_gui.cpp"),
         os.path.join(compat_dir, "oyk_gui_theme.cpp"),
+        os.path.join(compat_dir, "oyk_vt_console.cpp"),
         os.path.join(ppp_dir, "oyk_ppp.cpp"),
     ]
     c_sources = [
@@ -63,6 +64,7 @@ def compile_and_check(cxx_bin: str, cc_bin: str, root: str, is_picocalc: int, bo
         "-DOYK_PORTABLE_NODE=1",
         "-DOYK_LYRA_RTTHREAD=1",
         f"-DOYK_LYRA_IS_PICOCALC={is_picocalc}",
+        f"-DOYK_ENABLE_PRINTER={0 if is_picocalc else 1}",
         f'-DOYK_LYRA_BOARD_ID="{board_id}"',
         "-DOYK_VT_ENABLE_256COLOR=1",
         "-DOYK_VT_ENABLE_TRUECOLOR=0",

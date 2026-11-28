@@ -51,6 +51,8 @@ typedef enum {
     OYK_SYSV_ACT_THEME,
     OYK_SYSV_ACT_TERMINATE,
     OYK_SYSV_ACT_BAN,
+    OYK_SYSV_ACT_BANS,
+    OYK_SYSV_ACT_KICK,
     OYK_SYSV_ACT_EXIT,
     OYK_SYSV_ACT_HELP_HOTKEYS
 } OykSysvGuiAction;
@@ -64,6 +66,8 @@ typedef enum {
     OYK_SYSV_SCR_PEERS,
     OYK_SYSV_SCR_EDIT_PEER,
     OYK_SYSV_SCR_TERMINATE,
+    OYK_SYSV_SCR_BANS,
+    OYK_SYSV_SCR_KICK,
     OYK_SYSV_SCR_BAN,
     OYK_SYSV_SCR_EXIT_PEERS,
     OYK_SYSV_SCR_THEME,
@@ -240,6 +244,7 @@ typedef struct {
     int      state; /* 0=free, 1=opening, 2=connected */
     int      iface_idx;
     int      is_local_term;
+    int      is_outbound;
     char     callsign[12];
     char     port_id[16];
     char     dir[8];
@@ -422,6 +427,7 @@ void oyk_sysv_node_log(OykSysvNode *node, const char *line);
 int  oyk_sysv_node_active_conn_count(const OykSysvNode *node);
 int  oyk_sysv_node_auto_peer_count(const OykSysvNode *node);
 int  oyk_sysv_node_terminate_session(OykSysvNode *node, sysv_u32 sess_id);
+int  oyk_sysv_node_kick_callsign(OykSysvNode *node, const char *call, const char *reason);
 int  oyk_sysv_node_ban_callsign(OykSysvNode *node, const char *call, const char *reason);
 
 /* Add-interface wizard */

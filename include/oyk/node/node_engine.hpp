@@ -126,18 +126,21 @@ public:
     bool accept_incoming() const;
 
     bool terminate_session(uint64_t session_id, std::string* message_out = nullptr);
+    bool kick_callsign(std::string_view callsign_spec,
+                       const std::string& reason = "KICKED BY OPERATOR",
+                       std::string* message_out = nullptr);
     bool ban_callsign(std::string_view callsign_spec,
                       std::string* message_out = nullptr,
                       bool disconnect_active = true,
                       uint32_t flags = BAN_FLAG_APPEAL_ALLOWED,
-                      const std::string& reason = "Banned by sysop.",
+                      const std::string& reason = "BANNED BY OPERATOR",
                       std::optional<std::chrono::system_clock::time_point> lift_at = std::nullopt);
     bool ban_callsign_with_lift_spec(std::string_view callsign_spec,
                                      std::string_view lift_spec,
                                      std::string* message_out = nullptr,
                                      bool disconnect_active = true,
                                      uint32_t flags = BAN_FLAG_APPEAL_ALLOWED,
-                                     const std::string& reason = "Banned by sysop.");
+                                     const std::string& reason = "BANNED BY OPERATOR");
     bool unban_callsign(std::string_view callsign_spec, std::string* message_out = nullptr);
     bool is_banned(const ax25::Callsign& call) const;
 

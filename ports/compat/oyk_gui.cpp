@@ -168,6 +168,33 @@ static const OykGuiMenuItem kNodeMenuItems[11] = {
     { OYK_ACT_EXIT,           "Exit",                        "E_xit",                        "Quit",                        'Q', 0 }
 };
 
+static const OykGuiMenuItem kNodeMenuItemsBansAbout[11] = {
+    { OYK_ACT_ALLOW_INCOMING, "Allow Incoming Connections",  "_Allow Incoming Connections",  "Allow Incoming Connections",  'A', 0 },
+    { OYK_ACT_DENY_INCOMING,  "Deny Incoming Connections",   "_Deny Incoming Connections",   "Deny Incoming Connections",   'D', 0 },
+    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
+    { OYK_ACT_LOCAL_TERM,     "Local Terminal...",           "_Local Terminal...",           "Local Terminal...",           'T', 0 },
+    { OYK_ACT_FILES,          "Manage Files Area...",        "Manage _Files Area...",        "Manage Files Area...",        0,   0 },
+    { OYK_ACT_RIG,            "Radio Control...",            "_Radio Control...",            "Radio Control...",            0,   0 },
+    { OYK_ACT_SETTINGS,       "Settings...",                 "_Settings...",                 "Settings...",                 ',', 0 },
+    { OYK_ACT_BANS,           "Kick / Ban Users...",         "_Kick / Ban Users...",         "Kick / Ban Users...",         0,   0 },
+    { OYK_ACT_ABOUT,          "About " OYK_PRODUCT_NAME "...", "_About...",                 "About " OYK_PRODUCT_NAME "...", 0, 0 },
+    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
+    { OYK_ACT_EXIT,           "Exit",                        "E_xit",                        "Quit",                        'Q', 0 }
+};
+
+static const OykGuiMenuItem kNodeMenuItemsBansNoAbout[10] = {
+    { OYK_ACT_ALLOW_INCOMING, "Allow Incoming Connections",  "_Allow Incoming Connections",  "Allow Incoming Connections",  'A', 0 },
+    { OYK_ACT_DENY_INCOMING,  "Deny Incoming Connections",   "_Deny Incoming Connections",   "Deny Incoming Connections",   'D', 0 },
+    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
+    { OYK_ACT_LOCAL_TERM,     "Local Terminal...",           "_Local Terminal...",           "Local Terminal...",           'T', 0 },
+    { OYK_ACT_FILES,          "Manage Files Area...",        "Manage _Files Area...",        "Manage Files Area...",        0,   0 },
+    { OYK_ACT_RIG,            "Radio Control...",            "_Radio Control...",            "Radio Control...",            0,   0 },
+    { OYK_ACT_SETTINGS,       "Settings...",                 "_Settings...",                 "Settings...",                 ',', 0 },
+    { OYK_ACT_BANS,           "Kick / Ban Users...",         "_Kick / Ban Users...",         "Kick / Ban Users...",         0,   0 },
+    { OYK_ACT_NONE,           "-",                           "-",                            "-",                           0,   1 },
+    { OYK_ACT_EXIT,           "Exit",                        "E_xit",                        "Quit",                        'Q', 0 }
+};
+
 int oyk_gui_node_menu_count() {
     return 11;
 }
@@ -175,6 +202,55 @@ int oyk_gui_node_menu_count() {
 const OykGuiMenuItem* oyk_gui_node_menu_item(int idx) {
     if (idx < 0 || idx >= 11) return NULL;
     return &kNodeMenuItems[idx];
+}
+
+int oyk_gui_node_menu_count_ex(int consolidated_bans, int include_about) {
+    if (!consolidated_bans) return 11;
+    return include_about ? 11 : 10;
+}
+
+const OykGuiMenuItem* oyk_gui_node_menu_item_ex(int idx, int consolidated_bans, int include_about) {
+    if (!consolidated_bans) return oyk_gui_node_menu_item(idx);
+    if (include_about) {
+        if (idx < 0 || idx >= 11) return NULL;
+        return &kNodeMenuItemsBansAbout[idx];
+    }
+    if (idx < 0 || idx >= 10) return NULL;
+    return &kNodeMenuItemsBansNoAbout[idx];
+}
+
+const char* oyk_gui_help_menu_label() {
+    return "About...";
+}
+
+int oyk_gui_window_menu_items(int has_term, int has_yapp_up, int has_yapp_dl,
+                              int active_win_id,
+                              OykGuiWindowItem* out_items, int max_items) {
+    if (!out_items || max_items <= 0) return 0;
+    int n = 0;
+    out_items[n].id = OYK_SCR_MAIN;
+    gui_copy(out_items[n].label, sizeof(out_items[n].label), "Operator Console");
+    out_items[n].active = (active_win_id == OYK_SCR_MAIN) ? 1 : 0;
+    ++n;
+    if (has_term && n < max_items) {
+        out_items[n].id = OYK_SCR_TERMINAL;
+        gui_copy(out_items[n].label, sizeof(out_items[n].label), "Local Terminal");
+        out_items[n].active = (active_win_id == OYK_SCR_TERMINAL) ? 1 : 0;
+        ++n;
+    }
+    if (has_yapp_up && n < max_items) {
+        out_items[n].id = OYK_SCR_YAPP_UPLOAD;
+        gui_copy(out_items[n].label, sizeof(out_items[n].label), "YAPP Upload");
+        out_items[n].active = (active_win_id == OYK_SCR_YAPP_UPLOAD) ? 1 : 0;
+        ++n;
+    }
+    if (has_yapp_dl && n < max_items) {
+        out_items[n].id = OYK_SCR_YAPP_DOWNLOAD;
+        gui_copy(out_items[n].label, sizeof(out_items[n].label), "YAPP Download");
+        out_items[n].active = (active_win_id == OYK_SCR_YAPP_DOWNLOAD) ? 1 : 0;
+        ++n;
+    }
+    return n;
 }
 
 int oyk_gui_is_modal_screen(int screen_id) {
@@ -185,6 +261,8 @@ int oyk_gui_is_modal_screen(int screen_id) {
         case OYK_SCR_PEERS:
         case OYK_SCR_EDIT_PEER:
         case OYK_SCR_TERMINATE:
+        case OYK_SCR_BANS:
+        case OYK_SCR_KICK:
         case OYK_SCR_BAN:
         case OYK_SCR_EXIT_PEERS:
         case OYK_SCR_THEME:
@@ -214,7 +292,9 @@ const char* oyk_gui_screen_title(int screen_id) {
         case OYK_SCR_PEERS:         return "Peers";
         case OYK_SCR_EDIT_PEER:     return "Edit Peer";
         case OYK_SCR_TERMINATE:     return "Terminate Active Connection";
-        case OYK_SCR_BAN:           return "Ban / Unban Callsign";
+        case OYK_SCR_BANS:          return "Existing Bans";
+        case OYK_SCR_KICK:          return "Kick Connected User";
+        case OYK_SCR_BAN:           return "Ban Callsign";
         case OYK_SCR_EXIT_PEERS:    return "Auto-Learned Peers";
         case OYK_SCR_THEME:         return "Theme Settings";
         case OYK_SCR_TERMINAL:      return OYK_TERMINAL_TITLE;
@@ -277,7 +357,7 @@ struct GuiTableSchema {
     const char* cols[7];
 };
 
-static const GuiTableSchema kTableSchemas[9] = {
+static const GuiTableSchema kTableSchemas[10] = {
     /* OYK_TBL_IFACES */
     { 5, { "Port", "Type", "Conn", "Status", "RX/TX", NULL, NULL } },
     /* OYK_TBL_HEARD */
@@ -295,16 +375,18 @@ static const GuiTableSchema kTableSchemas[9] = {
     /* OYK_TBL_FILES_APPROVED */
     { 2, { "Filename", "Size", NULL, NULL, NULL, NULL, NULL } },
     /* OYK_TBL_THEME */
-    { 3, { "Role", "Color", "Preview", NULL, NULL, NULL, NULL } }
+    { 3, { "Role", "Color", "Preview", NULL, NULL, NULL, NULL } },
+    /* OYK_TBL_KICK_BAN_USERS */
+    { 2, { "Callsign", "Since", NULL, NULL, NULL, NULL, NULL } }
 };
 
 int oyk_gui_table_column_count(int table_id) {
-    if (table_id < 0 || table_id >= 9) return 0;
+    if (table_id < 0 || table_id >= 10) return 0;
     return kTableSchemas[table_id].count;
 }
 
 const char* oyk_gui_table_column(int table_id, int col_idx) {
-    if (table_id < 0 || table_id >= 9) return "";
+    if (table_id < 0 || table_id >= 10) return "";
     if (col_idx < 0 || col_idx >= kTableSchemas[table_id].count) return "";
     return kTableSchemas[table_id].cols[col_idx];
 }
@@ -851,5 +933,203 @@ void oyk_gui_filemgr_pane_title(const OykGuiFilePane* p, const char* label,
     char buf[128];
     sprintf(buf, "%s: /%s", lbl, rel);
     gui_copy(out, cap, buf);
+}
+
+void oyk_kb_base_callsign(const char* full_call, char* out, size_t cap) {
+    if (!out || cap == 0U) return;
+    if (!full_call) { out[0] = '\0'; return; }
+    size_t i = 0U;
+    while (full_call[i] && full_call[i] != '-' && i + 1U < cap) {
+        out[i] = static_cast<char>(toupper(static_cast<unsigned char>(full_call[i])));
+        ++i;
+    }
+    out[i] = '\0';
+}
+
+static void kb_clamp_scroll(OykKickBanPicker* p) {
+    if (!p || p->visible_rows <= 0) return;
+    if (p->selected_idx < 0) {
+        if (p->scroll_offset < 0) p->scroll_offset = 0;
+        return;
+    }
+    if (p->selected_idx < p->scroll_offset) {
+        p->scroll_offset = p->selected_idx;
+    } else if (p->selected_idx >= p->scroll_offset + p->visible_rows) {
+        p->scroll_offset = p->selected_idx - p->visible_rows + 1;
+    }
+    if (p->scroll_offset < 0) p->scroll_offset = 0;
+}
+
+static int kb_find_prefix_match(const OykKickBanPicker* p, const char* prefix, int start_idx, int step) {
+    if (!p || !prefix || !prefix[0] || p->user_count <= 0) return -1;
+    size_t plen = strlen(prefix);
+    int idx = start_idx;
+    for (int n = 0; n < p->user_count; ++n) {
+        char base[16];
+        oyk_kb_base_callsign(p->users[idx].callsign, base, sizeof(base));
+        int ok = 1;
+        for (size_t k = 0; k < plen; ++k) {
+            if (toupper(static_cast<unsigned char>(base[k])) !=
+                toupper(static_cast<unsigned char>(prefix[k]))) {
+                ok = 0;
+                break;
+            }
+        }
+        if (ok) return idx;
+        idx = (idx + p->user_count + step) % p->user_count;
+    }
+    return -1;
+}
+
+void oyk_kb_init(OykKickBanPicker* p, int mode, int visible_rows) {
+    if (!p) return;
+    memset(p, 0, sizeof(*p));
+    p->mode = mode;
+    p->focus_zone = OYK_KB_FOCUS_CALLSIGN;
+    p->selected_idx = -1;
+    p->scroll_offset = 0;
+    p->visible_rows = (visible_rows > 0) ? visible_rows : 6;
+    gui_copy(p->duration, sizeof(p->duration), "permanent");
+    gui_copy(p->reason, sizeof(p->reason),
+             (mode == OYK_KB_MODE_KICK) ? "KICKED BY OPERATOR" : "BANNED BY OPERATOR");
+}
+
+void oyk_kb_clear_users(OykKickBanPicker* p) {
+    if (!p) return;
+    p->user_count = 0;
+    p->selected_idx = -1;
+    p->scroll_offset = 0;
+}
+
+int oyk_kb_add_user(OykKickBanPicker* p, const char* callsign, const char* since_hms,
+                    int is_local, int is_outbound) {
+    if (!p || !callsign || !callsign[0]) return 0;
+    if (is_local || is_outbound) return 0;
+    if (p->user_count >= OYK_MAX_SESSIONS) return 0;
+    OykKickBanUser* u = &p->users[p->user_count++];
+    gui_copy(u->callsign, sizeof(u->callsign), callsign);
+    gui_copy(u->since_hms, sizeof(u->since_hms), since_hms ? since_hms : "--:--:--");
+    return 1;
+}
+
+void oyk_kb_populate_from_portable(OykKickBanPicker* p, const OykPortableNode* node) {
+    if (!p) return;
+    oyk_kb_clear_users(p);
+    if (!node) return;
+    for (int i = 0; i < node->max_sessions(); ++i) {
+        const OykSession& s = node->session_slot(i);
+        if (s.state != OYK_SESS_CONNECTED) continue;
+        if (s.is_local_term || s.is_local_loopback || s.is_outbound) continue;
+        char cs[16];
+        if (s.remote_call.ssid > 0U) {
+            sprintf(cs, "%s-%u", s.remote_call.base,
+                    static_cast<unsigned int>(s.remote_call.ssid));
+        } else {
+            gui_copy(cs, sizeof(cs), s.remote_call.base);
+        }
+        oyk_kb_add_user(p, cs, s.since_hms, 0, 0);
+    }
+}
+
+void oyk_kb_set_focus(OykKickBanPicker* p, int focus_zone) {
+    if (!p) return;
+    p->focus_zone = focus_zone;
+}
+
+int oyk_kb_input_or_list_focused(const OykKickBanPicker* p) {
+    if (!p) return 0;
+    return (p->focus_zone == OYK_KB_FOCUS_CALLSIGN || p->focus_zone == OYK_KB_FOCUS_LIST) ? 1 : 0;
+}
+
+int oyk_kb_select_index(OykKickBanPicker* p, int idx) {
+    if (!p || idx < 0 || idx >= p->user_count) return 0;
+    p->selected_idx = idx;
+    p->autocomplete_suppressed = 0;
+    kb_clamp_scroll(p);
+    oyk_kb_base_callsign(p->users[idx].callsign, p->input, sizeof(p->input));
+    p->cursor = static_cast<int>(strlen(p->input));
+    p->sel_start = p->cursor;
+    p->sel_end = p->cursor;
+    return 1;
+}
+
+int oyk_kb_on_arrow(OykKickBanPicker* p, int delta) {
+    if (!p || !oyk_kb_input_or_list_focused(p) || p->user_count <= 0) return 0;
+    int step = (delta < 0) ? -1 : 1;
+    int target = -1;
+    if (p->selected_idx < 0) {
+        if (p->input[0]) {
+            int start = (step > 0) ? 0 : (p->user_count - 1);
+            target = kb_find_prefix_match(p, p->input, start, step);
+        }
+        if (target < 0) target = (step > 0) ? 0 : (p->user_count - 1);
+    } else {
+        target = (p->selected_idx + p->user_count + step) % p->user_count;
+    }
+    return oyk_kb_select_index(p, target);
+}
+
+int oyk_kb_on_char(OykKickBanPicker* p, char ch) {
+    if (!p || !oyk_kb_input_or_list_focused(p)) return 0;
+    unsigned char uc = static_cast<unsigned char>(ch);
+    if (uc < 32U || uc >= 127U) return 0;
+    p->autocomplete_suppressed = 0;
+
+    int cur_len = static_cast<int>(strlen(p->input));
+    if (p->sel_end > p->sel_start && p->sel_start >= 0 && p->sel_end <= cur_len) {
+        memmove(p->input + p->sel_start, p->input + p->sel_end,
+                static_cast<size_t>(cur_len - p->sel_end + 1));
+        p->cursor = p->sel_start;
+        cur_len = static_cast<int>(strlen(p->input));
+    }
+    if (p->cursor < 0) p->cursor = 0;
+    if (p->cursor > cur_len) p->cursor = cur_len;
+    if (cur_len + 1 < static_cast<int>(sizeof(p->input))) {
+        memmove(p->input + p->cursor + 1, p->input + p->cursor,
+                static_cast<size_t>(cur_len - p->cursor + 1));
+        p->input[p->cursor] = static_cast<char>(toupper(uc));
+        ++p->cursor;
+    }
+    p->sel_start = p->cursor;
+    p->sel_end = p->cursor;
+
+    /* Run prefix match using text up to cursor when typing at end */
+    if (!p->autocomplete_suppressed && p->cursor > 0 && p->input[p->cursor] == '\0') {
+        int m = kb_find_prefix_match(p, p->input, 0, 1);
+        if (m >= 0) {
+            char base[16];
+            oyk_kb_base_callsign(p->users[m].callsign, base, sizeof(base));
+            p->selected_idx = m;
+            kb_clamp_scroll(p);
+            gui_copy(p->input, sizeof(p->input), base);
+            p->sel_start = p->cursor;
+            p->sel_end = static_cast<int>(strlen(p->input));
+            return 1;
+        }
+    }
+    p->selected_idx = -1;
+    return 1;
+}
+
+int oyk_kb_on_delete(OykKickBanPicker* p, int is_backspace) {
+    if (!p || !oyk_kb_input_or_list_focused(p)) return 0;
+    int cur_len = static_cast<int>(strlen(p->input));
+    if (p->sel_end > p->sel_start && p->sel_start >= 0 && p->sel_end <= cur_len) {
+        memmove(p->input + p->sel_start, p->input + p->sel_end,
+                static_cast<size_t>(cur_len - p->sel_end + 1));
+        p->cursor = p->sel_start;
+    } else if (is_backspace && p->cursor > 0 && cur_len > 0) {
+        memmove(p->input + p->cursor - 1, p->input + p->cursor,
+                static_cast<size_t>(cur_len - p->cursor + 1));
+        --p->cursor;
+    } else if (!is_backspace && p->cursor >= 0 && p->cursor < cur_len) {
+        memmove(p->input + p->cursor, p->input + p->cursor + 1,
+                static_cast<size_t>(cur_len - p->cursor));
+    }
+    p->selected_idx = -1;
+    p->sel_start = p->cursor;
+    p->sel_end = p->cursor;
+    p->autocomplete_suppressed = 1;
+    return 1;
 }
 

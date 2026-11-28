@@ -704,14 +704,55 @@ int oyk_gsos_node_terminate_session(OykGsosNode *node, gsos_u32 sess_id) {
     return 0;
 }
 
+int oyk_gsos_node_kick_callsign(OykGsosNode *node, const char *call, const char *reason) {
+    OykGsosCallsign cs;
+    char key[16];
+    const char *rsn;
+    int exact_ssid, kicked = 0, i;
+    if (!node || !call || !call[0] || !oyk_gsos_parse_callsign(call, &cs)) return 0;
+    exact_ssid = (strchr(call, '-') != NULL) ? 1 : 0;
+    if (exact_ssid && cs.ssid > 0) oyk_gsos_format_callsign(&cs, key, sizeof(key));
+    else g_copy(key, sizeof(key), cs.base);
+    rsn = (reason && reason[0]) ? reason : "KICKED BY OPERATOR";
+    for (i = 0; i < OYK_GSOS_MAX_SESSIONS; ++i) {
+        if (node->sessions[i].state != 0 && !node->sessions[i].is_local_term && !node->sessions[i].is_outbound) {
+            OykGsosCallsign sc;
+            char sk[16];
+            if (!oyk_gsos_parse_callsign(node->sessions[i].callsign, &sc)) continue;
+            if (exact_ssid && sc.ssid > 0) oyk_gsos_format_callsign(&sc, sk, sizeof(sk));
+            else g_copy(sk, sizeof(sk), sc.base);
+            if (g_strieq(sk, key)) {
+                node->sessions[i].state = 0;
+                ++kicked;
+            }
+        }
+    }
+    if (kicked > 0) {
+        char logline[80];
+        sprintf(logline, "Kicked %s (%d): %.40s", key, kicked, rsn);
+        oyk_gsos_node_log(node, logline);
+    }
+    return kicked > 0 ? 1 : 0;
+}
+
 int oyk_gsos_node_ban_callsign(OykGsosNode *node, const char *call, const char *reason) {
+    int i;
+    const char *rsn;
     if (!node || !call || !call[0]) return 0;
+    rsn = (reason && reason[0]) ? reason : "BANNED BY OPERATOR";
+    for (i = 0; i < OYK_GSOS_MAX_SESSIONS; ++i) {
+        if (node->sessions[i].state != 0 && !node->sessions[i].is_local_term && !node->sessions[i].is_outbound) {
+            if (g_strieq(node->sessions[i].callsign, call)) {
+                node->sessions[i].state = 0;
+            }
+        }
+    }
     if (node->ban_count >= OYK_GSOS_MAX_BANS) return 0;
     g_copy(node->bans[node->ban_count].key, 12U, call);
     g_copy(node->bans[node->ban_count].banned_at, 16U, "20261126-120000");
     g_copy(node->bans[node->ban_count].lift_at, 16U, "permanent");
     node->bans[node->ban_count].flags = 0x07UL;
-    g_copy(node->bans[node->ban_count].reason, 48U, reason ? reason : "Operator ban");
+    g_copy(node->bans[node->ban_count].reason, 48U, rsn);
     ++node->ban_count;
     return 1;
 }

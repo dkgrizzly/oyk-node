@@ -436,8 +436,8 @@ static void test_picocalc_cross_port_ui_parity() {
     char lrow1[81], prow1[81];
     read_vt_row(lpc->vt(), 1, lrow1);
     read_vt_row(ppc->vt(), 1, prow1);
-    assert(strstr(lrow1, "OYK PC(LYRA):") != NULL && strstr(lrow1, "BAT:88%") != NULL);
-    assert(strstr(prow1, "OYK PC(2350):") != NULL && strstr(prow1, "BAT:88%") != NULL);
+    assert(strstr(lrow1, "OYK NODE:") != NULL && strstr(lrow1, "PC(LYRA)") != NULL && strstr(lrow1, "BAT:88%") != NULL);
+    assert(strstr(prow1, "OYK NODE:") != NULL && strstr(prow1, "PC(2350)") != NULL && strstr(prow1, "BAT:88%") != NULL);
 
     /* Zoomed 6x10 (53x32) + panned main parity check */
     lpc->toggle_font(); ppc->toggle_font();
@@ -458,31 +458,35 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->render(); lpc->flush();
     pcon->render(); ppc->flush();
     assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 95);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 104, 319, 111);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 120, 319, 319);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 87);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 96, 319, 103);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 112, 319, 319);
     char mrow[81];
-    read_vt_row(lpc->vt(), 12, mrow); assert(strstr(mrow, "[P] Hardware Diagnostics...") != NULL);
-    read_vt_row(lpc->vt(), 14, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
+    read_vt_row(lpc->vt(), 11, mrow); assert(strstr(mrow, "[P] Hardware & SMP Diag...") != NULL);
+    read_vt_row(lpc->vt(), 13, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
 
-    /* 3. terminate */
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    check_shared_screen_exact("terminate", lcon, lpc, pcon, ppc);
+    /* 3. consolidated bans -> kick -> ban */
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    check_shared_screen_exact("bans", lcon, lpc, pcon, ppc);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2);
-    assert(lcon->prompt_kind() == LYRA_PROMPT_TERM_SID && pcon->prompt_kind() == PICO_PROMPT_TERM_SID);
+    assert(lcon->prompt_kind() == LYRA_PROMPT_BANS && pcon->prompt_kind() == PICO_PROMPT_BANS);
+
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("k\033[B"), 4);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("k\033[B"), 4);
+    check_shared_screen_exact("kick", lcon, lpc, pcon, ppc);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
 
     /* 4. ban */
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     check_shared_screen_exact("ban", lcon, lpc, pcon, ppc);
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
     lcon->tick(700UL); pcon->tick(700UL);
 
     /* 5..8. settings tabs 1..4 (mouseless PicoCalc omits [X] close box) */
@@ -553,15 +557,12 @@ static void test_picocalc_cross_port_ui_parity() {
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     lcon->tick(1300UL); pcon->tick(1300UL);
 
-    /* 16..18. settings_rig, settings_printer, & settings_theme (Tab 8) */
+    /* 16..17. settings_rig & settings_theme (PicoCalc omits Printer tab -> Tab 7 Theme) */
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
     check_shared_screen_exact("settings_rig", lcon, lpc, pcon, ppc);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("7"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("7"), 1);
-    check_shared_screen_exact("settings_printer", lcon, lpc, pcon, ppc);
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("8"), 1);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("8"), 1);
     check_shared_screen_exact("settings_theme", lcon, lpc, pcon, ppc);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
@@ -572,7 +573,7 @@ static void test_picocalc_cross_port_ui_parity() {
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "b?\r"), 5);
     check_shared_screen_exact("terminal", lcon, lpc, pcon, ppc);
     read_vt_row(lpc->vt(), 1, lrow1);
-    assert(strstr(lrow1, "OYK Lyra Local Terminal") != NULL);
+    assert(strstr(lrow1, "OYK NODE Local Terminal") != NULL);
 
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
@@ -601,7 +602,8 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->render(); lpc->flush();
     pcon->render(); ppc->flush();
     assert_pixel_box_equal("about_row0", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
-    assert_pixel_box_equal("about_emblem", lpc->lcd(), ppc->lcd(), 16, 112, 119, 207);
+    assert_pixel_box_equal("about_emblem", lpc->lcd(), ppc->lcd(), 16, 104, 75, 183);
+    assert_pixel_box_equal("about_body", lpc->lcd(), ppc->lcd(), 84, 104, 295, 167);
     char abrow[81];
     int saw_about = 0;
     for (int r = 12; r <= 27; ++r) {
@@ -692,13 +694,15 @@ static void test_lyra_standalone_ui_parity() {
     lyra_save_ansi("menu", cap, con);
     con->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    lyra_save_ansi("terminate", cap, con);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    lyra_save_ansi("bans", cap, con);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k\033[B"), 4);
+    lyra_save_ansi("kick", cap, con);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     lyra_save_ansi("ban", cap, con);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r\x1b"), 8);
     con->tick(700UL);
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);

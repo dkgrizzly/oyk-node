@@ -396,6 +396,8 @@ void test_node_axudp_end_to_end() {
     assert(engine.ban_callsign("K7XYZ", &ban_msg, true,
                                node::BAN_FLAG_HARD_BAN | node::BAN_FLAG_NOTIFIED,
                                "Test hard ban"));
+    auto ban_notice = k7xyz.recv();
+    assert(ban_notice.has_value() && ban_notice->type() == ax25::FrameType::I);
     auto disc2 = k7xyz.recv();
     assert(disc2.has_value() && disc2->type() == ax25::FrameType::DISC);
     k7xyz.send(ax25::Frame::make_ua(cfg.alias, k7xyz.call()));

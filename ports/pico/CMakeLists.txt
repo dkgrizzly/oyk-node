@@ -115,6 +115,7 @@ set(_oyk_pico_sources
     "${OYK_ROOT}/ports/compat/oyk_tui.cpp"
     "${OYK_ROOT}/ports/compat/oyk_term.cpp"
     "${OYK_ROOT}/ports/compat/oyk_gui.cpp"
+    "${OYK_ROOT}/ports/compat/oyk_vt_console.cpp"
     "${OYK_ROOT}/ports/tinytmux/oyk_tinytmux/oyk_ppp.cpp"
 )
 if(OYK_PICO_IS_PICOCALC)
@@ -150,6 +151,9 @@ target_compile_definitions(${TARGET_NAME} PRIVATE
     OYK_VT_MAX_COLS=80
     OYK_VT_MAX_ROWS=40
 )
+if(OYK_PICO_IS_PICOCALC)
+    target_compile_definitions(${TARGET_NAME} PRIVATE OYK_ENABLE_PRINTER=0)
+endif()
 
 if(PICO_BOARD STREQUAL "waveshare_core2350b" OR PICO_BOARD STREQUAL "pimoroni_pga2350")
     target_compile_definitions(${TARGET_NAME} PRIVATE

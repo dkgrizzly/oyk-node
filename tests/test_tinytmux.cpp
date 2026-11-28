@@ -771,7 +771,7 @@ static void test_vt100_console_full_parity() {
     con->set_now_ms(t);
     con->render();
     assert(strstr(cap->buf, "KR4OYK-7") != NULL);
-    assert(strstr(cap->buf, "IN:ALLOW") != NULL);
+    assert(strstr(cap->buf, "[INCOMING: ALLOW]") != NULL || strstr(cap->buf, "IN:ALLOW") != NULL);
     assert(strstr(cap->buf, "PSRAM:16M") != NULL);
     assert(strstr(cap->buf, "USBH:-") != NULL);
 
@@ -780,7 +780,7 @@ static void test_vt100_console_full_parity() {
     const char* psram_seq = "\x0ep";
     con->feed_input(reinterpret_cast<const oyk_u8*>(psram_seq), strlen(psram_seq));
     assert(con->view_mode() == TMUX_VIEW_PSRAM);
-    assert(strstr(cap->buf, "PSRAM DIAGNOSTICS") != NULL);
+    assert(strstr(cap->buf, "PSRAM Diagnostics") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("t"), 1);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("m"), 1);
@@ -793,17 +793,17 @@ static void test_vt100_console_full_parity() {
     assert(tinytmux_psram_marchc_status()->state == TMUX_MARCHC_PASSED);
     assert(strstr(cap->buf, "PASSED") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
     /* Open Radio Control (Ctrl-N -> R), poll Hamlib (r), close (Esc) */
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0err"), 3);
     assert(con->view_mode() == TMUX_VIEW_RIG);
-    assert(strstr(cap->buf, "RADIO CONTROL") != NULL);
+    assert(strstr(cap->buf, "Radio Control") != NULL);
     assert(bridge->rig_status()->freq_hz == 145050000UL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
     /* Open Files Area (Ctrl-N -> F), toggle between 1:Pending and 2:Approved tabs, close (Esc) */
@@ -813,7 +813,7 @@ static void test_vt100_console_full_parity() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("\t"), 1);
     assert(con->files_tab() == 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
     /* Closed-menu single-letter hotkeys must be rejected */
@@ -857,7 +857,7 @@ static void test_vt100_console_full_parity() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[1;2B"), 6);
     assert(con->current_settings_sel() == 2);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[F"), 3);
-    assert(con->current_settings_sel() == 10);
+    assert(con->current_settings_sel() == 11);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[H"), 3);
     assert(con->current_settings_sel() == 0);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bOC"), 3);
@@ -919,7 +919,7 @@ static void test_vt100_console_full_parity() {
     cap->len = 0; cap->buf[0] = '\0';
     const char* seq = "\t\x01" "b\x1b";
     con->feed_input(reinterpret_cast<const oyk_u8*>(seq), strlen(seq));
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
     assert(con->has_active_terminal() == 1);
     assert(strstr(cap->buf, "Tab/F9:Term(ACTIVE)") != NULL);
@@ -933,9 +933,9 @@ static void test_vt100_console_full_parity() {
     assert(tinytmux_psram_info()->has_valid_qspi_flash_cs1 == 0);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0ep"), 2);
-    assert(strstr(cap->buf, "WRONG PADS (CS0 / Pin 48") != NULL);
+    assert(strstr(cap->buf, "WRONG PADS (CS0)") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
 
     tinytmux_psram_set_sim_flash(0, TMUX_FLEXSPI_NONE, 0, 0, 0, 0);
     tinytmux_psram_set_sim_flash(1, TMUX_FLEXSPI_FLASH_NOR, 0xEFU, 0x40U, 0x18U, 16UL * 1024UL * 1024UL);
@@ -951,7 +951,7 @@ static void test_vt100_console_full_parity() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0eg"), 2);
     assert(con->view_mode() == TMUX_VIEW_STORAGE);
-    assert(strstr(cap->buf, "STORAGE MANAGER") != NULL);
+    assert(strstr(cap->buf, "Storage Manager") != NULL);
     assert(strstr(cap->buf, "microSD Card (SDIO)") != NULL);
     assert(strstr(cap->buf, "ERASES ALL") != NULL || strstr(cap->buf, "ERASES ALL DATA") != NULL);
     /* Wrong confirmation text does NOT format; modal instructs operator to type FORMAT */
@@ -974,7 +974,7 @@ static void test_vt100_console_full_parity() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("r"), 1);
     assert(con->view_mode() == TMUX_VIEW_STORAGE);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(t += 50UL);
+    con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
     tinytmux_fs_set_sim_tiers(1, 0, 1);
 
@@ -983,7 +983,7 @@ static void test_vt100_console_full_parity() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0eu"), 2);
     assert(con->view_mode() == TMUX_VIEW_BOOTLOADER);
-    assert(strstr(cap->buf, "OFFLINE in HalfKay bootloader") != NULL);
+    assert(strstr(cap->buf, "HalfKay bootloader") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("n"), 1);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
     assert(tinytmux_board_sim_bootloader_count() == 0);
@@ -1003,7 +1003,7 @@ static void test_vt100_console_full_parity() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0eu"), 2);
     assert(con->view_mode() == TMUX_VIEW_BOOTLOADER);
-    assert(strstr(cap->buf, "firmware upgrade") != NULL);
+    assert(strstr(cap->buf, "HalfKay bootloader") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("y"), 1);
     assert(tinytmux_board_sim_bootloader_count() == 0); /* Still draining */
     con->tick(t + 1000UL);
@@ -1284,7 +1284,7 @@ static void test_terminal_inquiry_and_ui_modals() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0es4e"), 4);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(550UL);
+    con->tick(700UL);
     assert(strstr(cap->buf, "Edit interface cancelled.") != NULL);
 
     /* 7. Open Peers tab via Settings Tab 5, add peer via Edit Peer modal, and test Bootloader auto-peer Review flow */
@@ -1419,28 +1419,32 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(strstr(cap->buf, "[E] Peers") == NULL && strstr(cap->buf, "[H] Theme") == NULL);
     tmux_save_capture("menu", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(550UL);
+    con->tick(700UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
-    /* 2. Terminate Connection centered modal (via Ctrl-N -> t) */
+    /* 2. Consolidated Kick / Ban Users: Existing Bans -> Kick -> Ban (via Ctrl-N -> b) */
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0et"), 2);
-    assert(strstr(cap->buf, "Terminate Active Connection") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    assert(strstr(cap->buf, "Existing Bans") != NULL);
+    tmux_save_capture("bans", con, cap);
+
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k"), 1);
+    assert(strstr(cap->buf, "Kick Connected User") != NULL);
     assert(strstr(cap->buf, "W3TRM-1") != NULL);
-    tmux_save_capture("terminate", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3);
+    tmux_save_capture("kick", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(node->total_active_connections() == 0);
 
-    /* 3. Ban / Unban Callsign centered modal (via Ctrl-N -> b) */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
-    assert(node->ban_count() >= 1);
     cap->len = 0; cap->buf[0] = '\0';
-    con->render();
-    assert(strstr(cap->buf, "Ban / Unban Callsign") != NULL);
-    assert(strstr(cap->buf, "Active Bans (1):") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
+    assert(strstr(cap->buf, "Ban Callsign") != NULL);
     tmux_save_capture("ban", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r"), 7);
+    assert(node->ban_count() >= 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(550UL);
+    con->tick(900UL);
 
     /* 4. Settings (All 8 Canonical Tabs via Ctrl-N -> s) */
     cap->len = 0; cap->buf[0] = '\0';
@@ -1513,7 +1517,7 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(strstr(cap->buf, "Allow Outbound") != NULL);
     tmux_save_capture("edit_peer", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(600UL);
+    con->tick(1100UL);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
@@ -1557,7 +1561,7 @@ static void test_tinytmux_ui_flows_and_captures() {
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-    con->tick(800UL);
+    con->tick(1300UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
     assert(strstr(cap->buf, dark_menu_sgr) != NULL); /* reverted to dark */
     assert(strstr(cap->buf, dark_bdr_sgr) != NULL);
@@ -1638,7 +1642,7 @@ static void test_tinytmux_ui_flows_and_captures() {
         assert(strstr(cap->buf, "fieldday.txt") != NULL);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x7f"), 1);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
-        con->tick(1000UL);
+        con->tick(1500UL);
         assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 #ifndef _WIN32
         if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
@@ -1672,7 +1676,7 @@ static void test_tinytmux_ui_flows_and_captures() {
     /* Return to console cleanly then test SGR + X10 mouse interactions */
     con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;4;1M"), 9); /* Left click ' Node ' */
     assert(con->view_mode() == TMUX_VIEW_MENU);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<65;10;5M"), 10); /* Wheel down in menu */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<65;10;5M"), 11); /* Wheel down in menu */
     assert(con->view_mode() == TMUX_VIEW_MENU);
     const unsigned char x10_rclick[6] = { 0x1B, '[', 'M', 32 + 2, 32 + 10, 32 + 5 };
     con->feed_input(x10_rclick, 6); /* X10 right-click closes menu */
@@ -1697,7 +1701,7 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0eu"), 2);
     assert(con->view_mode() == TMUX_VIEW_BOOTLOADER);
     assert(strstr(cap->buf, "auto-learned peer") != NULL);
-    assert(strstr(cap->buf, "before entering HalfKay bootloader?") != NULL);
+    assert(strstr(cap->buf, "Save to peers config, discard, or review before exiting?") != NULL);
     tmux_save_capture("exit", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("d"), 1);

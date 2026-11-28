@@ -16,7 +16,8 @@ import render_ui_png as rup  # noqa: E402
 
 BUTTON_RE = re.compile(r"\[ ([^\[\]]*?\S[^\[\]]*?) \]")
 BUTTON_FLOWS = ("add_iface_1", "add_iface_2", "add_iface_3", "add_iface_4",
-                "edit_iface", "edit_peer", "exit")
+                "edit_iface", "edit_peer", "bans", "kick", "ban",
+                "exit", "yapp_upload", "yapp_download")
 
 
 def ansi_to_lines_and_bg(path: str):
@@ -141,8 +142,9 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
     if flow in ("settings", "settings_bbs", "settings_chat", "settings_ifaces",
                 "settings_rig", "settings_printer", "add_iface", "add_iface_1",
                 "add_iface_2", "add_iface_3", "add_iface_4", "edit_iface",
-                "peers", "edit_peer", "terminate", "ban", "exit", "settings_theme",
-                "terminal_help", "files", "about"):
+                "peers", "edit_peer", "bans", "kick", "terminate", "ban", "exit",
+                "settings_theme", "terminal_help", "files",
+                "yapp_upload", "yapp_download", "about"):
         if port.startswith("picocalc"):
             if "[X]" in text:
                 errors.append(f"[{port}/{flow}] forbidden '[X]' close button on mouseless PicoCalc modal")
@@ -167,10 +169,12 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         if "Node" not in row0:
             errors.append(f"[{port}/{flow}] Settings must float over main console (Row 1 missing 'Node'): {row0!r}")
         need("Node Settings")
-        for tab in ("1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Prn"):
+        for tab in ("1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig"):
             need(tab, f"canonical tab {tab}")
-        if "8:Thm" not in text and "8:Theme" not in text:
-            errors.append(f"[{port}/{flow}] missing canonical tab '8:Thm' / '8:Theme'")
+        has_7_prn = ("7:Prn" in text) and ("8:Thm" in text or "8:Theme" in text)
+        has_7_no_prn = ("7:Thm" in text or "7:Theme" in text) and port.startswith("picocalc")
+        if not (has_7_prn or has_7_no_prn):
+            errors.append(f"[{port}/{flow}] missing canonical Theme tab ('8:Thm'/'8:Theme' or '7:Thm')")
         if flow == "settings_bbs":
             need("BBS")
         elif flow == "settings_chat":
@@ -211,6 +215,13 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         need("Edit Peer")
         need("Allow Inbound")
         need("Allow Outbound")
+    elif flow == "bans":
+        need("Existing Bans")
+        need("Callsign")
+    elif flow == "kick":
+        need("Kick Connected User")
+        need("Callsign")
+        need("Since")
     elif flow == "terminate":
         need("Terminate Active Connection")
         need("ID")
@@ -218,15 +229,16 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         need("Port")
         need("State")
     elif flow == "ban":
-        need("Ban / Unban Callsign")
+        if "Ban Callsign" not in text and "Ban / Unban Callsign" not in text:
+            errors.append(f"[{port}/{flow}] missing 'Ban Callsign' / 'Ban / Unban Callsign'")
         need("Callsign")
-        need("Active Bans")
     elif flow == "exit":
         need("Auto-Learned Peers")
     elif flow == "settings_theme":
         need("Node Settings")
-        if "8:Thm" not in text and "8:Theme" not in text:
-            errors.append(f"[{port}/{flow}] missing canonical tab '8:Thm' / '8:Theme'")
+        if ("8:Thm" not in text and "8:Theme" not in text
+                and not (port.startswith("picocalc") and ("7:Thm" in text or "7:Theme" in text))):
+            errors.append(f"[{port}/{flow}] missing canonical Theme tab")
         need("Preview")
         need("Lt/Rt:Theme")
     elif flow == "terminal":

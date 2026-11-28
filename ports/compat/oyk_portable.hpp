@@ -380,6 +380,7 @@ struct OykSession {
     OykSessState state;
     int is_local_term;     /* 1 = local operator terminal */
     int is_local_loopback; /* 1 = connected locally to this node (YAPP disallowed) */
+    int is_outbound;       /* 1 = node-initiated outbound session */
     int in_chat;           /* 1 = participant in CHAT conference */
     int chat_direct;       /* 1 = connected directly to CHAT SSID */
     char chat_topic[16];
@@ -644,6 +645,7 @@ public:
     int persist_auto_learned_peers(char* err_out, size_t err_sz);
     void discard_auto_learned_peers();
     int terminate_session(oyk_u32 session_id, char* msg_out, size_t msg_sz);
+    int kick_callsign(const char* call_spec, const char* reason, char* msg_out, size_t msg_sz);
     int ban_callsign(const char* call_spec, oyk_u32 flags, const char* reason,
                      const char* lift_spec, char* msg_out, size_t msg_sz);
     int unban_callsign(const char* call_spec, char* msg_out, size_t msg_sz);

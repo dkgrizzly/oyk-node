@@ -106,6 +106,9 @@ typedef struct Ti99Session {
     char port_name[12];
     char state[16];
     uint8_t appeal_only;
+    uint8_t is_local;
+    uint8_t is_outbound;
+    char since_hms[10];
 } Ti99Session;
 
 typedef struct Ti99BanEntry {
@@ -238,6 +241,7 @@ int ti99_node_is_banned(const Ti99Node *node, const char *call, uint8_t *hard_ou
 int ti99_node_add_ban(Ti99Node *node, const char *call, uint8_t hard, const char *reason);
 int ti99_node_remove_ban(Ti99Node *node, const char *call);
 int ti99_node_terminate_session(Ti99Node *node, uint16_t session_id);
+int ti99_node_kick_callsign(Ti99Node *node, const char *call, const char *reason);
 void ti99_node_send_bbs_prompt(Ti99Node *node, const char *call, char *out, size_t cap);
 void ti99_node_send_chat_banner(Ti99Node *node, const char *call, char *out, size_t cap);
 

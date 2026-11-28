@@ -2897,6 +2897,7 @@ int OykPortableNode::open_local_terminal(int iface_idx, const char* target_spec,
     sess->state = OYK_SESS_CONNECTING;
     sess->is_local_term = 1;
     sess->is_local_loopback = 0;
+    sess->is_outbound = 1;
     oyk_format_now_hms(now_t, sess->since_hms, sizeof(sess->since_hms));
     sess->last_activity = now_t;
 
@@ -6512,6 +6513,47 @@ int OykPortableNode::terminate_session(oyk_u32 session_id, char* msg_out, size_t
     return 0;
 }
 
+int OykPortableNode::kick_callsign(const char* call_spec, const char* reason,
+                                   char* msg_out, size_t msg_sz) {
+    char key[12];
+    if (!normalize_ban_key(call_spec, key, sizeof(key))) {
+        if (msg_out) safe_copy(msg_out, msg_sz, "Invalid callsign");
+        return 0;
+    }
+    int exact_ssid = (call_spec && strchr(call_spec, '-') != NULL) ? 1 : 0;
+    const char* rsn = (reason && reason[0]) ? reason : "KICKED BY OPERATOR";
+    char notice[128];
+    sprintf(notice, "\r*** %.96s\r", rsn);
+
+    int kicked = 0;
+    for (int i = 0; i < OYK_MAX_SESSIONS; ++i) {
+        if (sessions_[i].state != OYK_SESS_FREE &&
+            !sessions_[i].is_local_term &&
+            !sessions_[i].is_local_loopback &&
+            !sessions_[i].is_outbound) {
+            char cs[16];
+            if (exact_ssid) {
+                oyk_format_callsign(&sessions_[i].remote_call, cs, sizeof(cs));
+            } else {
+                safe_copy(cs, sizeof(cs), sessions_[i].remote_call.base);
+            }
+            if (strcmp(cs, key) == 0) {
+                if (sessions_[i].state == OYK_SESS_CONNECTED) {
+                    send_text(&sessions_[i], notice);
+                }
+                send_disc(&sessions_[i]);
+                sessions_[i].state = OYK_SESS_FREE;
+                ++kicked;
+            }
+        }
+    }
+    char msg[96];
+    sprintf(msg, "Kicked %s (%d active): %.48s", key, kicked, rsn);
+    log_message(OYK_LOG_KICK, msg);
+    if (msg_out) safe_copy(msg_out, msg_sz, msg);
+    return (kicked > 0) ? 1 : 0;
+}
+
 int OykPortableNode::ban_callsign(const char* call_spec, oyk_u32 flags, const char* reason,
                                   const char* lift_spec, char* msg_out, size_t msg_sz) {
     char key[12];
@@ -6548,15 +6590,22 @@ int OykPortableNode::ban_callsign(const char* call_spec, oyk_u32 flags, const ch
     safe_copy(e->lift_at, sizeof(e->lift_at), parsed_lift);
     e->flags = flags;
     safe_copy(e->reason, sizeof(e->reason),
-              (reason && reason[0]) ? reason : "Banned by sysop.");
+              (reason && reason[0]) ? reason : "BANNED BY OPERATOR");
     int ban_saved = save_banlist();
 
-    /* Disconnect any matching active sessions */
-    char now_c[16];
+    /* Disconnect any matching active inbound sessions */
+    char now_c[16], notice[128];
     oyk_format_now_compact(now_time(), now_c, sizeof(now_c));
+    sprintf(notice, "\r*** %.96s\r", e->reason);
     for (int i = 0; i < OYK_MAX_SESSIONS; ++i) {
-        if (sessions_[i].state == OYK_SESS_CONNECTED &&
+        if (sessions_[i].state != OYK_SESS_FREE &&
+            !sessions_[i].is_local_term &&
+            !sessions_[i].is_local_loopback &&
+            !sessions_[i].is_outbound &&
             find_ban_index(&sessions_[i].remote_call, now_c) >= 0) {
+            if (sessions_[i].state == OYK_SESS_CONNECTED) {
+                send_text(&sessions_[i], notice);
+            }
             send_disc(&sessions_[i]);
             sessions_[i].state = OYK_SESS_FREE;
         }

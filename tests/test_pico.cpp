@@ -229,7 +229,9 @@ static void test_pico_console_inquiry_storage_format_and_bootsel() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("f"), 1);
     assert(con->prompt_kind() == PICO_PROMPT_CONFIRM_FORMAT);
     assert(strstr(cap->buf, "Type FORMAT") != NULL);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("FORMAT\r"), 7);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("FORMAT"), 6);
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(con->prompt_kind() == PICO_PROMPT_NONE);
     assert(strstr(cap->buf, "Storage formatted.") != NULL);
 
@@ -333,27 +335,35 @@ static void test_pico_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
     assert(con->view_mode() == PICO_VIEW_CONSOLE);
 
-    /* 2. Terminate Connection modal + modal preemption */
+    /* 2. Consolidated Kick / Ban Users: Existing Bans -> Kick -> Ban + modal preemption */
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "t"), 2);
-    assert(strstr(cap->buf, "Terminate Active Connection") != NULL);
-    assert(strstr(cap->buf, "W3TRM-1") != NULL);
-    pico_save_capture("terminate", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    assert(con->prompt_kind() == PICO_PROMPT_BANS);
+    assert(strstr(cap->buf, "Existing Bans") != NULL);
+    pico_save_capture("bans", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2);
-    assert(con->prompt_kind() == PICO_PROMPT_TERM_SID);
+    assert(con->prompt_kind() == PICO_PROMPT_BANS);
+
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k"), 1);
+    assert(con->prompt_kind() == PICO_PROMPT_KICK);
+    assert(strstr(cap->buf, "Kick Connected User") != NULL);
+    assert(strstr(cap->buf, "W3TRM-1") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3); /* Down copies W3TRM (no SSID) */
+    assert(strstr(cap->buf, "W3TRM") != NULL);
+    pico_save_capture("kick", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(node->total_active_connections() == 0);
+    assert(con->prompt_kind() == PICO_PROMPT_BANS);
 
-    /* 3. Ban / Unban Callsign modal + modal preemption */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "bB4NTST\r"), 9);
-    assert(node->ban_count() >= 1);
     cap->len = 0; cap->buf[0] = '\0';
-    con->render();
-    assert(strstr(cap->buf, "Ban / Unban Callsign") != NULL);
-    assert(strstr(cap->buf, "Active Bans (1):") != NULL);
-    pico_save_capture("ban", con, cap);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\t"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     assert(con->prompt_kind() == PICO_PROMPT_BAN_CALL);
+    assert(strstr(cap->buf, "Ban Callsign") != NULL);
+    pico_save_capture("ban", con, cap);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("B4NTST\r"), 7);
+    assert(node->ban_count() >= 1);
+    assert(con->prompt_kind() == PICO_PROMPT_BANS);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(700UL);
     assert(con->prompt_kind() == PICO_PROMPT_NONE);

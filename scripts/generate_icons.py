@@ -226,7 +226,7 @@ def format_c_byte_array(name: str, data, cols: int = 16) -> str:
     return "\n".join(lines)
 
 
-def write_oyk_logo_headers(ascii_lines, solid16, solid32, solid64, line16, line32):
+def write_oyk_logo_headers(ascii_lines, solid16, solid32, solid64, line16, line32, tiny_bits):
     l16_bits, l16_mask = make_line_bits_and_mask(16, 16, line16)
     l32_bits, l32_mask = make_line_bits_and_mask(32, 32, line32)
     pal32 = quantize_solid_4color(solid32)
@@ -281,6 +281,12 @@ def write_oyk_logo_headers(ascii_lines, solid16, solid32, solid64, line16, line3
         "",
         format_c_byte_array("kOykLogoLine32Mask", l32_mask),
         "",
+        "#define OYK_LOGO_TINY_W 15",
+        "#define OYK_LOGO_TINY_H 11",
+        "#define OYK_LOGO_TINY_ROW_BYTES 2",
+        "",
+        format_c_byte_array("kOykLogoTinyBits", tiny_bits),
+        "",
         format_c_byte_array("kOykLogoSolid32Pal", pal32, 32),
         "",
         "#endif /* OYK_LOGO_DATA_HPP */",
@@ -304,6 +310,12 @@ def write_oyk_logo_headers(ascii_lines, solid16, solid32, solid64, line16, line3
         "#endif",
         "",
         format_c_byte_array("kOykGsosLogo32", pal32, 32),
+        "",
+        "#define OYK_GSOS_LOGO_TINY_W 15",
+        "#define OYK_GSOS_LOGO_TINY_H 11",
+        "#define OYK_GSOS_LOGO_TINY_ROW_BYTES 2",
+        "",
+        format_c_byte_array("kOykGsosLogoTinyBits", tiny_bits),
         "",
         "#endif /* OYK_GSOS_LOGO_DATA_H */",
         "",
@@ -546,6 +558,8 @@ def main():
     _, _, solid32 = read_rgba_png(os.path.join(ASSETS_DIR, "oyk-logo-solid-32x32.png"))
     _, _, line16 = read_rgba_png(os.path.join(ASSETS_DIR, "oyk-logo-line-16x16.png"))
     _, _, line32 = read_rgba_png(os.path.join(ASSETS_DIR, "oyk-logo-line-32x32.png"))
+    tw, th, tiny_px = read_rgba_png(os.path.join(ASSETS_DIR, "oyk-logo-line-tiny.png"))
+    tiny_bits, _ = make_line_bits_and_mask(tw, th, tiny_px)
 
     solid_svg = os.path.join(ASSETS_DIR, "oyk-logo-solid.svg")
     line_svg = os.path.join(ASSETS_DIR, "oyk-logo-line.svg")
@@ -563,7 +577,7 @@ def main():
         line48 = rasterize_svg_square(line_svg, 48, tmp, "line")
 
         l16_b, l16_m, l32_b, l32_m, pal32 = write_oyk_logo_headers(
-            ascii_lines, solid16, solid32, solid64, line16, line32
+            ascii_lines, solid16, solid32, solid64, line16, line32, tiny_bits
         )
 
         # Windows 32/64 & Win16 ICOs

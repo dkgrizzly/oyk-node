@@ -32,8 +32,11 @@ enum OykGuiAction {
     OYK_ACT_THEME,
     OYK_ACT_TERMINATE,
     OYK_ACT_BAN,
+    OYK_ACT_BANS,
+    OYK_ACT_KICK,
     OYK_ACT_EXIT,
-    OYK_ACT_HELP_HOTKEYS
+    OYK_ACT_HELP_HOTKEYS,
+    OYK_ACT_WIN_BASE = 100
 };
 
 struct OykGuiMenuItem {
@@ -53,6 +56,8 @@ enum OykGuiScreenId {
     OYK_SCR_PEERS,
     OYK_SCR_EDIT_PEER,
     OYK_SCR_TERMINATE,
+    OYK_SCR_BANS,
+    OYK_SCR_KICK,
     OYK_SCR_BAN,
     OYK_SCR_EXIT_PEERS,
     OYK_SCR_THEME,
@@ -75,7 +80,8 @@ enum OykGuiTableId {
     OYK_TBL_BANS,
     OYK_TBL_FILES_INCOMING,
     OYK_TBL_FILES_APPROVED,
-    OYK_TBL_THEME
+    OYK_TBL_THEME,
+    OYK_TBL_KICK_BAN_USERS
 };
 
 enum OykGuiDriverMask {
@@ -123,9 +129,21 @@ struct OykGuiExitPrompt {
     char body[192];
 };
 
-/* Canonical Node menu & screen/tab/table metadata */
-int                  oyk_gui_node_menu_count();
+/* Canonical Node, Window & Help menu & screen/tab/table metadata */
+struct OykGuiWindowItem {
+    int  id;
+    char label[48];
+    int  active;
+};
+
+int                   oyk_gui_node_menu_count();
 const OykGuiMenuItem* oyk_gui_node_menu_item(int idx);
+int                   oyk_gui_node_menu_count_ex(int consolidated_bans, int include_about);
+const OykGuiMenuItem* oyk_gui_node_menu_item_ex(int idx, int consolidated_bans, int include_about);
+const char*           oyk_gui_help_menu_label();
+int                   oyk_gui_window_menu_items(int has_term, int has_yapp_up, int has_yapp_dl,
+                                                int active_win_id,
+                                                OykGuiWindowItem* out_items, int max_items);
 const char*          oyk_gui_screen_title(int screen_id);
 int                  oyk_gui_settings_tab_count();
 const char*          oyk_gui_settings_tab_title(int tab_idx);
@@ -239,5 +257,57 @@ int  oyk_gui_filemgr_mkdir(OykGuiFileMgr* fm, const char* name);
 int  oyk_gui_filemgr_rename(OykGuiFileMgr* fm, const char* new_name);
 int  oyk_gui_filemgr_delete(OykGuiFileMgr* fm);
 int  oyk_gui_filemgr_view(OykGuiFileMgr* fm, char* out, size_t cap, int* trunc_out);
+
+/* Shared Dual-Focus Kick / Ban Autocomplete Picker Controller */
+enum OykKickBanMode {
+    OYK_KB_MODE_KICK = 0,
+    OYK_KB_MODE_BAN  = 1
+};
+
+enum OykKickBanFocus {
+    OYK_KB_FOCUS_CALLSIGN = 0,
+    OYK_KB_FOCUS_LIST     = 1,
+    OYK_KB_FOCUS_REASON   = 2,
+    OYK_KB_FOCUS_BAN_TYPE = 3,
+    OYK_KB_FOCUS_BAN_DUR  = 4,
+    OYK_KB_FOCUS_BTN_OK   = 5,
+    OYK_KB_FOCUS_BTN_CXL  = 6
+};
+
+struct OykKickBanUser {
+    char callsign[16];
+    char since_hms[10];
+};
+
+struct OykKickBanPicker {
+    int            mode;
+    int            focus_zone;
+    int            selected_idx;
+    int            scroll_offset;
+    int            visible_rows;
+    int            cursor;
+    int            sel_start;
+    int            sel_end;
+    int            autocomplete_suppressed;
+    int            ban_hard;
+    int            user_count;
+    OykKickBanUser users[OYK_MAX_SESSIONS];
+    char           input[16];
+    char           duration[20];
+    char           reason[64];
+};
+
+void oyk_kb_init(OykKickBanPicker* p, int mode, int visible_rows);
+void oyk_kb_clear_users(OykKickBanPicker* p);
+int  oyk_kb_add_user(OykKickBanPicker* p, const char* callsign, const char* since_hms,
+                     int is_local, int is_outbound);
+void oyk_kb_populate_from_portable(OykKickBanPicker* p, const OykPortableNode* node);
+void oyk_kb_base_callsign(const char* full_call, char* out, size_t cap);
+void oyk_kb_set_focus(OykKickBanPicker* p, int focus_zone);
+int  oyk_kb_input_or_list_focused(const OykKickBanPicker* p);
+int  oyk_kb_on_char(OykKickBanPicker* p, char ch);
+int  oyk_kb_on_delete(OykKickBanPicker* p, int is_backspace);
+int  oyk_kb_on_arrow(OykKickBanPicker* p, int delta);
+int  oyk_kb_select_index(OykKickBanPicker* p, int idx);
 
 #endif /* OYK_GUI_HPP */
