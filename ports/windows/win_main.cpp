@@ -1544,24 +1544,23 @@ static void layout_lterm_controls(HWND hdlg, int cw, int ch) {
 static void lterm_update_status() {
     if (!g_lterm_hwnd) return;
     char st[180];
+    char right_s[96];
+    char cs[16];
     const char* eol_lbl = oyk_term_eol_label(&g_lterm_eol);
+    cs[0] = '\0';
+    if (g_lterm_connected || g_lterm_connecting) {
+        oyk_format_callsign(&g_lterm_remote, cs, sizeof(cs));
+    }
+    oyk_term_format_status_right(g_lterm_connected ? 1 : 0, cs, 1, eol_lbl, right_s, sizeof(right_s));
     if (g_lterm_ctrl_a) {
         strcpy(st, oyk_term_hotkey_bar_text(0, 1));
     } else if (!g_lterm_is_local && g_lterm_yapp.state != OYK_YAPP_IDLE && g_lterm_yapp.status[0]) {
-        sprintf(st, "%.100s (%lu/%lu B) [EOL:%s] | Ctrl-A Z:Help", g_lterm_yapp.status,
+        sprintf(st, "%.72s (%lu/%lu B)  |  %.72s", g_lterm_yapp.status,
                 static_cast<unsigned long>(g_lterm_yapp.bytes_transferred),
                 static_cast<unsigned long>(g_lterm_yapp.total_bytes),
-                eol_lbl);
-    } else if (g_lterm_connected) {
-        char cs[16];
-        oyk_format_callsign(&g_lterm_remote, cs, sizeof(cs));
-        sprintf(st, "Connected: %s [EOL:%s] | %s", cs, eol_lbl, oyk_term_hotkey_bar_text(0, 0));
-    } else if (g_lterm_connecting) {
-        char cs[16];
-        oyk_format_callsign(&g_lterm_remote, cs, sizeof(cs));
-        sprintf(st, "Connecting to %s... [EOL:%s] | Ctrl-A Z:Help", cs, eol_lbl);
+                right_s);
     } else {
-        sprintf(st, "[EOL:%s] | %s", eol_lbl, oyk_term_hotkey_bar_text(0, 0));
+        sprintf(st, "%s  |  %s", oyk_term_hotkey_bar_text(0, 0), right_s);
     }
     SetDlgItemText(g_lterm_hwnd, IDC_LTERM_STATUS, st);
     EnableWindow(GetDlgItem(g_lterm_hwnd, IDC_LTERM_CONNECT), (!g_lterm_connected && !g_lterm_connecting) ? TRUE : FALSE);
@@ -2958,12 +2957,21 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_INITDIALOG: {
             static char about_buf[1024];
+            static char crlf_buf[1280];
+            size_t si = 0, di = 0;
             win_apply_window_icon(hdlg);
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_ABOUT));
             oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
                                       OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
                                       about_buf, sizeof(about_buf));
-            SetDlgItemText(hdlg, IDC_ABOUT_TEXT, about_buf);
+            for (; about_buf[si] && di + 2 < sizeof(crlf_buf); ++si) {
+                if (about_buf[si] == '\n') {
+                    crlf_buf[di++] = '\r';
+                }
+                crlf_buf[di++] = about_buf[si];
+            }
+            crlf_buf[di] = '\0';
+            SetDlgItemText(hdlg, IDC_ABOUT_TEXT, crlf_buf);
 #if defined(_WIN32) && !defined(OYK_WIN16)
             {
                 HICON hLogo = static_cast<HICON>(LoadImage(

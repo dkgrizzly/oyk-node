@@ -564,19 +564,39 @@ fun TerminalScreen(
             if (ctrlArmed) append(" | [CTRL]")
             if (altArmed) append(" | [ALT]")
         }
+        val connText = if (remoteLabel.isNotBlank() && !remoteLabel.equals("Disconnected", ignoreCase = true)) {
+            "Connected ($remoteLabel) | Echo:ON | $eolLabel"
+        } else {
+            "Disconnected | Echo:ON | $eolLabel"
+        }
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                "Ctrl-A Z:Help | EOL:$eolLabel | Wrap:${if (wrapEnabled) "ON" else "OFF"}$modBadge",
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Ctrl-A Z:Help$modBadge",
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    connText,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
         }
         Row(
             modifier = Modifier

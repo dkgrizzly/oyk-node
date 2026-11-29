@@ -1175,21 +1175,54 @@ fun AboutCard(
                     contentDescription = "OYK NODE Logo",
                     modifier = Modifier.size(64.dp)
                 )
+                val aboutScroll = rememberScrollState()
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Station: $callsign ($alias)", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "OYK NODE, An Amateur Radio Packet Node by KR4OYK\n" +
-                            "Implemented in modular C++20 and Kotlin (Jetpack Compose).\n" +
-                            "Modules: Node, BBS, CHAT, Local Terminal\n" +
-                            "Radio Interface Protocols: AX.25, KISS, AXUDP, AXIP\n" +
-                            "Network Gateway Protocols: PPP, USB-NCM\n" +
-                            "Data Protocols: YAPP\n" +
-                            "Copyright (C) 2026 KR4OYK - David Kuder\n" +
-                            "Licensed for redistribution under GPL-3.0-or-later.\n" +
-                            "Contains portions under copyright from AndroidX / Jetpack Compose contributors (Apache-2.0).",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 200.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(aboutScroll)
+                                .padding(end = 6.dp)
+                        ) {
+                            Text(
+                                "OYK NODE - Packet Radio Node & BBS Software\n" +
+                                    "Implemented in modular C++20 and Kotlin (Jetpack Compose).\n" +
+                                    "Modules: Node, BBS, CHAT, Terminal\n" +
+                                    "Radio Protocols: AX.25, KISS, AXUDP, AXIP\n" +
+                                    "Gateway Protocols: PPP, USB-NCM\n" +
+                                    "Data Protocols: YAPP, YAPP-C\n\n" +
+                                    "Copyright (C) 2026 KR4OYK - David Kuder\n" +
+                                    "Licensed for redistribution under GPL-3.0 or later.\n\n" +
+                                    "Contains portions under copyright from AndroidX / Jetpack Compose contributors (Apache-2.0).",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (aboutScroll.maxValue > 0) {
+                            val ratio = if (aboutScroll.maxValue > 0) {
+                                aboutScroll.value.toFloat() / aboutScroll.maxValue.toFloat()
+                            } else 0f
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(32.dp)
+                                        .offset(y = (120 * ratio).dp)
+                                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))

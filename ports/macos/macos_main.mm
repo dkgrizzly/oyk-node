@@ -602,9 +602,11 @@ static NSImage* oykCreateLogoImage(void) {
                         static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_BYTES),
                         static_cast<unsigned long>(OYK_FIXTURE_YAPP_DN_TOTAL)];
     } else if (scr == OYK_SCR_TERMINAL) {
-        [s appendString:@"*** Connected to " OYK_FIXTURE_LOCAL_BBS " BBS [EOL:CR]\nWelcome to OYK Packet BBS (YAPP-C).\nBBS> L\n1   248   " OYK_FIXTURE_REMOTE_TERM "  ALL   Welcome to " OYK_PRODUCT_NAME "\n"];
+        char rbuf[96];
+        oyk_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1, "CR", rbuf, sizeof(rbuf));
+        [s appendString:@"*** Connected to " OYK_FIXTURE_LOCAL_BBS " BBS\nWelcome to OYK Packet BBS (YAPP-C).\nBBS> L\n1   248   " OYK_FIXTURE_REMOTE_TERM "  ALL   Welcome to " OYK_PRODUCT_NAME "\n"];
         [s appendString:@"------------------------------------------------------------------------\n"];
-        [s appendFormat:@"%s\n", oyk_term_hotkey_bar_text(0, 0)];
+        [s appendFormat:@"%-34s %s\n", oyk_term_hotkey_bar_text(0, 0), rbuf];
         [s appendString:@"> _                                                              [Send]\n"];
     } else if (scr == OYK_SCR_TERM_HELP) {
         [s appendString:@"Command prefix: Ctrl-A (press Ctrl-A, then hotkey)\n\n"];

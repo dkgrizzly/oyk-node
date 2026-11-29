@@ -47,8 +47,8 @@ typedef struct {
     Widget        heard_list;
     Widget        conn_list;
     Widget        log_list;
-    Widget        footer_row;
     Widget        status_lbl;
+    XmFontList    mono_font;
     Widget        modal_shell;
     Widget        modal_dlg;
     Widget        menu_popup;
@@ -166,6 +166,21 @@ static void set_label_text(Widget w, const char *text) {
     XtSetArg(args[0], XmNlabelString, s);
     XtSetValues(w, args, 1);
     XmStringFree(s);
+}
+
+static void apply_mono_font(Widget w, const MotifUiCtx *ctx) {
+    if (w && ctx && ctx->mono_font) {
+        XtVaSetValues(w, XmNfontList, ctx->mono_font, NULL);
+    }
+}
+
+static XmFontList create_mono_fontlist(Display *dpy) {
+    XFontStruct *fs;
+    if (!dpy) return NULL;
+    fs = XLoadQueryFont(dpy, "-*-courier-medium-r-normal--12-*");
+    if (!fs) fs = XLoadQueryFont(dpy, "fixed");
+    if (!fs) return NULL;
+    return XmFontListCreate(fs, XmSTRING_DEFAULT_CHARSET);
 }
 
 static void refresh_main_console(MotifUiCtx *ctx) {
@@ -411,9 +426,14 @@ static void populate_node_menu(Widget menu_rc, const MotifUiCtx *ctx, int styled
         } else {
             Widget mi;
             mi = XmCreatePushButton(menu_rc, "mi", NULL, 0);
+            XtVaSetValues(mi, XmNalignment, XmALIGNMENT_BEGINNING,
+                          XmNshadowThickness, 0, NULL);
+            if ((it->shortcut_key >= 'A' && it->shortcut_key <= 'Z') ||
+                (it->shortcut_key >= 'a' && it->shortcut_key <= 'z')) {
+                XtVaSetValues(mi, XmNmnemonic, (KeySym)it->shortcut_key, NULL);
+            }
             if (styled && ctx) {
-                XtVaSetValues(mi, XmNalignment, XmALIGNMENT_BEGINNING,
-                              XmNbackground, ctx->px_bg,
+                XtVaSetValues(mi, XmNbackground, ctx->px_bg,
                               XmNforeground, ctx->px_fg, NULL);
             }
             set_label_text(mi, it->label);
@@ -552,6 +572,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             }
             lst = XmCreateScrolledList(box, "iflst", NULL, 0);
             XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
+            apply_mono_font(lst, ctx);
             list_set_rows(lst, rows, app->node.cfg.iface_count);
             XtManageChild(lst);
         } else if (app->settings_tab == 4) {
@@ -566,6 +587,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             }
             lst = XmCreateScrolledList(box, "plst", NULL, 0);
             XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
+            apply_mono_font(lst, ctx);
             list_set_rows(lst, rows, app->node.cfg.peer_count);
             XtManageChild(lst);
         } else if (app->settings_tab == 5) {
@@ -668,6 +690,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         }
         lst = XmCreateScrolledList(box, "blst", NULL, 0);
         XtVaSetValues(lst, XmNvisibleItemCount, 5, XmNbackground, ctx->px_panel_bg, NULL);
+        apply_mono_font(lst, ctx);
         list_set_rows(lst, rows, rc);
         XtManageChild(lst);
     } else if (app->screen == OYK_SYSV_SCR_KICK || app->screen == OYK_SYSV_SCR_BAN) {
@@ -691,6 +714,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         }
         lst = XmCreateScrolledList(box, "kbulst", NULL, 0);
         XtVaSetValues(lst, XmNvisibleItemCount, 4, XmNbackground, ctx->px_panel_bg, NULL);
+        apply_mono_font(lst, ctx);
         list_set_rows(lst, rows, rc);
         XtManageChild(lst);
         add_labeled_field(box, "Callsign:", OYK_FIXTURE_REMOTE_BASE);
@@ -712,6 +736,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         ylst = XmCreateScrolledList(box, "ylst", NULL, 0);
         XtVaSetValues(ylst, XmNvisibleItemCount, 4, XmNwidth, 420,
                       XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+        apply_mono_font(ylst, ctx);
         list_set_rows(ylst, yrows, 4);
         XmListSelectPos(ylst, 2, False);
         XtManageChild(ylst);
@@ -744,15 +769,34 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             "Type H for BBS commands."
         };
         Widget txt;
-        Widget bar;
+        Widget bar_form;
+        Widget bar_l;
+        Widget bar_r;
+        char rbuf[96];
         txt = XmCreateScrolledList(box, "term_out", NULL, 0);
         XtVaSetValues(txt, XmNvisibleItemCount, 10, XmNwidth, 520,
                       XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+        apply_mono_font(txt, ctx);
         list_set_rows(txt, trows, 2);
         XtManageChild(txt);
-        bar = XtVaCreateManagedWidget("hbar", xmLabelWidgetClass, box,
-                                      XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
-        set_label_text(bar, oyk_sysv_term_hotkey_bar_text(0));
+        bar_form = XmCreateForm(box, "tbar", NULL, 0);
+        XtVaSetValues(bar_form, XmNbackground, ctx->px_hdr_bg, NULL);
+        bar_l = XtVaCreateManagedWidget("hbar_l", xmLabelWidgetClass, bar_form,
+                                        XmNleftAttachment, XmATTACH_FORM,
+                                        XmNtopAttachment, XmATTACH_FORM,
+                                        XmNbottomAttachment, XmATTACH_FORM,
+                                        XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
+        set_label_text(bar_l, oyk_sysv_term_hotkey_bar_text(0));
+        sprintf(rbuf, "%s | Echo:%s | CRLF",
+                app->term_connected ? ("Connected (" OYK_FIXTURE_LOCAL_BBS ")") : "Disconnected",
+                app->term_eol.echo ? "ON" : "OFF");
+        bar_r = XtVaCreateManagedWidget("hbar_r", xmLabelWidgetClass, bar_form,
+                                        XmNrightAttachment, XmATTACH_FORM,
+                                        XmNtopAttachment, XmATTACH_FORM,
+                                        XmNbottomAttachment, XmATTACH_FORM,
+                                        XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
+        set_label_text(bar_r, rbuf);
+        XtManageChild(bar_form);
         add_labeled_field(box, "Input:", "");
     } else if (app->screen == OYK_SYSV_SCR_TERM_HELP) {
         Widget lst;
@@ -767,6 +811,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         }
         lst = XmCreateScrolledList(box, "hlst", NULL, 0);
         XtVaSetValues(lst, XmNvisibleItemCount, 8, XmNbackground, ctx->px_panel_bg, NULL);
+        apply_mono_font(lst, ctx);
         list_set_rows(lst, rows, oyk_sysv_term_help_count());
         XtManageChild(lst);
     } else if (app->screen == OYK_SYSV_SCR_FILES) {
@@ -802,6 +847,8 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         rlist = XmCreateScrolledList(rp, "rll", NULL, 0);
         XtVaSetValues(llist, XmNvisibleItemCount, 5, XmNwidth, 220, XmNbackground, ctx->px_panel_bg, NULL);
         XtVaSetValues(rlist, XmNvisibleItemCount, 5, XmNwidth, 220, XmNbackground, ctx->px_panel_bg, NULL);
+        apply_mono_font(llist, ctx);
+        apply_mono_font(rlist, ctx);
         list_set_rows(llist, lrows, app->fm.inc.count);
         list_set_rows(rlist, rrows, app->fm.files.count);
         XtManageChild(llist);
@@ -812,20 +859,28 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
     } else if (app->screen == OYK_SYSV_SCR_ABOUT) {
         Widget row;
         Widget logo_da;
-        Widget info_lbl;
-        char about_buf[512];
+        Widget info_txt;
         row = XmCreateRowColumn(box, "abrow", NULL, 0);
         XtVaSetValues(row, XmNorientation, XmHORIZONTAL, XmNspacing, 16, XmNbackground, ctx->px_bg, NULL);
         logo_da = XtVaCreateManagedWidget("logo", xmDrawingAreaWidgetClass, row,
                                           XmNwidth, 76, XmNheight, 76,
                                           XmNbackground, ctx->px_bg, NULL);
         XtAddCallback(logo_da, XmNexposeCallback, on_about_expose, ctx);
-        info_lbl = XtVaCreateManagedWidget("abtxt", xmLabelWidgetClass, row,
-                                           XmNalignment, XmALIGNMENT_BEGINNING,
-                                           XmNbackground, ctx->px_bg,
-                                           XmNforeground, ctx->px_fg, NULL);
-        set_label_text(info_lbl, oyk_sysv_about_summary());
-        (void)about_buf;
+        info_txt = XmCreateScrolledText(row, "abtxt", NULL, 0);
+        XtVaSetValues(info_txt,
+                      XmNeditable, False,
+                      XmNeditMode, XmMULTI_LINE_EDIT,
+                      XmNwordWrap, True,
+                      XmNrows, 8,
+                      XmNcolumns, 52,
+                      XmNscrollHorizontal, False,
+                      XmNscrollVertical, True,
+                      XmNcursorPositionVisible, False,
+                      XmNvalue, (char *)oyk_sysv_about_summary(),
+                      XmNbackground, ctx->px_bg,
+                      XmNforeground, ctx->px_fg,
+                      NULL);
+        XtManageChild(info_txt);
         XtManageChild(row);
     }
 
@@ -994,6 +1049,7 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
                                         XmNy, 24,
                                         NULL);
     g_mui.dpy = XtDisplay(g_mui.top_shell);
+    g_mui.mono_font = create_mono_fontlist(g_mui.dpy);
 
     g_mui.icon_pixmap = XCreateBitmapFromData(g_mui.dpy, DefaultRootWindow(g_mui.dpy),
                                               (char *)kOykSysvLogoLine32Bits, 32, 32);
@@ -1061,6 +1117,8 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
         g_mui.heard_list = XmCreateScrolledList(rcol, "hdlist", NULL, 0);
         XtVaSetValues(g_mui.iface_list, XmNvisibleItemCount, 4, XmNwidth, 440, NULL);
         XtVaSetValues(g_mui.heard_list, XmNvisibleItemCount, 4, XmNwidth, 440, NULL);
+        apply_mono_font(g_mui.iface_list, &g_mui);
+        apply_mono_font(g_mui.heard_list, &g_mui);
         XtManageChild(g_mui.iface_list);
         XtManageChild(g_mui.heard_list);
         XtManageChild(lcol);
@@ -1070,32 +1128,15 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
 
     set_label_text(XtVaCreateManagedWidget("clbl", xmLabelWidgetClass, g_mui.main_form, NULL), "Active Connections");
     g_mui.conn_list = XmCreateScrolledList(g_mui.main_form, "cnlist", NULL, 0);
-    XtVaSetValues(g_mui.conn_list, XmNvisibleItemCount, 3, XmNwidth, 886, NULL);
+    XtVaSetValues(g_mui.conn_list, XmNvisibleItemCount, 4, XmNwidth, 886, NULL);
+    apply_mono_font(g_mui.conn_list, &g_mui);
     XtManageChild(g_mui.conn_list);
 
     set_label_text(XtVaCreateManagedWidget("llbl", xmLabelWidgetClass, g_mui.main_form, NULL), "Node Activity Log");
     g_mui.log_list = XmCreateScrolledList(g_mui.main_form, "lglist", NULL, 0);
-    XtVaSetValues(g_mui.log_list, XmNvisibleItemCount, 4, XmNwidth, 886, NULL);
+    XtVaSetValues(g_mui.log_list, XmNvisibleItemCount, 5, XmNwidth, 886, NULL);
+    apply_mono_font(g_mui.log_list, &g_mui);
     XtManageChild(g_mui.log_list);
-
-    g_mui.footer_row = XmCreateRowColumn(g_mui.main_form, "footer", NULL, 0);
-    XtVaSetValues(g_mui.footer_row, XmNorientation, XmHORIZONTAL, XmNspacing, 6, NULL);
-    {
-        static const struct { const char *lbl; int act; } fbtns[4] = {
-            { "Terminal", OYK_SYSV_ACT_LOCAL_TERM },
-            { "Files",    OYK_SYSV_ACT_FILES },
-            { "Settings", OYK_SYSV_ACT_SETTINGS },
-            { "About",    OYK_SYSV_ACT_ABOUT }
-        };
-        for (i = 0; i < 4; ++i) {
-            Widget fb;
-            fb = XmCreatePushButton(g_mui.footer_row, "fb", NULL, 0);
-            set_label_text(fb, fbtns[i].lbl);
-            XtAddCallback(fb, XmNactivateCallback, on_menu_item_cb, (XtPointer)(long)fbtns[i].act);
-            XtManageChild(fb);
-        }
-    }
-    XtManageChild(g_mui.footer_row);
     {
         Widget status_row;
         status_row = XmCreateForm(g_mui.main_form, "status_row", NULL, 0);

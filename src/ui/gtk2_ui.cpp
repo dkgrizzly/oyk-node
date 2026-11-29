@@ -393,6 +393,7 @@ struct GtkTermWindowState {
     GtkTextBuffer* text_buf = nullptr;
     GtkWidget* input_entry = nullptr;
     GtkWidget* hotkey_bar = nullptr;
+    GtkWidget* status_right_label = nullptr;
     GtkWidget* progress_bar = nullptr;
     guint timer_id = 0;
     bool ctrl_a_pending = false;
@@ -472,15 +473,22 @@ gboolean on_gtk_term_tick(gpointer user_data) {
     gtk_widget_set_sensitive(ts->btn_upload, (is_conn && !is_loc && !ts->yapp.is_active()) ? TRUE : FALSE);
     gtk_widget_set_sensitive(ts->btn_abort, (!is_loc && ts->yapp.is_active()) ? TRUE : FALSE);
 
+    if (ts->status_right_label) {
+        char rbuf[96];
+        std::string rcs = (is_conn || is_connecting) ? ts->remote_call.str() : std::string();
+        oyk_term_format_status_right(is_conn ? 1 : 0, rcs.c_str(), 1, eol_tag.c_str(),
+                                     rbuf, sizeof(rbuf));
+        gtk_label_set_text(GTK_LABEL(ts->status_right_label), rbuf);
+    }
     if (yp.state == protocol::YappState::Idle) {
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(ts->progress_bar), 0.0);
         std::string status_txt;
         if (ts->ctrl_a_pending) {
-            status_txt = "CTRL+A: Z:Help C:Conn L:Loc B:BBS T:Chat D:Disc S:YAPP K:Abrt E:EOL P:Prt W:Clr X:Close";
+            status_txt = "CTRL+A...";
         } else {
             status_txt = is_conn
-                ? ("Connected to " + ts->remote_call.str() + (is_loc ? " (LOCAL)" : " (YAPP ready)") + " [EOL:" + eol_tag + "]")
-                : (is_connecting ? ("Connecting... [EOL:" + eol_tag + "]") : ("Disconnected [EOL:" + eol_tag + "] | Ctrl+A Z:Help"));
+                ? (is_loc ? "LOCAL" : "YAPP Ready")
+                : (is_connecting ? "Connecting..." : "Idle");
         }
         gtk_progress_bar_set_text(GTK_PROGRESS_BAR(ts->progress_bar), status_txt.c_str());
     } else {
@@ -979,9 +987,13 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
 
     GtkWidget* hk_row = gtk_hbox_new(FALSE, 6);
     GtkWidget* hk_ev = gtk_event_box_new();
+    GtkWidget* hk_inner = gtk_hbox_new(FALSE, 8);
     ts->hotkey_bar = gtk_label_new(oyk_term_hotkey_bar_text(0, 0));
     gtk_misc_set_alignment(GTK_MISC(ts->hotkey_bar), 0.0f, 0.5f);
     gtk_misc_set_padding(GTK_MISC(ts->hotkey_bar), 6, 3);
+    ts->status_right_label = gtk_label_new("Disconnected | Echo:ON | CR");
+    gtk_misc_set_alignment(GTK_MISC(ts->status_right_label), 1.0f, 0.5f);
+    gtk_misc_set_padding(GTK_MISC(ts->status_right_label), 6, 3);
     {
         GdkColor hbg{}, hfg{};
         if (gdk_color_parse("#1D2C42", &hbg)) {
@@ -989,9 +1001,12 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
         }
         if (gdk_color_parse("#D9E8FF", &hfg)) {
             gtk_widget_modify_fg(ts->hotkey_bar, GTK_STATE_NORMAL, &hfg);
+            gtk_widget_modify_fg(ts->status_right_label, GTK_STATE_NORMAL, &hfg);
         }
     }
-    gtk_container_add(GTK_CONTAINER(hk_ev), ts->hotkey_bar);
+    gtk_box_pack_start(GTK_BOX(hk_inner), ts->hotkey_bar, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(hk_inner), ts->status_right_label, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(hk_ev), hk_inner);
     gtk_box_pack_start(GTK_BOX(hk_row), hk_ev, TRUE, TRUE, 0);
     ts->progress_bar = gtk_progress_bar_new();
     gtk_widget_set_size_request(ts->progress_bar, 150, -1);
@@ -4446,9 +4461,17 @@ void on_about_clicked(GtkWidget*, gpointer user_data) {
                               OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
                               about_buf, sizeof(about_buf));
     GtkWidget* lbl = gtk_label_new(about_buf);
+    gtk_label_set_line_wrap(GTK_LABEL(lbl), TRUE);
+    gtk_widget_set_size_request(lbl, 400, -1);
     gtk_misc_set_alignment(GTK_MISC(lbl), 0.0f, 0.0f);
+    gtk_misc_set_padding(GTK_MISC(lbl), 4, 4);
     gtk_label_set_justify(GTK_LABEL(lbl), GTK_JUSTIFY_LEFT);
-    gtk_box_pack_start(GTK_BOX(hbox), lbl, TRUE, TRUE, 0);
+    GtkWidget* about_sc = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(about_sc),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(about_sc, 424, 185);
+    gtk_scrolled_window_add_with_viewport(GTK_SCROLLED_WINDOW(about_sc), lbl);
+    gtk_box_pack_start(GTK_BOX(hbox), about_sc, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), hbox, TRUE, TRUE, 4);
     gtk_widget_show_all(dlg);
     GtkSimpleCapCtx cap_ctx{dlg, "about", GTK_RESPONSE_OK, 0};

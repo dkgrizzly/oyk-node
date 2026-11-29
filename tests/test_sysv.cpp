@@ -100,7 +100,9 @@ static void test_23_tui_screens() {
         CHECK(oyk_sysv_tui_setup_screen(app, screens[i]) == 1);
         oyk_sysv_tui_render(cv, app, 25, 80);
         if (strcmp(screens[i], "main") == 0) {
-            CHECK(oyk_sysv_canvas_find_text(cv, "[INCOMING: ALLOW]") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "INCOMING: ALLOW") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "[INCOMING: ALLOW]") == 0);
+            CHECK(oyk_sysv_canvas_find_text(cv, "F9:Terminal") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Ready.") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Interfaces") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Last 5 New Callsigns Heard") == 1);
@@ -113,6 +115,7 @@ static void test_23_tui_screens() {
             CHECK(oyk_sysv_canvas_find_text(cv, "Peers...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "Theme...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "[X]") == 0); /* dropdown has NO [X] */
+            CHECK(oyk_sysv_canvas_find_text(cv, " X ") == 0); /* dropdown has NO close btn */
         } else if (strncmp(screens[i], "settings", 8) == 0 || strcmp(screens[i], "peers") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Node Settings") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "1:Node") == 1);
@@ -134,10 +137,12 @@ static void test_23_tui_screens() {
             CHECK(oyk_sysv_canvas_find_text(cv, "Review Peers") == 1);
         } else if (strcmp(screens[i], "terminal") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Ctrl-A Z:Help") == 1);
-            CHECK(oyk_sysv_canvas_find_text(cv, "Tab/F9:Console") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "F9:Console") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "Echo:ON | CRLF") == 1);
         } else if (strcmp(screens[i], "terminal_help") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Terminal Hotkey Help") == 1);
-            CHECK(oyk_sysv_canvas_find_text(cv, "[X]") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, " X ") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "[X]") == 0);
         } else if (strcmp(screens[i], "files") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Incoming: /") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Files: /") == 1);

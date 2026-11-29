@@ -219,13 +219,12 @@ const char *oyk_sysv_table_column(int table_id, int col_idx) {
 
 const char *oyk_sysv_about_summary(void) {
     return OYK_ABOUT_LINE1 "\n"
-           OYK_ABOUT_STD_C89 "\n\n"
+           OYK_ABOUT_STD_C89 "\n"
            OYK_ABOUT_MODULES "\n"
            OYK_ABOUT_RADIO_STD "\n"
-           OYK_ABOUT_DATA_PROTO "\n"
-           OYK_ABOUT_GW_NONE "\n\n"
+           OYK_ABOUT_DATA_PROTO "\n\n"
            OYK_ABOUT_COPYRIGHT "\n"
-           OYK_ABOUT_LICENSE;
+           OYK_ABOUT_LICENSE "\n";
 }
 
 int oyk_sysv_parse_ssid_str(const char *text, sysv_u8 *out_ssid) {
@@ -547,8 +546,8 @@ void oyk_sysv_format_duration(sysv_u32 secs, char *dst, size_t cap) {
 }
 
 const char *oyk_sysv_format_incoming_pill(int accept_in, int compact) {
-    if (compact) return accept_in ? "[IN:ALLOW]" : "[IN:DENY]";
-    return accept_in ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]";
+    if (compact) return accept_in ? "IN:ALLOW" : "IN:DENY";
+    return accept_in ? "INCOMING: ALLOW" : "INCOMING: DENY";
 }
 
 void oyk_sysv_format_console_header(const char *callsign, const char *alias,
@@ -1339,7 +1338,7 @@ const char *oyk_sysv_term_hotkey_bar_text(int ctrl_a_pending) {
     if (ctrl_a_pending) {
         return "Ctrl-A: Z/Help  X:Close  L:Clear  W:Wrap  E:EOL  O:Echo  S:Upload";
     }
-    return "Ctrl-A Z:Help  Tab/F9:Console  [EOL:CRLF]  [Echo:ON]";
+    return "Ctrl-A Z:Help";
 }
 
 int oyk_sysv_term_help_count(void) {

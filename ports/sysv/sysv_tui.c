@@ -205,7 +205,7 @@ static void draw_modal(OykSysvCanvas *cv, const OykSysvRect *r, const char *titl
         }
     }
     if (close_c >= 0) {
-        oyk_sysv_canvas_put_text(cv, r->top, close_c, 3, OYK_SYSV_ST_CLOSE_BTN, "[X]");
+        oyk_sysv_canvas_put_text(cv, r->top, close_c, 3, OYK_SYSV_ST_CLOSE_BTN, " X ");
     }
     oyk_sysv_canvas_put_shadow(cv, r->top, r->left, r->h, r->w);
 }
@@ -219,7 +219,7 @@ static void draw_btn_row(OykSysvCanvas *cv, int row, int col, int max_w,
         char lbl[32];
         int bw;
         int st;
-        sprintf(lbl, " [ %s ] ", btns[i].label);
+        sprintf(lbl, "  %s  ", btns[i].label);
         bw = (int)strlen(lbl);
         if (cur - col + bw > max_w) break;
         if (!btns[i].enabled) st = OYK_SYSV_ST_DIM;
@@ -228,6 +228,19 @@ static void draw_btn_row(OykSysvCanvas *cv, int row, int col, int max_w,
         oyk_sysv_canvas_put_text(cv, row, cur, bw, st, lbl);
         cur += bw + 2;
     }
+}
+
+static void draw_menu_bar_row(OykSysvCanvas *cv, int term_active, int menu_open) {
+    const char *hint;
+    int hlen;
+    int hcol;
+    hint = term_active ? "F9:Console   F10:Menu " : "F9:Terminal  F10:Menu ";
+    hlen = (int)strlen(hint);
+    hcol = cv->cols - hlen;
+    if (hcol < 8) hcol = 8;
+    oyk_sysv_canvas_put_text(cv, 0, 0, cv->cols, OYK_SYSV_ST_MENU_BAR, "");
+    oyk_sysv_canvas_put_text(cv, 0, 1, 6, menu_open ? OYK_SYSV_ST_MENU_SEL : OYK_SYSV_ST_MENU_BAR, " Node ");
+    oyk_sysv_canvas_put_text(cv, 0, hcol, hlen, OYK_SYSV_ST_MENU_BAR, hint);
 }
 
 static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
@@ -246,10 +259,8 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
     int r;
 
     n = &app->node;
-    /* Row 0: Menu bar */
-    oyk_sysv_canvas_put_text(cv, 0, 0, cv->cols, OYK_SYSV_ST_MENU_BAR, "");
-    oyk_sysv_canvas_put_text(cv, 0, 1, 6, OYK_SYSV_ST_MENU_SEL, " Node ");
-    oyk_sysv_canvas_put_text(cv, 0, cv->cols - 27, 26, OYK_SYSV_ST_MENU_BAR, "Tab/F9:Term  Ctrl-N:Menu ");
+    /* Row 0: Menu bar (Node highlighted only when menu is open) */
+    draw_menu_bar_row(cv, 0, (app->screen == OYK_SYSV_SCR_MENU));
 
     /* Row 1: Status banner (incoming pill lives in bottom-right status bar) */
     oyk_sysv_format_callsign(&n->cfg.callsign, call_s, sizeof(call_s));
@@ -339,9 +350,6 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
         rp_len = (int)strlen(pbuf);
         oyk_sysv_canvas_put_text(cv, cv->rows - 1, 0, cv->cols, OYK_SYSV_ST_STATUS, "");
         oyk_sysv_canvas_put_text(cv, cv->rows - 1, 1, slen, st_style, stxt);
-        oyk_sysv_canvas_put_text(cv, cv->rows - 1, 2 + slen,
-                                 cv->cols - rp_len - slen - 3, OYK_SYSV_ST_STATUS,
-                                 " Ctrl-N/F10:Menu  Tab/F9:Terminal  Esc:Close");
         oyk_sysv_canvas_put_text(cv, cv->rows - 1, cv->cols - rp_len, rp_len,
                                  n->cfg.accept_incoming ? OYK_SYSV_ST_ALLOW : OYK_SYSV_ST_DENY, pbuf);
     }
@@ -394,8 +402,7 @@ static void draw_settings_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         char tok[16];
         int st;
         tl = oyk_sysv_settings_tab_title(i);
-        if (i == app->settings_tab) sprintf(tok, "[%s]", tl);
-        else sprintf(tok, " %s ", tl);
+        sprintf(tok, " %s ", tl);
         st = (i == app->settings_tab) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_BAR;
         oyk_sysv_canvas_put_text(cv, r.top + 1, c, (int)strlen(tok), st, tok);
         c += (int)strlen(tok) + 1;
@@ -542,23 +549,39 @@ static void draw_wizard_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
 
 static void draw_terminal_view(OykSysvCanvas *cv, const OykSysvApp *app) {
     int i;
-    int hdr_row;
     int hotkey_row;
     int input_row;
-    char hdr[100];
+    char right_s[96];
     char inp[100];
-    hdr_row = 0;
+    const char *eol_s;
+    const char *left_s;
+    int rlen;
+    int rcol;
     hotkey_row = cv->rows - 2;
     input_row = cv->rows - 1;
     oyk_sysv_canvas_clear(cv, OYK_SYSV_ST_BG);
-    sprintf(hdr, " %s (YAPP) | %s", OYK_TERMINAL_TITLE, app->term_status);
-    oyk_sysv_canvas_put_text(cv, hdr_row, 0, cv->cols, OYK_SYSV_ST_HEADER, hdr);
+    draw_menu_bar_row(cv, 1, 0);
     /* Borderless full-width viewport without any inner frame */
     for (i = 0; i < app->term_line_count && (1 + i) < hotkey_row; ++i) {
         oyk_sysv_canvas_put_text(cv, 1 + i, 0, cv->cols, OYK_SYSV_ST_NORMAL, app->term_lines[i]);
     }
-    oyk_sysv_canvas_put_text(cv, hotkey_row, 0, cv->cols, OYK_SYSV_ST_STATUS,
-                             oyk_sysv_term_hotkey_bar_text(app->term_ctrl_a_pending));
+    eol_s = (app->term_eol.eol == OYK_SYSV_EOL_CRLF) ? "CRLF"
+          : ((app->term_eol.eol == OYK_SYSV_EOL_CR) ? "CR" : "LF");
+    if (app->term_connected) {
+        sprintf(right_s, "Connected (%s) | Echo:%s | %s",
+                OYK_FIXTURE_LOCAL_BBS, app->term_eol.echo ? "ON" : "OFF", eol_s);
+    } else {
+        sprintf(right_s, "Disconnected | Echo:%s | %s",
+                app->term_eol.echo ? "ON" : "OFF", eol_s);
+    }
+    left_s = oyk_sysv_term_hotkey_bar_text(app->term_ctrl_a_pending);
+    oyk_sysv_canvas_put_text(cv, hotkey_row, 0, cv->cols, OYK_SYSV_ST_STATUS, "");
+    oyk_sysv_canvas_put_text(cv, hotkey_row, 1, cv->cols - 2, OYK_SYSV_ST_STATUS, left_s);
+    rlen = (int)strlen(right_s);
+    rcol = cv->cols - rlen - 1;
+    if (rcol > 16) {
+        oyk_sysv_canvas_put_text(cv, hotkey_row, rcol, rlen, OYK_SYSV_ST_STATUS, right_s);
+    }
     sprintf(inp, "> %s_", app->term_input);
     oyk_sysv_canvas_put_text(cv, input_row, 0, cv->cols, OYK_SYSV_ST_DLG_INPUT, inp);
 }
@@ -640,12 +663,11 @@ static void draw_about_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
     oyk_sysv_canvas_put_text(cv, r.top + 2, tx, maxw, OYK_SYSV_ST_TITLE, OYK_ABOUT_LINE1);
     oyk_sysv_canvas_put_text(cv, r.top + 3, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_STD_C89);
     oyk_sysv_canvas_put_text(cv, r.top + 4, tx, maxw, OYK_SYSV_ST_DLG_FILL, app->node.platform_label);
-    oyk_sysv_canvas_put_text(cv, r.top + 6, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_MODULES);
-    oyk_sysv_canvas_put_text(cv, r.top + 7, tx, maxw, OYK_SYSV_ST_DLG_FILL, "Radio: AX.25, KISS, AXUDP, AXIP, Telnet");
-    oyk_sysv_canvas_put_text(cv, r.top + 8, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_DATA_PROTO);
-    oyk_sysv_canvas_put_text(cv, r.top + 9, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_GW_NONE);
-    oyk_sysv_canvas_put_text(cv, r.top + 11, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_COPYRIGHT);
-    oyk_sysv_canvas_put_text(cv, r.top + 12, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_LICENSE);
+    oyk_sysv_canvas_put_text(cv, r.top + 5, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_MODULES);
+    oyk_sysv_canvas_put_text(cv, r.top + 6, tx, maxw, OYK_SYSV_ST_DLG_FILL, "Radio Protocols: AX.25, KISS, AXUDP, AXIP");
+    oyk_sysv_canvas_put_text(cv, r.top + 7, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_DATA_PROTO);
+    oyk_sysv_canvas_put_text(cv, r.top + 9, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_COPYRIGHT);
+    oyk_sysv_canvas_put_text(cv, r.top + 10, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_LICENSE);
     oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
     btn.label = "OK";
     btn.enabled = 1;
