@@ -122,13 +122,12 @@ const char *oyk_gsos_status_text(const OykGsosNode *node) {
 
 const char *oyk_gsos_about_summary(void) {
     return OYK_ABOUT_LINE1 "\n"
-           OYK_ABOUT_STD_C89 "\n"
+           OYK_ABOUT_STD_C89 "\n\n"
            OYK_ABOUT_MODULES "\n"
            OYK_ABOUT_RADIO_STD "\n"
-           OYK_ABOUT_DATA_PROTO "\n"
-           OYK_ABOUT_GW_NONE "\n"
+           OYK_ABOUT_DATA_PROTO "\n\n"
            OYK_ABOUT_COPYRIGHT "\n"
-           OYK_ABOUT_LICENSE "\n"
+           OYK_ABOUT_LICENSE "\n\n"
            OYK_NOTICE_GSOS;
 }
 
@@ -266,7 +265,7 @@ void oyk_gsos_format_console_header(const char *callsign, const char *alias,
 }
 
 const char *oyk_gsos_format_incoming_pill(int accept_in) {
-    return accept_in ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]";
+    return accept_in ? "INCOMING: ALLOW" : "INCOMING: DENY";
 }
 
 void oyk_gsos_theme_preset(const char *name, OykGsosThemeConfig *out) {
@@ -1140,7 +1139,23 @@ const char *oyk_gsos_term_hotkey_bar_text(int ctrl_a_pending) {
     if (ctrl_a_pending) {
         return "CTRL-A: Z:Help C:Conn B:BBS T:Chat D:Disc E:EOL S:YAPP W:Wrap X:Close";
     }
-    return "Ctrl-A Z:Help  S:YAPP  E:EOL  W:Wrap  C:Clear  Esc:Close";
+    return "Ctrl-A Z:Help";
+}
+
+void oyk_gsos_term_format_status_right(int connected, const char *remote_call,
+                                      int echo_on, const char *eol_label,
+                                      char *dst, size_t cap) {
+    char buf[96];
+    const char *eol = (eol_label && eol_label[0]) ? eol_label : "CR";
+    if (!dst || cap == 0U) return;
+    if (connected && remote_call && remote_call[0]) {
+        sprintf(buf, "Connected (%s) | Echo:%s | %s",
+                remote_call, echo_on ? "ON" : "OFF", eol);
+    } else {
+        sprintf(buf, "Disconnected | Echo:%s | %s",
+                echo_on ? "ON" : "OFF", eol);
+    }
+    g_copy(dst, cap, buf);
 }
 
 typedef struct {

@@ -346,6 +346,9 @@ void oyk_gsos_theme_revert(OykGsosThemeCtrl *tc);
 /* Terminal helpers */
 int  oyk_gsos_term_decode_ctrl_a(int ch);
 const char *oyk_gsos_term_hotkey_bar_text(int ctrl_a_pending);
+void oyk_gsos_term_format_status_right(int connected, const char *remote_call,
+                                      int echo_on, const char *eol_label,
+                                      char *dst, size_t cap);
 int  oyk_gsos_term_help_count(void);
 const char *oyk_gsos_term_help_key(int idx);
 const char *oyk_gsos_term_help_action(int idx);

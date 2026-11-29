@@ -57,10 +57,10 @@ int main() {
         (void)oyk_config_load("NODE.CFG", init_cfg, err_buf, sizeof(err_buf));
     }
 
-    /* If UI test fixture mode, seed deterministic KR4OYK-7 interfaces & peers. */
+    /* If UI test fixture mode, seed deterministic N0CALL-7 interfaces & peers. */
     if (test_mode) {
-        oyk_parse_callsign("KR4OYK-7", &init_cfg->callsign);
-        oyk_parse_callsign("OYKNOD", &init_cfg->alias);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &init_cfg->callsign);
+        oyk_parse_callsign(OYK_FIXTURE_LOCAL_ALIAS, &init_cfg->alias);
         init_cfg->iface_count = 2;
         memset(&init_cfg->ifaces[0], 0, sizeof(OykIfaceConfig));
         strcpy(init_cfg->ifaces[0].id, "axudp0");
@@ -78,7 +78,7 @@ int main() {
         init_cfg->peer_count = 1;
         memset(&init_cfg->peers[0], 0, sizeof(OykPeerConfig));
         strcpy(init_cfg->peers[0].id, "remote0");
-        strcpy(init_cfg->peers[0].callsign, "R3MOT-7");
+        strcpy(init_cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
         strcpy(init_cfg->peers[0].interface_id, "axudp0");
         strcpy(init_cfg->peers[0].host, "12.34.56.78");
         init_cfg->peers[0].port = 10093U;

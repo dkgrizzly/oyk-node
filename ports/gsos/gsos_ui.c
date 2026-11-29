@@ -444,19 +444,19 @@ static void gs_draw_console(OykGsosUiState *ui) {
             const OykGsosSession *s = &node->sessions[i];
             const char *pname;
             char id_s[12];
-            const char *cells[6];
+            int ry;
             if (s->state == 0) continue;
+            ry = 112 + shown_c * 10;
             pname = (s->iface_idx >= 0 && s->iface_idx < node->cfg.iface_count)
                         ? node->cfg.ifaces[s->iface_idx].id : "local";
             sprintf(id_s, "%lu", (unsigned long)s->id);
-            cells[0] = id_s;
-            cells[1] = s->callsign;
-            cells[2] = pname;
-            cells[3] = s->is_local_term ? "LOCAL" : "IN";
-            cells[4] = (s->state == 2) ? "CONNECTED" : "OPENING";
-            cells[5] = s->since_hms;
-            gs_draw_listview_row(12, 112 + shown_c * 10, 616, 9, 0, 6, cn_x, cells, cn_w,
-                                 GS_CLR_BG, GS_CLR_FG);
+            gs_fill_rect(12, ry, 616, 9, GS_CLR_BG);
+            gs_draw_text(cn_x[0], ry, id_s, GS_CLR_FG, GS_CLR_BG, cn_w[0]);
+            gs_draw_text(cn_x[1], ry, s->callsign, GS_CLR_FG, GS_CLR_BG, cn_w[1]);
+            gs_draw_text(cn_x[2], ry, pname, GS_CLR_FG, GS_CLR_BG, cn_w[2]);
+            gs_draw_text(cn_x[3], ry, s->is_local_term ? "LOCAL" : "IN", GS_CLR_FG, GS_CLR_BG, cn_w[3]);
+            gs_draw_text(cn_x[4], ry, (s->state == 2) ? "CONNECTED" : "OPENING", GS_CLR_FG, GS_CLR_BG, cn_w[4]);
+            gs_draw_text(cn_x[5], ry, s->since_hms, GS_CLR_FG, GS_CLR_BG, cn_w[5]);
             ++shown_c;
         }
     }
@@ -471,11 +471,8 @@ static void gs_draw_console(OykGsosUiState *ui) {
         }
     }
 
-    /* Bottom Status Bar inside window client area: quick actions, status severity left, incoming badge right */
-    gs_draw_button(10,  180, 74, 13, "Terminal", 1); gs_add_hit(ui, 10,  180, 74, 13, OYK_GSOS_SCR_TERMINAL);
-    gs_draw_button(88,  180, 62, 13, "Files",    0); gs_add_hit(ui, 88,  180, 62, 13, OYK_GSOS_SCR_FILES);
-    gs_draw_button(154, 180, 74, 13, "Settings", 0); gs_add_hit(ui, 154, 180, 74, 13, OYK_GSOS_SCR_SETTINGS);
-    gs_draw_text(242, 182, oyk_gsos_status_text(node), GS_CLR_FG, GS_CLR_BG, 24);
+    /* Bottom Status Bar inside window client area: status severity left, incoming badge right */
+    gs_draw_text(12, 182, oyk_gsos_status_text(node), GS_CLR_FG, GS_CLR_BG, 48);
     pill = oyk_gsos_format_incoming_pill(node->cfg.accept_incoming);
     pill_w = (int)strlen(pill) * 7 + 10;
     gs_fill_rect(628 - pill_w, 181, pill_w, 11, GS_CLR_PANEL);
@@ -503,12 +500,21 @@ static void gs_draw_modal(OykGsosUiState *ui) {
     ui->last_modal_bg = ui->active_theme.colors[OYK_GSOS_TR_BG];
 
     if (scr == OYK_GSOS_SCR_MENU) {
-        int mmx = 8, mmy = 13, mmw = 248, mmh = 148;
+        int mmx = 8, mmy = 13, mmw = 248, mmh;
         int my_pos = mmy + 4;
+        int seps = 0, acts = 0;
+        const int mcnt = oyk_gsos_node_menu_count();
+        for (i = 0; i < mcnt; ++i) {
+            const OykGsosMenuItem *mi = oyk_gsos_node_menu_item(i);
+            if (!mi) continue;
+            if (mi->is_separator) ++seps;
+            else ++acts;
+        }
+        mmh = seps * 6 + acts * 11 + 8;
         gs_fill_rect(mmx + 4, mmy + 3, mmw, mmh, GS_CLR_FG);
         gs_fill_rect(mmx, mmy, mmw, mmh, GS_CLR_BG);
         gs_frame_rect(mmx, mmy, mmw, mmh, GS_CLR_FG);
-        for (i = 0; i < oyk_gsos_node_menu_count(); ++i) {
+        for (i = 0; i < mcnt; ++i) {
             const OykGsosMenuItem *mi = oyk_gsos_node_menu_item(i);
             if (!mi) continue;
             if (mi->is_separator) {
@@ -516,17 +522,16 @@ static void gs_draw_modal(OykGsosUiState *ui) {
                 my_pos += 6;
             } else {
                 int hl = (i == 0);
-                char mrow[64];
-                if (mi->shortcut_key) {
-                    sprintf(mrow, "[%c] %s", mi->shortcut_key, mi->label);
-                } else {
-                    sprintf(mrow, "    %s", mi->label);
-                }
+                int fg_c = hl ? GS_CLR_BG : GS_CLR_FG;
+                int bg_c = hl ? GS_CLR_ACCENT : GS_CLR_BG;
                 if (hl) {
                     gs_fill_rect(mmx + 2, my_pos, mmw - 4, 10, GS_CLR_ACCENT);
-                    gs_draw_text(mmx + 8, my_pos, mrow, GS_CLR_BG, GS_CLR_ACCENT, 32);
-                } else {
-                    gs_draw_text(mmx + 8, my_pos, mrow, GS_CLR_FG, GS_CLR_BG, 32);
+                }
+                gs_draw_text(mmx + 8, my_pos, mi->label, fg_c, bg_c, 28);
+                if (mi->shortcut_key) {
+                    char sc[8];
+                    sprintf(sc, "OA-%c", mi->shortcut_key);
+                    gs_draw_text(mmx + mmw - 36, my_pos, sc, fg_c, bg_c, 5);
                 }
                 my_pos += 11;
             }
@@ -921,7 +926,18 @@ static void gs_draw_modal(OykGsosUiState *ui) {
                      GS_CLR_FG, GS_CLR_PANEL, 68);
         gs_fill_rect(lx, by - 30, mw - 24, 12, GS_CLR_FG);
         gs_draw_text(lx + 4, by - 28, oyk_gsos_term_hotkey_bar_text(0),
-                     GS_CLR_BG, GS_CLR_FG, 72);
+                     GS_CLR_BG, GS_CLR_FG, 24);
+        {
+            char rstatus[64];
+            int rw_px;
+            oyk_gsos_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1, "CR",
+                                              rstatus, sizeof(rstatus));
+            rw_px = (int)strlen(rstatus) * 7 + 4;
+            if (mw - 24 - rw_px > 100) {
+                gs_draw_text(lx + mw - 24 - rw_px, by - 28, rstatus,
+                             GS_CLR_BG, GS_CLR_FG, 44);
+            }
+        }
         gs_draw_field_row(lx, by - 16, "Input:", "LIST_", 52, mw - 156);
         gs_draw_button(lx + mw - 98, by - 16, 74, 12, "Send", 1);
         gs_draw_button(lx, by, 72, 13, "Help", 0);
@@ -999,20 +1015,51 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         }
         {
             const char *p = oyk_gsos_about_summary();
-            int ay = ty + 4;
+            char wlines[36][68];
+            int total_wl = 0;
+            int vis_rows = (by - 8 - (ty + 4)) / 10;
+            int r;
             tx = lx + 74;
-            tc = 58;
-            while (*p && ay < by - 8) {
+            tc = (mw - 106) / 7;
+            if (tc > 60) tc = 60;
+            if (vis_rows < 1) vis_rows = 1;
+            while (*p && total_wl < 36) {
                 const char *nl = strchr(p, '\n');
-                char ln[72];
-                size_t len = nl ? (size_t)(nl - p) : strlen(p);
-                if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
-                memcpy(ln, p, len);
-                ln[len] = '\0';
-                if (ln[0]) gs_draw_text(tx, ay, ln, GS_CLR_FG, GS_CLR_BG, tc);
-                ay += 10;
+                int len = nl ? (int)(nl - p) : (int)strlen(p);
+                if (len == 0) {
+                    wlines[total_wl++][0] = '\0';
+                } else {
+                    OykGsosTermSpan spans[6];
+                    int scnt = oyk_gsos_term_wrap_line(p, len, tc, spans, 6);
+                    int k;
+                    for (k = 0; k < scnt && total_wl < 36; ++k) {
+                        int slen = spans[k].len;
+                        if (slen >= (int)sizeof(wlines[0])) slen = (int)sizeof(wlines[0]) - 1;
+                        memcpy(wlines[total_wl], p + spans[k].offset, (size_t)slen);
+                        wlines[total_wl][slen] = '\0';
+                        ++total_wl;
+                    }
+                }
                 if (!nl) break;
                 p = nl + 1;
+            }
+            for (r = 0; r < vis_rows && r < total_wl; ++r) {
+                if (wlines[r][0]) gs_draw_text(tx, ty + 4 + r * 10, wlines[r], GS_CLR_FG, GS_CLR_BG, tc);
+            }
+            if (total_wl > vis_rows) {
+                int sbx = mx + mw - 18;
+                int sby = ty + 2;
+                int sbh = (by - 8) - sby;
+                int trk_h = sbh - 20;
+                int th_h = (trk_h * vis_rows) / total_wl;
+                if (th_h < 10) th_h = 10;
+                if (th_h > trk_h) th_h = trk_h;
+                gs_fill_rect(sbx, sby, 11, sbh, GS_CLR_PANEL);
+                gs_frame_rect(sbx, sby, 11, sbh, GS_CLR_FG);
+                gs_frame_rect(sbx, sby, 11, 10, GS_CLR_FG);
+                gs_frame_rect(sbx, sby + sbh - 10, 11, 10, GS_CLR_FG);
+                gs_fill_rect(sbx + 1, sby + 10, 9, th_h, GS_CLR_ACCENT);
+                gs_frame_rect(sbx + 1, sby + 10, 9, th_h, GS_CLR_FG);
             }
         }
         gs_draw_button(mx + mw - 96, by, 82, 13, "OK", 1);

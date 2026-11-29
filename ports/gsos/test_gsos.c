@@ -139,8 +139,8 @@ int main(void) {
              oyk_gsos_wiz_driver_desc(2)[0] != '\0', "parity_wiz_5_drivers_and_descs");
     oyk_gsos_format_console_header("N0CALL-7", "OYKNOD", 1, hdr_buf, sizeof(hdr_buf));
     GS_CHECK(strstr(hdr_buf, "OYK NODE:") != NULL &&
-             strcmp(oyk_gsos_format_incoming_pill(1), "[INCOMING: ALLOW]") == 0 &&
-             strcmp(oyk_gsos_format_incoming_pill(0), "[INCOMING: DENY]") == 0,
+             strcmp(oyk_gsos_format_incoming_pill(1), "INCOMING: ALLOW") == 0 &&
+             strcmp(oyk_gsos_format_incoming_pill(0), "INCOMING: DENY") == 0,
              "parity_console_header_and_pill");
     oyk_gsos_theme_init(&tctrl, &g_test_cfg, 1, 0);
     oyk_gsos_theme_cycle(&tctrl, 1);

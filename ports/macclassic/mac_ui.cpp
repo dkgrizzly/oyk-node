@@ -666,16 +666,7 @@ static void mc_draw_main_console(OykMacUiState* ui) {
         }
     }
 
-    /* Footer quick buttons + status severity + bottom-right incoming indicator */
-    int bx = 6;
-    int bw = compact ? 64 : 80;
-    mc_draw_button(ui, bx, bar_y, bw, 20, "Terminal", 1, MC_HIT_SET_SCREEN, OYK_SCR_TERMINAL);
-    bx += bw + 4;
-    mc_draw_button(ui, bx, bar_y, bw, 20, "Files", 0, MC_HIT_SET_SCREEN, OYK_SCR_FILES);
-    bx += bw + 4;
-    mc_draw_button(ui, bx, bar_y, bw, 20, "Settings", 0, MC_HIT_SET_SCREEN, OYK_SCR_SETTINGS);
-    bx += bw + 8;
-
+    /* Bottom status severity left + incoming indicator right (no redundant quick-action buttons) */
     int slvl = ui->node->status_level();
     const char* stxt = oyk_gui_status_text(slvl);
     if (ui->has_color) {
@@ -683,7 +674,7 @@ static void mc_draw_main_console(OykMacUiState* ui) {
                        ((slvl == OYK_STATUS_WARN) ? 0xB7791FUL : ui->active_theme.colors[OYK_TR_STATUS_FG]);
         mc_set_fg(ui, scol);
     }
-    mc_draw_text(bx, bar_y + 14, stxt);
+    mc_draw_text(8, bar_y + 14, stxt);
 
     const char* pill = oyk_gui_format_incoming_pill(ui->node->accept_incoming(), compact);
     int pill_w = compact ? 74 : 114;
@@ -1147,7 +1138,19 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
                 static_cast<short>(lx + bw), static_cast<short>(by - 22));
         mc_fill_color(ui, &hk_r, ui->active_theme.colors[OYK_TR_SELECTION_BG], &qd.black);
         mc_set_fg(ui, ui->active_theme.colors[OYK_TR_SELECTION_FG]);
-        mc_draw_text_clip(lx + 4, by - 26, oyk_term_hotkey_bar_text(0, 0), bw / 6 - 1);
+        TextFont(4);
+        TextSize(9);
+        mc_draw_text_clip(lx + 4, by - 26, oyk_term_hotkey_bar_text(0, ui->ctrl_a_pending), bw / 6 - 1);
+        {
+            char rstatus[96];
+            oyk_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1,
+                                         oyk_term_eol_label(&ui->term_eol),
+                                         rstatus, sizeof(rstatus));
+            int rx = (lx + bw - 4) - static_cast<int>(strlen(rstatus)) * 6;
+            if (rx > lx + 96) {
+                mc_draw_text(rx, by - 26, rstatus);
+            }
+        }
         mc_set_fg(ui, ui->active_theme.colors[OYK_TR_FG]);
         char in_ln[110];
         sprintf(in_ln, "Prompt [%s]> %s_", oyk_term_eol_label(&ui->term_eol), ui->term_input);
@@ -1239,23 +1242,64 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
             }
         }
         const int tx = lx + logo_sz + 12;
+        const int tw = (bw > logo_sz + 40) ? ((bw - logo_sz - 28) / 6) : 28;
         char abuf[1024];
         oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
                                   OYK_ABOUT_GW_ALL, OYK_NOTICE_MACCLASSIC,
                                   abuf, sizeof(abuf));
+        TextFont(4);
+        TextSize(9);
+        char wlines[48][80];
+        int total_wl = 0;
         const char* p = abuf;
-        int ay = ty + 8;
-        while (*p && ay < by - 12) {
+        while (*p && total_wl < 48) {
             const char* nl = strchr(p, '\n');
-            char ln[96];
             size_t len = nl ? static_cast<size_t>(nl - p) : strlen(p);
-            if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
-            memcpy(ln, p, len);
-            ln[len] = '\0';
-            if (ln[0]) mc_draw_text_clip(tx, ay, ln, (bw - logo_sz - 14) / 6);
-            ay += 13;
+            if (len == 0U) {
+                wlines[total_wl++][0] = '\0';
+            } else {
+                OykTermWrapSpan spans[8];
+                int scnt = oyk_term_wrap_line(p, len, tw, spans, 8);
+                for (int k = 0; k < scnt && total_wl < 48; ++k) {
+                    size_t slen = spans[k].len;
+                    if (slen >= sizeof(wlines[0])) slen = sizeof(wlines[0]) - 1U;
+                    memcpy(wlines[total_wl], p + spans[k].start, slen);
+                    wlines[total_wl][slen] = '\0';
+                    ++total_wl;
+                }
+            }
             if (!nl) break;
             p = nl + 1;
+        }
+        int vis_rows = (by - 12 - (ty + 8)) / 12;
+        if (vis_rows < 1) vis_rows = 1;
+        for (int r = 0; r < vis_rows && r < total_wl; ++r) {
+            if (wlines[r][0]) mc_draw_text_clip(tx, ty + 8 + r * 12, wlines[r], tw);
+        }
+        if (total_wl > vis_rows) {
+            Rect sbar, up_r, dn_r, thumb_r;
+            int sb_x = box.right - 16;
+            int sb_top = ty - 2;
+            int sb_bot = by - 8;
+            SetRect(&sbar, static_cast<short>(sb_x), static_cast<short>(sb_top),
+                    static_cast<short>(sb_x + 12), static_cast<short>(sb_bot));
+            mc_fill_color(ui, &sbar, ui->active_theme.colors[OYK_TR_PANEL_BG], &qd.ltGray);
+            mc_set_fg(ui, ui->active_theme.colors[OYK_TR_BORDER]);
+            FrameRect(&sbar);
+            SetRect(&up_r, sbar.left, sbar.top, sbar.right, static_cast<short>(sbar.top + 11));
+            SetRect(&dn_r, sbar.left, static_cast<short>(sbar.bottom - 11), sbar.right, sbar.bottom);
+            mc_fill_color(ui, &up_r, ui->active_theme.colors[OYK_TR_BUTTON_BG], &qd.white);
+            mc_fill_color(ui, &dn_r, ui->active_theme.colors[OYK_TR_BUTTON_BG], &qd.white);
+            FrameRect(&up_r);
+            FrameRect(&dn_r);
+            int trk_h = (sb_bot - sb_top) - 24;
+            int th_h = (trk_h * vis_rows) / total_wl;
+            if (th_h < 10) th_h = 10;
+            if (th_h > trk_h) th_h = trk_h;
+            SetRect(&thumb_r, static_cast<short>(sbar.left + 1), static_cast<short>(sbar.top + 12),
+                    static_cast<short>(sbar.right - 1), static_cast<short>(sbar.top + 12 + th_h));
+            mc_fill_color(ui, &thumb_r, ui->active_theme.colors[OYK_TR_ACCENT], &qd.white);
+            FrameRect(&thumb_r);
         }
         mc_draw_button(ui, box.right - 92, by, 78, 20, "OK", 1, MC_HIT_CLOSE_MODAL, 0);
     } else {
@@ -1269,7 +1313,16 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
 
 static void mc_draw_menu_overlay(OykMacUiState* ui) {
     Rect mbox, sh;
-    int mx = 84, my = 2, mw = 236, mh = 186;
+    const int cnt = oyk_gui_node_menu_count_ex(1, 0);
+    int seps = 0, acts = 0;
+    for (int i = 0; i < cnt; ++i) {
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
+        if (!mi) continue;
+        if (mi->is_separator) ++seps;
+        else ++acts;
+    }
+    int mx = 84, my = 2, mw = 248;
+    int mh = seps * 6 + acts * 14 + 8;
     SetRect(&sh, static_cast<short>(mx + 2), static_cast<short>(my + 2),
             static_cast<short>(mx + mw + 2), static_cast<short>(my + mh + 2));
     mc_fill_color(ui, &sh, 0x111111UL, &qd.black);
@@ -1281,7 +1334,7 @@ static void mc_draw_menu_overlay(OykMacUiState* ui) {
     TextFont(0);
     TextSize(10);
     int y = my + 14;
-    for (int i = 0; i < oyk_gui_node_menu_count_ex(1, 0); ++i) {
+    for (int i = 0; i < cnt; ++i) {
         const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
         if (!mi) continue;
         if (mi->is_separator) {
@@ -1307,8 +1360,8 @@ static void mc_draw_menu_overlay(OykMacUiState* ui) {
             mc_draw_text_clip(mx + 8, y, mi->mac_label ? mi->mac_label : mi->label, 30);
             if (mi->shortcut_key) {
                 char sc[8];
-                sprintf(sc, "%c", mi->shortcut_key);
-                mc_draw_text(mx + mw - 18, y, sc);
+                sprintf(sc, "\x11%c", mi->shortcut_key);
+                mc_draw_text(mx + mw - 26, y, sc);
             }
             TextMode(srcOr);
             y += 14;

@@ -689,15 +689,12 @@ static void at_draw_console_body(OykAtariUiState* ui) {
         }
     }
 
-    at_draw_button(ui, bx,       bar_y, 82, 22, "Terminal", 1); at_add_hit(ui, bx,       bar_y, 82, 22, OYK_SCR_TERMINAL);
-    at_draw_button(ui, bx + 86,  bar_y, 64, 22, "Files",    0); at_add_hit(ui, bx + 86,  bar_y, 64, 22, OYK_SCR_FILES);
-    at_draw_button(ui, bx + 154, bar_y, 82, 22, "Settings", 0); at_add_hit(ui, bx + 154, bar_y, 82, 22, OYK_SCR_SETTINGS);
     {
         const char* st_txt = oyk_gui_status_text(node->status_level());
         const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
         int pill_w = static_cast<int>(strlen(pill)) * 8 + 10;
-        at_draw_text(ui, bx + 244, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
-                     st_txt, ui->pen_fg, (bw - pill_w - 252) / 8);
+        at_draw_text(ui, bx + 4, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
+                     st_txt, ui->pen_fg, (bw - pill_w - 12) / 8);
         at_fill_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_panel);
         at_frame_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_fg);
         at_draw_text(ui, bx + bw - pill_w + 5, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
@@ -768,6 +765,53 @@ static void at_sync_modal_window(OykAtariUiState* ui) {
 #endif
 }
 
+static void at_draw_menu_overlay(OykAtariUiState* ui) {
+    int ch = (ui->char_h > 0) ? ui->char_h : 16;
+    int mmx = (ui->ww > 0 ? ui->wx : 0) + 8;
+    int mmy = (ui->wh > 0 ? ui->wy : 19) + 2;
+    int mmw = 268;
+    int mstep = (ch <= 10) ? 14 : 18;
+    const int cnt = oyk_gui_node_menu_count_ex(1, 0);
+    int seps = 0, acts = 0;
+    for (int i = 0; i < cnt; ++i) {
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
+        if (!mi) continue;
+        if (mi->is_separator) ++seps;
+        else ++acts;
+    }
+    int mmh = seps * 8 + acts * mstep + 8;
+    int my_pos = mmy + 4;
+    at_fill_rect(ui, mmx + 4, mmy + 4, mmw, mmh, ui->pen_shadow);
+    at_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
+    at_frame_rect(ui, mmx, mmy, mmw, mmh, ui->pen_fg);
+    for (int i = 0; i < cnt; ++i) {
+        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
+        if (!mi) continue;
+        if (mi->is_separator) {
+            at_hline(ui, mmx + 3, mmx + mmw - 4, my_pos + 3, ui->pen_fg);
+            my_pos += 8;
+        } else {
+            int hl = (i == 0);
+            int fg_c = ui->pen_fg;
+            if (hl) {
+                int hbg = (ui->colors <= 2) ? ui->pen_fg : ui->pen_accent;
+                int hfg = (ui->colors <= 2) ? ui->pen_bg : ui->pen_accent_fg;
+                at_fill_rect(ui, mmx + 2, my_pos, mmw - 4, mstep, hbg);
+                fg_c = hfg;
+            }
+            at_draw_text(ui, mmx + 8, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
+                         mi->label, fg_c, 28);
+            if (mi->shortcut_key) {
+                char sc[8];
+                sprintf(sc, "^%c", mi->shortcut_key);
+                at_draw_text(ui, mmx + mmw - 24, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
+                             sc, fg_c, 3);
+            }
+            my_pos += mstep;
+        }
+    }
+}
+
 static void at_draw_modal_body(OykAtariUiState* ui) {
     int scr = ui->active_screen;
     int mx = 36, my = 30;
@@ -806,10 +850,10 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_fill_rect(ui, mx + 1, my + 1, mw - 2, 20, ui->pen_accent);
         at_hline(ui, mx, mx + mw - 1, my + 21, ui->pen_fg);
         at_draw_text(ui, mx + 10, my + 2, title, ui->pen_accent_fg, (mw - 48) / 8);
-        at_fill_rect(ui, mx + mw - 32, my + 2, 29, 17, ui->pen_panel);
-        at_frame_rect(ui, mx + mw - 32, my + 2, 29, 17, ui->pen_fg);
-        at_draw_text(ui, mx + mw - 29, my + 2, "[X]", ui->pen_fg, 3);
-        at_add_hit(ui, mx + mw - 32, my + 2, 29, 17, 999);
+        at_fill_rect(ui, mx + mw - 24, my + 3, 18, 16, ui->pen_panel);
+        at_frame_rect(ui, mx + mw - 24, my + 3, 18, 16, ui->pen_fg);
+        at_frame_rect(ui, mx + mw - 19, my + 7, 8, 8, ui->pen_fg);
+        at_add_hit(ui, mx + mw - 24, my + 3, 18, 16, 999);
     }
 
     const OykConfig& cfg = ui->node->config();
@@ -819,44 +863,6 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
     int tab_h = oyk_gui_control_height(ch, (ch <= 10) ? 3 : 2);
     int tab_off = oyk_gui_vertical_text_offset(tab_h, ch);
     int row_h = (ch <= 10) ? 14 : 18;
-
-    if (scr == OYK_SCR_MENU) {
-        int mmx = (ui->ww > 0 ? ui->wx : 0) + 8;
-        int mmy = (ui->wh > 0 ? ui->wy : 19) + 2;
-        int mmw = 248;
-        int mstep = (ch <= 10) ? 14 : 18;
-        int cnt = oyk_gui_node_menu_count_ex(1, 0);
-        int mmh = cnt * mstep + 8;
-        int my_pos = mmy + 4;
-        at_fill_rect(ui, mmx + 4, mmy + 4, mmw, mmh, ui->pen_shadow);
-        at_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
-        at_frame_rect(ui, mmx, mmy, mmw, mmh, ui->pen_fg);
-        for (int i = 0; i < cnt; ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
-            if (!mi) continue;
-            if (mi->is_separator) {
-                at_hline(ui, mmx + 3, mmx + mmw - 4, my_pos + 3, ui->pen_fg);
-                my_pos += 8;
-            } else {
-                int hl = (i == 0);
-                char mrow[64];
-                if (mi->shortcut_key) sprintf(mrow, "[%c] %s", mi->shortcut_key, mi->label);
-                else sprintf(mrow, "    %s", mi->label);
-                if (hl) {
-                    int hbg = (ui->colors <= 2) ? ui->pen_fg : ui->pen_accent;
-                    int hfg = (ui->colors <= 2) ? ui->pen_bg : ui->pen_accent_fg;
-                    at_fill_rect(ui, mmx + 2, my_pos, mmw - 4, mstep, hbg);
-                    at_draw_text(ui, mmx + 8, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
-                                 mrow, hfg, 32);
-                } else {
-                    at_draw_text(ui, mmx + 8, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
-                                 mrow, ui->pen_fg, 32);
-                }
-                my_pos += mstep;
-            }
-        }
-        return;
-    }
 
     if (scr == OYK_SCR_SETTINGS || scr == OYK_SCR_PEERS || scr == OYK_SCR_THEME) {
         int active_tab = (scr == OYK_SCR_PEERS) ? 4 : ((scr == OYK_SCR_THEME) ? 7 : ui->settings_tab);
@@ -1189,7 +1195,17 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                      ui->pen_fg, (bw - 16) / 8);
         at_fill_rect(ui, lx, by - 50, bw, 18, ui->pen_status_bg);
         at_draw_text(ui, lx + 6, by - 50 + oyk_gui_vertical_text_offset(18, ui->char_h),
-                     oyk_term_hotkey_bar_text(0, 0), ui->pen_status_fg, (bw - 12) / 8);
+                     oyk_term_hotkey_bar_text(0, 0), ui->pen_status_fg, 24);
+        {
+            char rstatus[96];
+            oyk_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1, "CRLF",
+                                         rstatus, sizeof(rstatus));
+            int rw_px = static_cast<int>(strlen(rstatus)) * 8 + 6;
+            if (bw - rw_px > 120) {
+                at_draw_text(ui, lx + bw - rw_px, by - 50 + oyk_gui_vertical_text_offset(18, ui->char_h),
+                             rstatus, ui->pen_status_fg, 48);
+            }
+        }
         at_draw_field_row(ui, lx, by - 26, "Input:", "LIST_", 56, bw - 140);
         at_draw_button(ui, lx + bw - 76, by - 28, 76, 22, "Send", 1);
         at_draw_button(ui, lx, by, 78, 22, "Help", 0);
@@ -1256,24 +1272,55 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
             }
         }
         const int tx = lx + 74;
-        const int tc = (bw > 74) ? ((bw - 74) / 8) : 16;
-        char abuf[512];
+        const int tc = (bw > 92) ? ((bw - 92) / 8) : 16;
+        char abuf[1024];
         oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
                                   OYK_ABOUT_GW_ALL, OYK_NOTICE_ATARIST,
                                   abuf, sizeof(abuf));
-        int ay = ty + 8;
-        int lstep = (ch <= 10) ? 11 : 15;
+        char wlines[40][80];
+        int total_wl = 0;
         const char* p = abuf;
-        while (*p && ay + lstep <= by - 4) {
+        while (*p && total_wl < 40) {
             const char* nl = strchr(p, '\n');
-            char ln[120];
             size_t llen = nl ? static_cast<size_t>(nl - p) : strlen(p);
-            if (llen >= sizeof(ln)) llen = sizeof(ln) - 1U;
-            memcpy(ln, p, llen);
-            ln[llen] = '\0';
-            if (ln[0]) at_draw_text(ui, tx, ay, ln, ui->pen_fg, tc);
-            ay += lstep;
-            p = nl ? (nl + 1) : "";
+            if (llen == 0U) {
+                wlines[total_wl++][0] = '\0';
+            } else {
+                OykTermWrapSpan spans[8];
+                int scnt = oyk_term_wrap_line(p, llen, tc, spans, 8);
+                for (int k = 0; k < scnt && total_wl < 40; ++k) {
+                    size_t slen = spans[k].len;
+                    if (slen >= sizeof(wlines[0])) slen = sizeof(wlines[0]) - 1U;
+                    memcpy(wlines[total_wl], p + spans[k].start, slen);
+                    wlines[total_wl][slen] = '\0';
+                    ++total_wl;
+                }
+            }
+            if (!nl) break;
+            p = nl + 1;
+        }
+        int lstep = (ch <= 10) ? 11 : 15;
+        int vis_rows = (by - 4 - (ty + 8)) / lstep;
+        if (vis_rows < 1) vis_rows = 1;
+        for (int r = 0; r < vis_rows && r < total_wl; ++r) {
+            if (wlines[r][0]) {
+                at_draw_text(ui, tx, ty + 8 + r * lstep, wlines[r], ui->pen_fg, tc);
+            }
+        }
+        if (total_wl > vis_rows) {
+            int sbx = mx + mw - 18;
+            int sby = ty + 4;
+            int sbh = (by - 6) - sby;
+            int trk_h = sbh - 24;
+            int th_h = (trk_h * vis_rows) / total_wl;
+            if (th_h < 12) th_h = 12;
+            if (th_h > trk_h) th_h = trk_h;
+            at_fill_rect(ui, sbx, sby, 12, sbh, ui->pen_bg);
+            at_frame_rect(ui, sbx, sby, 12, sbh, ui->pen_fg);
+            at_frame_rect(ui, sbx, sby, 12, 12, ui->pen_fg);
+            at_frame_rect(ui, sbx, sby + sbh - 12, 12, 12, ui->pen_fg);
+            at_fill_rect(ui, sbx + 2, sby + 13, 8, th_h, ui->pen_accent);
+            at_frame_rect(ui, sbx + 2, sby + 13, 8, th_h, ui->pen_fg);
         }
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "OK", 1);
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
@@ -1317,7 +1364,9 @@ static void at_redraw(OykAtariUiState* ui) {
             wind_get(ui->win_handle, WF_NEXTXYWH, &rx, &ry, &rw, &rh);
         }
         vs_clip(ui->vdi, 0, clip);
-        if (ui->active_screen != OYK_SCR_MAIN) {
+        if (ui->active_screen == OYK_SCR_MENU) {
+            at_draw_menu_overlay(ui);
+        } else if (ui->active_screen != OYK_SCR_MAIN) {
             if (ui->modal_win_handle >= 0) {
                 int saved_hits = ui->hit_count;
                 wind_get(ui->modal_win_handle, WF_FIRSTXYWH, &rx, &ry, &rw, &rh);
@@ -1340,7 +1389,9 @@ static void at_redraw(OykAtariUiState* ui) {
     } else {
         at_reset_hits(ui);
         at_draw_console_body(ui);
-        if (ui->active_screen != OYK_SCR_MAIN) {
+        if (ui->active_screen == OYK_SCR_MENU) {
+            at_draw_menu_overlay(ui);
+        } else if (ui->active_screen != OYK_SCR_MAIN) {
             at_draw_modal_body(ui);
         }
     }
@@ -1357,7 +1408,9 @@ static void at_redraw(OykAtariUiState* ui) {
 #else
     at_reset_hits(ui);
     at_draw_console_body(ui);
-    if (ui->active_screen != OYK_SCR_MAIN) {
+    if (ui->active_screen == OYK_SCR_MENU) {
+        at_draw_menu_overlay(ui);
+    } else if (ui->active_screen != OYK_SCR_MAIN) {
         at_draw_modal_body(ui);
     }
 #endif

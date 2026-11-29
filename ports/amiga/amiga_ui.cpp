@@ -736,11 +736,8 @@ static void am_draw_console(OykAmigaUiState* ui) {
         }
     }
 
-    am_draw_button(ui, bx,       bar_y, 74, 15, "Terminal", 1); am_add_hit(ui, bx,       bar_y, 74, 15, OYK_SCR_TERMINAL);
-    am_draw_button(ui, bx + 78,  bar_y, 60, 15, "Files",    0); am_add_hit(ui, bx + 78,  bar_y, 60, 15, OYK_SCR_FILES);
-    am_draw_button(ui, bx + 142, bar_y, 74, 15, "Settings", 0); am_add_hit(ui, bx + 142, bar_y, 74, 15, OYK_SCR_SETTINGS);
-    am_draw_text(ui, bx + 226, bar_y + 3, oyk_gui_status_text(node->status_level()),
-                 ui->pen_fg, ui->pen_bg, 20);
+    am_draw_text(ui, bx + 2, bar_y + 3, oyk_gui_status_text(node->status_level()),
+                 ui->pen_fg, ui->pen_bg, 44);
     {
         const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
         int pill_w = static_cast<int>(strlen(pill)) * 8 + 8;
@@ -835,14 +832,23 @@ static void am_draw_modal(OykAmigaUiState* ui) {
     ui->last_modal_bg = ui->active_theme.colors[OYK_TR_BG];
 
     if (scr == OYK_SCR_MENU) {
+        const int cnt = oyk_gui_node_menu_count_ex(1, 0);
+        int seps = 0, acts = 0;
+        for (int i = 0; i < cnt; ++i) {
+            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
+            if (!mi) continue;
+            if (mi->is_separator) ++seps;
+            else ++acts;
+        }
         int mmx = (ui->cli_w > 0 ? ui->cli_x : 0) + 8;
         int mmy = (ui->cli_h > 0 ? ui->cli_y : 0) + 2;
-        int mmw = 248, mmh = 154;
+        int mmw = 264;
+        int mmh = seps * 6 + acts * 11 + 8;
         int my_pos = mmy + 4;
         am_fill_rect(ui, mmx + 4, mmy + 3, mmw, mmh, ui->pen_shadow);
         am_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
         am_bevel_box(ui, mmx, mmy, mmw, mmh, 0);
-        for (int i = 0; i < oyk_gui_node_menu_count_ex(1, 0); ++i) {
+        for (int i = 0; i < cnt; ++i) {
             const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
             if (!mi) continue;
             if (mi->is_separator) {
@@ -850,14 +856,16 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                 my_pos += 6;
             } else {
                 int hl = (i == 0);
-                char mrow[64];
-                if (mi->shortcut_key) sprintf(mrow, "[%c] %s", mi->shortcut_key, mi->label);
-                else sprintf(mrow, "    %s", mi->label);
+                int fg_c = hl ? ui->pen_accent_fg : ui->pen_fg;
+                int bg_c = hl ? ui->pen_accent : ui->pen_panel;
                 if (hl) {
                     am_fill_rect(ui, mmx + 2, my_pos, mmw - 4, 10, ui->pen_accent);
-                    am_draw_text(ui, mmx + 8, my_pos + 1, mrow, ui->pen_accent_fg, ui->pen_accent, 32);
-                } else {
-                    am_draw_text(ui, mmx + 8, my_pos + 1, mrow, ui->pen_fg, ui->pen_panel, 32);
+                }
+                am_draw_text(ui, mmx + 8, my_pos + 1, mi->label, fg_c, bg_c, 28);
+                if (mi->shortcut_key) {
+                    char sc[8];
+                    sprintf(sc, "A-%c", mi->shortcut_key);
+                    am_draw_text(ui, mmx + mmw - 30, my_pos + 1, sc, fg_c, bg_c, 4);
                 }
                 my_pos += 11;
             }
@@ -1197,7 +1205,17 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                      ui->pen_fg, ui->pen_bg, (bw - 12) / 8);
         am_fill_rect(ui, lx, by - 36, bw, 13, ui->pen_status_bg);
         am_draw_text(ui, lx + 4, by - 33, oyk_term_hotkey_bar_text(0, 0),
-                     ui->pen_status_fg, ui->pen_status_bg, (bw - 8) / 8);
+                     ui->pen_status_fg, ui->pen_status_bg, 24);
+        {
+            char rstatus[96];
+            oyk_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1, "LF",
+                                         rstatus, sizeof(rstatus));
+            int rw_px = static_cast<int>(strlen(rstatus)) * 8 + 4;
+            if (bw - rw_px > 110) {
+                am_draw_text(ui, lx + bw - rw_px, by - 33, rstatus,
+                             ui->pen_status_fg, ui->pen_status_bg, 48);
+            }
+        }
         am_draw_field_row(ui, lx, by - 20, "Input:", "LIST_", 56, bw - 134);
         am_draw_button(ui, lx + bw - 70, by - 21, 70, 14, "Send", 1);
         am_draw_button(ui, lx, by, 72, 15, "Help", 0);
@@ -1261,24 +1279,54 @@ static void am_draw_modal(OykAmigaUiState* ui) {
             }
         }
         const int tx = lx + 74;
-        const int tc = (bw > 74) ? ((bw - 74) / 8) : 16;
+        const int tc = (bw > 90) ? ((bw - 90) / 8) : 16;
         char abuf[1024];
         oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
                                   OYK_ABOUT_GW_ALL, OYK_NOTICE_AMIGA,
                                   abuf, sizeof(abuf));
+        char wlines[40][80];
+        int total_wl = 0;
         const char* p = abuf;
-        int ay = ty + 4;
-        while (*p && ay < by - 8) {
+        while (*p && total_wl < 40) {
             const char* nl = strchr(p, '\n');
-            char ln[96];
             size_t len = nl ? static_cast<size_t>(nl - p) : strlen(p);
-            if (len >= sizeof(ln)) len = sizeof(ln) - 1U;
-            memcpy(ln, p, len);
-            ln[len] = '\0';
-            if (ln[0]) am_draw_text(ui, tx, ay, ln, ui->pen_fg, ui->pen_panel, tc);
-            ay += 10;
+            if (len == 0U) {
+                wlines[total_wl++][0] = '\0';
+            } else {
+                OykTermWrapSpan spans[8];
+                int scnt = oyk_term_wrap_line(p, len, tc, spans, 8);
+                for (int k = 0; k < scnt && total_wl < 40; ++k) {
+                    size_t slen = spans[k].len;
+                    if (slen >= sizeof(wlines[0])) slen = sizeof(wlines[0]) - 1U;
+                    memcpy(wlines[total_wl], p + spans[k].start, slen);
+                    wlines[total_wl][slen] = '\0';
+                    ++total_wl;
+                }
+            }
             if (!nl) break;
             p = nl + 1;
+        }
+        int vis_rows = (by - 8 - (ty + 4)) / 10;
+        if (vis_rows < 1) vis_rows = 1;
+        for (int r = 0; r < vis_rows && r < total_wl; ++r) {
+            if (wlines[r][0]) {
+                am_draw_text(ui, tx, ty + 4 + r * 10, wlines[r], ui->pen_fg, ui->pen_panel, tc);
+            }
+        }
+        if (total_wl > vis_rows) {
+            int sbx = mx + mw - 18;
+            int sby = ty + 2;
+            int sbh = (by - 8) - sby;
+            int trk_h = sbh - 20;
+            int th_h = (trk_h * vis_rows) / total_wl;
+            if (th_h < 10) th_h = 10;
+            if (th_h > trk_h) th_h = trk_h;
+            am_fill_rect(ui, sbx, sby, 12, sbh, ui->pen_bg);
+            am_bevel_box(ui, sbx, sby, 12, sbh, 1);
+            am_bevel_box(ui, sbx, sby, 12, 10, 0);
+            am_bevel_box(ui, sbx, sby + sbh - 10, 12, 10, 0);
+            am_fill_rect(ui, sbx + 2, sby + 11, 8, th_h, ui->pen_accent);
+            am_bevel_box(ui, sbx + 2, sby + 11, 8, th_h, 0);
         }
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "OK", 1);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);

@@ -99,8 +99,10 @@ int main() {
     CHECK(oyk_gsos_cycle_learned_policy(0, 1) == 1);
     oyk_gsos_format_console_header("KR4OYK-7", "OYKNOD", 1, buf, sizeof(buf));
     CHECK(strstr(buf, "OYK NODE:") != NULL);
-    CHECK(strcmp(oyk_gsos_format_incoming_pill(1), "[INCOMING: ALLOW]") == 0);
-    CHECK(strcmp(oyk_gsos_format_incoming_pill(0), "[INCOMING: DENY]") == 0);
+    CHECK(strcmp(oyk_gsos_format_incoming_pill(1), "INCOMING: ALLOW") == 0);
+    CHECK(strcmp(oyk_gsos_format_incoming_pill(0), "INCOMING: DENY") == 0);
+    oyk_gsos_term_format_status_right(1, "N0CALL-11", 1, "CR", buf, sizeof(buf));
+    CHECK(strstr(buf, "Connected (N0CALL-11)") != NULL && strstr(buf, "CR") != NULL);
     OykGsosThemeCtrl tctrl;
     oyk_gsos_theme_init(&tctrl, &cfg, 1, 0);
     oyk_gsos_theme_cycle(&tctrl, 1);
