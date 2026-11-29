@@ -1333,14 +1333,14 @@ static void test_terminal_inquiry_and_ui_modals() {
     printf("[PASS] test_terminal_inquiry_and_ui_modals\n");
 }
 
-static void tmux_save_capture(const char* name, TinyTmuxConsole* con, ConsoleCap* cap) {
+static void tmux_save_capture(const char* prefix, const char* name, TinyTmuxConsole* con, ConsoleCap* cap) {
     const char* dir = getenv("OYK_UI_CAPTURE_DIR");
     if (!dir || !dir[0]) return;
     cap->len = 0;
     cap->buf[0] = '\0';
     con->render();
     char path[512];
-    sprintf(path, "%s/tinytmux_%s.ansi", dir, name);
+    sprintf(path, "%s/%s_%s.ansi", dir, prefix, name);
     FILE* f = fopen(path, "wb");
     if (f) {
         fwrite(cap->buf, 1, cap->len, f);
@@ -1353,7 +1353,7 @@ static void tmux_ui_local_cb(oyk_u32 sid, int ev, const oyk_u8* data, size_t len
     if (con) con->on_local_term_event(sid, ev, data, len, r);
 }
 
-static void test_tinytmux_ui_flows_and_captures() {
+static void run_vt_ui_flows_and_captures(const char* cap_prefix, int mono_vt100) {
     OykConfig* cfg = new OykConfig();
     oyk_config_init_default(cfg);
     oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
@@ -1383,9 +1383,16 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->set_net_bridge(bridge);
     con->set_now_ms(500UL);
     con->on_usb_connect();
-    /* Negotiate xterm-256color for 256-color dark-grey list headers & box drawing */
-    const char* da_x256 = "\033[>41;354;0c";
-    con->feed_input(reinterpret_cast<const oyk_u8*>(da_x256), strlen(da_x256));
+    if (mono_vt100) {
+        /* Negotiate classic 80x24 monochrome VT100 (bracketed buttons, inverse focus, DEC ACS) */
+        const char* da_vt100 = "\033[24;80R";
+        con->feed_input(reinterpret_cast<const oyk_u8*>(da_vt100), strlen(da_vt100));
+        assert(con->term_rows() == 24 && con->term_cols() == 80);
+    } else {
+        /* Negotiate xterm-256color for 256-color dark-grey list headers & box drawing */
+        const char* da_x256 = "\033[>41;354;0c";
+        con->feed_input(reinterpret_cast<const oyk_u8*>(da_x256), strlen(da_x256));
+    }
 
     /* Connect an inbound station (creates active connection + heard + auto-learned peer) */
     OykFrame sabm;
@@ -1412,14 +1419,14 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->render();
     assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_TERM) != NULL);
     assert(strstr(cap->buf, "axudp0") != NULL);
-    tmux_save_capture("main", con, cap);
+    tmux_save_capture(cap_prefix, "main", con, cap);
 
     /* 1b. Drop-down Node Menu (via Ctrl-N, deduplicated) */
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e"), 1);
     assert(con->view_mode() == TMUX_VIEW_MENU);
     assert(strstr(cap->buf, "[E] Peers") == NULL && strstr(cap->buf, "[H] Theme") == NULL);
-    tmux_save_capture("menu", con, cap);
+    tmux_save_capture(cap_prefix, "menu", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(700UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
@@ -1428,21 +1435,21 @@ static void test_tinytmux_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
     assert(strstr(cap->buf, "Existing Bans") != NULL);
-    tmux_save_capture("bans", con, cap);
+    tmux_save_capture(cap_prefix, "bans", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("k"), 1);
     assert(strstr(cap->buf, "Kick Connected User") != NULL);
     assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_TERM) != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\033[B"), 3);
-    tmux_save_capture("kick", con, cap);
+    tmux_save_capture(cap_prefix, "kick", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(node->total_active_connections() == 0);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
     assert(strstr(cap->buf, "Ban Callsign") != NULL);
-    tmux_save_capture("ban", con, cap);
+    tmux_save_capture(cap_prefix, "ban", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r"), 9);
     assert(node->ban_count() >= 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
@@ -1454,46 +1461,48 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(con->view_mode() == TMUX_VIEW_SETTINGS && con->settings_tab() == 0);
     assert(strstr(cap->buf, "Node Settings") != NULL);
     assert(strstr(cap->buf, " Node ") != NULL);
-    assert(strstr(cap->buf, "\033[0;90;40m") != NULL);
+    if (!mono_vt100) {
+        assert(strstr(cap->buf, "\033[0;90;40m") != NULL);
+    }
     assert(strstr(cap->buf, "1:Node") != NULL);
-    tmux_save_capture("settings", con, cap);
+    tmux_save_capture(cap_prefix, "settings", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("2"), 1);
     assert(con->settings_tab() == 1);
-    tmux_save_capture("settings_bbs", con, cap);
+    tmux_save_capture(cap_prefix, "settings_bbs", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("3"), 1);
     assert(con->settings_tab() == 2);
-    tmux_save_capture("settings_chat", con, cap);
+    tmux_save_capture(cap_prefix, "settings_chat", con, cap);
 
     /* 5. Settings Ifaces & Add Interface Wizard (Steps 1..4) */
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("4"), 1);
     assert(con->settings_tab() == 3);
-    tmux_save_capture("settings_ifaces", con, cap);
+    tmux_save_capture(cap_prefix, "settings_ifaces", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("n"), 1);
     assert(strstr(cap->buf, "Add Interface") != NULL);
-    tmux_save_capture("add_iface_1", con, cap);
+    tmux_save_capture(cap_prefix, "add_iface_1", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("1\r"), 2);
     assert(strstr(cap->buf, "Add Interface") != NULL);
-    tmux_save_capture("add_iface_2", con, cap);
+    tmux_save_capture(cap_prefix, "add_iface_2", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(strstr(cap->buf, "Add Interface") != NULL);
     assert(strstr(cap->buf, "Same-Iface Fwd") != NULL);
-    tmux_save_capture("add_iface_3", con, cap);
+    tmux_save_capture(cap_prefix, "add_iface_3", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
     assert(strstr(cap->buf, "Add Interface") != NULL);
-    tmux_save_capture("add_iface_4", con, cap);
+    tmux_save_capture(cap_prefix, "add_iface_4", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
 
     /* 6. Edit Interface Single View */
@@ -1501,7 +1510,7 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
     assert(strstr(cap->buf, "Edit Interface") != NULL);
     assert(strstr(cap->buf, "Same-Iface Fwd") != NULL);
-    tmux_save_capture("edit_iface", con, cap);
+    tmux_save_capture(cap_prefix, "edit_iface", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
 
     /* 7. Peers Tab */
@@ -1509,7 +1518,7 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->feed_input(reinterpret_cast<const oyk_u8*>("5"), 1);
     assert(con->settings_tab() == 4);
     assert(strstr(cap->buf, OYK_FIXTURE_REMOTE_NODE) != NULL);
-    tmux_save_capture("peers", con, cap);
+    tmux_save_capture(cap_prefix, "peers", con, cap);
 
     /* 8. Edit Peer Modal */
     cap->len = 0; cap->buf[0] = '\0';
@@ -1517,19 +1526,19 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(strstr(cap->buf, "Edit Peer") != NULL);
     assert(strstr(cap->buf, "Allow Inbound") != NULL);
     assert(strstr(cap->buf, "Allow Outbound") != NULL);
-    tmux_save_capture("edit_peer", con, cap);
+    tmux_save_capture(cap_prefix, "edit_peer", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(1100UL);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
     assert(con->settings_tab() == 5);
-    tmux_save_capture("settings_rig", con, cap);
+    tmux_save_capture(cap_prefix, "settings_rig", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("7"), 1);
     assert(con->settings_tab() == 6);
-    tmux_save_capture("settings_printer", con, cap);
+    tmux_save_capture(cap_prefix, "settings_printer", con, cap);
 
     /* 8b. Settings Tab 8 (Theme) & whole-screen live preview */
     OykThemeConfig dt_pal, lt_pal;
@@ -1550,23 +1559,33 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(con->view_mode() == TMUX_VIEW_SETTINGS && con->settings_tab() == 7);
     assert(strstr(cap->buf, "Node Settings") != NULL);
     assert(strstr(cap->buf, "8:Thm") != NULL);
-    assert(strstr(cap->buf, dark_menu_sgr) != NULL);
-    assert(strstr(cap->buf, dark_bdr_sgr) != NULL);
-    tmux_save_capture("settings_theme", con, cap);
+    if (!mono_vt100) {
+        assert(strstr(cap->buf, dark_menu_sgr) != NULL);
+        assert(strstr(cap->buf, dark_bdr_sgr) != NULL);
+    } else {
+        assert(strstr(cap->buf, "Normal") != NULL || strstr(cap->buf, "Inverted") != NULL);
+    }
+    tmux_save_capture(cap_prefix, "settings_theme", con, cap);
 
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[C"), 3); /* dark -> light */
-    assert(strstr(cap->buf, "Previewing 'light'") != NULL);
-    assert(strstr(cap->buf, light_menu_sgr) != NULL);
-    assert(strstr(cap->buf, light_bdr_sgr) != NULL);
-    assert(strstr(cap->buf, dark_menu_sgr) == NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[C"), 3); /* dark -> light / Normal -> Inverted */
+    if (!mono_vt100) {
+        assert(strstr(cap->buf, "Previewing 'light'") != NULL);
+        assert(strstr(cap->buf, light_menu_sgr) != NULL);
+        assert(strstr(cap->buf, light_bdr_sgr) != NULL);
+        assert(strstr(cap->buf, dark_menu_sgr) == NULL);
+    } else {
+        assert(strstr(cap->buf, "Inverted") != NULL || strstr(cap->buf, "Mode: Inverted") != NULL);
+    }
 
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
     con->tick(1300UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
-    assert(strstr(cap->buf, dark_menu_sgr) != NULL); /* reverted to dark */
-    assert(strstr(cap->buf, dark_bdr_sgr) != NULL);
+    if (!mono_vt100) {
+        assert(strstr(cap->buf, dark_menu_sgr) != NULL); /* reverted to dark */
+        assert(strstr(cap->buf, dark_bdr_sgr) != NULL);
+    }
 
     /* 8c2. Local Terminal: Ctrl+A B BBS, Help overlay, EOL cycle, and CHAT / passthrough */
     cap->len = 0; cap->buf[0] = '\0';
@@ -1580,11 +1599,11 @@ static void test_tinytmux_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("?\r"), 2);
     assert(strstr(cap->buf, "| CR") != NULL);
-    tmux_save_capture("terminal", con, cap);
+    tmux_save_capture(cap_prefix, "terminal", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
     assert(strstr(cap->buf, "Terminal Hotkey Help") != NULL);
-    tmux_save_capture("terminal_help", con, cap);
+    tmux_save_capture(cap_prefix, "terminal_help", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
     assert(strstr(cap->buf, "| CR*") != NULL);
@@ -1637,7 +1656,7 @@ static void test_tinytmux_ui_flows_and_captures() {
         assert(strstr(cap->buf, OYK_FIXTURE_INC_SUBDIR) != NULL);
         assert(strstr(cap->buf, "bulletins") != NULL);
         assert(strstr(cap->buf, "<UP>") == NULL); /* No .. at root */
-        tmux_save_capture("files", con, cap);
+        tmux_save_capture(cap_prefix, "files", con, cap);
         cap->len = 0; cap->buf[0] = '\0';
         con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
         assert(strstr(cap->buf, "<UP>") != NULL);
@@ -1652,11 +1671,11 @@ static void test_tinytmux_ui_flows_and_captures() {
         cap->len = 0; cap->buf[0] = '\0';
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "s"), 2);
         assert(strstr(cap->buf, "YAPP Upload") != NULL);
-        tmux_save_capture("yapp_upload", con, cap);
+        tmux_save_capture(cap_prefix, "yapp_upload", con, cap);
         cap->len = 0; cap->buf[0] = '\0';
         con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
         assert(strstr(cap->buf, "YAPP Download") != NULL);
-        tmux_save_capture("yapp_download", con, cap);
+        tmux_save_capture(cap_prefix, "yapp_download", con, cap);
         con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
         con->tick(1700UL);
         assert(con->view_mode() == TMUX_VIEW_CONSOLE);
@@ -1670,14 +1689,12 @@ static void test_tinytmux_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
     assert(con->view_mode() == TMUX_VIEW_ABOUT);
-    tmux_save_capture("about", con, cap);
+    tmux_save_capture(cap_prefix, "about", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
     /* 9. Auto-Learned Peer 3-way Bootloader Exit + 73 de sign-off */
-    /* 9a. Mouse & dynamic CPR size support: VT100 must NOT enable mouse, emits \033[6n probe;
-     * SGR click on 'Node' opens Menu, wheel/X10 right-click, [X] closes Settings, CPR resizes display. */
-    {
+    if (!mono_vt100) {
         TinyTmuxConsole* vt_con = new TinyTmuxConsole;
         ConsoleCap* vt_cap = new ConsoleCap;
         vt_cap->len = 0; vt_cap->buf[0] = '\0';
@@ -1687,30 +1704,28 @@ static void test_tinytmux_ui_flows_and_captures() {
         assert(strstr(vt_cap->buf, "\033[6n") != NULL);     /* CPR size probe emitted on connect */
         delete vt_cap;
         delete vt_con;
+
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;4;1M"), 9); /* Left click ' Node ' */
+        assert(con->view_mode() == TMUX_VIEW_MENU);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<65;10;5M"), 11); /* Wheel down in menu */
+        assert(con->view_mode() == TMUX_VIEW_MENU);
+        const unsigned char x10_rclick[6] = { 0x1B, '[', 'M', 32 + 2, 32 + 10, 32 + 5 };
+        con->feed_input(x10_rclick, 6); /* X10 right-click closes menu */
+        assert(con->view_mode() == TMUX_VIEW_CONSOLE);
+
+        cap->len = 0; cap->buf[0] = '\0';
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x0es"), 2);
+        assert(con->view_mode() == TMUX_VIEW_SETTINGS);
+        assert(strstr(cap->buf, " X ") != NULL);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;74;3M"), 10);
+        assert(con->view_mode() == TMUX_VIEW_CONSOLE);
+
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\033[36;120R"), 9);
+        assert(con->term_rows() == 36 && con->term_cols() == 120);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\033[25;80R"), 8);
+        assert(con->term_rows() == 25 && con->term_cols() == 80);
     }
-    cap->len = 0; cap->buf[0] = '\0';
-    /* Return to console cleanly then test SGR + X10 mouse interactions */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;4;1M"), 9); /* Left click ' Node ' */
-    assert(con->view_mode() == TMUX_VIEW_MENU);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<65;10;5M"), 11); /* Wheel down in menu */
-    assert(con->view_mode() == TMUX_VIEW_MENU);
-    const unsigned char x10_rclick[6] = { 0x1B, '[', 'M', 32 + 2, 32 + 10, 32 + 5 };
-    con->feed_input(x10_rclick, 6); /* X10 right-click closes menu */
-    assert(con->view_mode() == TMUX_VIEW_CONSOLE);
-
-    /* Open Settings, verify X close button rendered, and close via SGR click on close button (row 3, col 74 1-based) */
-    cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0es"), 2);
-    assert(con->view_mode() == TMUX_VIEW_SETTINGS);
-    assert(strstr(cap->buf, " X ") != NULL);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;74;3M"), 10);
-    assert(con->view_mode() == TMUX_VIEW_CONSOLE);
-
-    /* Verify dynamic CPR terminal size probe response scales to 120x36 and back to 80x25 */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[36;120R"), 9);
-    assert(con->term_rows() == 36 && con->term_cols() == 120);
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[25;80R"), 8);
-    assert(con->term_rows() == 25 && con->term_cols() == 80);
 
     const int base_bl = tinytmux_board_sim_bootloader_count();
     cap->len = 0; cap->buf[0] = '\0';
@@ -1718,10 +1733,12 @@ static void test_tinytmux_ui_flows_and_captures() {
     assert(con->view_mode() == TMUX_VIEW_BOOTLOADER);
     assert(strstr(cap->buf, "auto-learned peer") != NULL);
     assert(strstr(cap->buf, "Save to peers config, discard, or review before exiting?") != NULL);
-    tmux_save_capture("exit", con, cap);
+    tmux_save_capture(cap_prefix, "exit", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("d"), 1);
-    assert(strstr(cap->buf, "\033[?1006l\033[?1000l") != NULL);
+    if (!mono_vt100) {
+        assert(strstr(cap->buf, "\033[?1006l\033[?1000l") != NULL);
+    }
     con->tick(5500UL);
     assert(tinytmux_board_sim_bootloader_count() == base_bl + 1);
     assert(strstr(cap->buf, "73 de " OYK_FIXTURE_LOCAL_NODE) != NULL);
@@ -1731,7 +1748,12 @@ static void test_tinytmux_ui_flows_and_captures() {
     delete bridge;
     delete node;
     delete cfg;
-    printf("[PASS] test_tinytmux_ui_flows_and_captures\n");
+}
+
+static void test_tinytmux_ui_flows_and_captures() {
+    run_vt_ui_flows_and_captures("tinytmux", 0);
+    run_vt_ui_flows_and_captures("vt100", 1);
+    printf("[PASS] test_tinytmux_ui_flows_and_captures (color + mono vt100)\n");
 }
 
 int main() {

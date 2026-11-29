@@ -310,7 +310,10 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         if ("8:Thm" not in text and "8:Theme" not in text
                 and not (port.startswith("picocalc") and ("7:Thm" in text or "7:Theme" in text))):
             errors.append(f"[{port}/{flow}] missing canonical Theme tab")
-        need("Preview")
+        if is_mono:
+            need("Theme Mode")
+        else:
+            need("Preview")
         need("Lt/Rt:")
     elif flow == "terminal":
         if "Node" not in row0 or "F9:Console" not in row0 or "F10:Menu" not in row0:

@@ -257,8 +257,13 @@ def render_cells_to_png(grid, out_path: str) -> None:
     write_png(out_path, width, height, rgb_rows)
 
 
-def parse_ansi_screen(raw: bytes):
-    grid = [[(" ", 7, 0, False, False) for _ in range(COLS)] for _ in range(ROWS)]
+P31_BG = (6, 18, 8)
+P31_FG = (56, 238, 96)
+P31_BOLD = (144, 255, 168)
+
+
+def parse_ansi_screen(raw: bytes, rows: int = ROWS, phosphor: str = "none"):
+    grid = [[(" ", 7, 0, False, False) for _ in range(COLS)] for _ in range(rows)]
     r, c = 0, 0
     fg, bg, bold, rev = 7, 0, False, False
     g0_acs = False
@@ -266,14 +271,14 @@ def parse_ansi_screen(raw: bytes):
     esc_buf = ""
 
     def clear_cell(rr, cc):
-        if 0 <= rr < ROWS and 0 <= cc < COLS:
+        if 0 <= rr < rows and 0 <= cc < COLS:
             grid[rr][cc] = (" ", fg, bg, False, False)
 
     def put_ch(ch):
         nonlocal c
         if g0_acs and ch in DEC_ACS_UNICODE:
             ch = DEC_ACS_UNICODE[ch]
-        if 0 <= r < ROWS and 0 <= c < COLS:
+        if 0 <= r < rows and 0 <= c < COLS:
             grid[r][c] = (ch, fg, bg, bold, rev)
         if c + 1 < COLS:
             c += 1
@@ -287,7 +292,7 @@ def parse_ansi_screen(raw: bytes):
             elif ch == "\r":
                 c = 0
             elif ch == "\n":
-                if r + 1 < ROWS:
+                if r + 1 < rows:
                     r += 1
             elif ch == "\x08":
                 if c > 0:
@@ -320,12 +325,12 @@ def parse_ansi_screen(raw: bytes):
                     p1 = nums[0] if len(nums) >= 1 else 0
                     p2 = nums[1] if len(nums) >= 2 else 0
                     if ch in ("H", "f"):
-                        r = max(0, min(ROWS - 1, (p1 or 1) - 1))
+                        r = max(0, min(rows - 1, (p1 or 1) - 1))
                         c = max(0, min(COLS - 1, (p2 or 1) - 1))
                     elif ch == "A":
                         r = max(0, r - (p1 or 1))
                     elif ch == "B":
-                        r = min(ROWS - 1, r + (p1 or 1))
+                        r = min(rows - 1, r + (p1 or 1))
                     elif ch == "C":
                         c = min(COLS - 1, c + (p1 or 1))
                     elif ch == "D":
@@ -333,17 +338,17 @@ def parse_ansi_screen(raw: bytes):
                     elif ch == "G":
                         c = max(0, min(COLS - 1, (p1 or 1) - 1))
                     elif ch == "d":
-                        r = max(0, min(ROWS - 1, (p1 or 1) - 1))
+                        r = max(0, min(rows - 1, (p1 or 1) - 1))
                     elif ch == "J":
                         if p1 == 2:
-                            for rr in range(ROWS):
+                            for rr in range(rows):
                                 for cc in range(COLS):
                                     clear_cell(rr, cc)
                             r, c = 0, 0
                         elif p1 == 0:
                             for cc in range(c, COLS):
                                 clear_cell(r, cc)
-                            for rr in range(r + 1, ROWS):
+                            for rr in range(r + 1, rows):
                                 for cc in range(COLS):
                                     clear_cell(rr, cc)
                     elif ch == "K":
@@ -399,23 +404,30 @@ def parse_ansi_screen(raw: bytes):
                 esc_buf += ch
 
     rgb_grid = []
-    for rr in range(ROWS):
+    for rr in range(rows):
         row_out = []
         for cc in range(COLS):
             ch, fgi, bgi, is_bold, is_rev = grid[rr][cc]
-            if is_bold and fgi < 8:
-                fgi += 8
-            if is_rev:
-                fgi, bgi = bgi, fgi
-            row_out.append((ch, color_from_index(fgi), color_from_index(bgi)))
+            if phosphor == "p31":
+                fg_lit = P31_BOLD if is_bold else P31_FG
+                if is_rev or (bgi != 0 and fgi != bgi and fgi == 0):
+                    row_out.append((ch, P31_BG, fg_lit))
+                else:
+                    row_out.append((ch, fg_lit, P31_BG))
+            else:
+                if is_bold and fgi < 8:
+                    fgi += 8
+                if is_rev:
+                    fgi, bgi = bgi, fgi
+                row_out.append((ch, color_from_index(fgi), color_from_index(bgi)))
         rgb_grid.append(row_out)
     return rgb_grid
 
 
-def render_ansi_to_png(in_path: str, out_path: str) -> None:
+def render_ansi_to_png(in_path: str, out_path: str, rows: int = ROWS, phosphor: str = "none") -> None:
     with open(in_path, "rb") as f:
         raw = f.read()
-    render_cells_to_png(parse_ansi_screen(raw), out_path)
+    render_cells_to_png(parse_ansi_screen(raw, rows=rows, phosphor=phosphor), out_path)
 
 
 def render_dosbuf_to_png(in_path: str, out_path: str) -> None:
@@ -688,9 +700,11 @@ def main() -> int:
     grp.add_argument("--bmp", nargs=2, metavar=("IN_BMP", "OUT_PNG"))
     grp.add_argument("--scale", nargs=4, metavar=("IN_PNG", "OUT_PNG", "MAX_W", "MAX_H"))
     grp.add_argument("--contact-sheet", nargs="+", metavar="ARG")
+    ap.add_argument("--rows", type=int, default=ROWS)
+    ap.add_argument("--phosphor", choices=("none", "p31"), default="none")
     args = ap.parse_args()
     if args.ansi:
-        render_ansi_to_png(args.ansi[0], args.ansi[1])
+        render_ansi_to_png(args.ansi[0], args.ansi[1], rows=args.rows, phosphor=args.phosphor)
     elif args.dosbuf:
         render_dosbuf_to_png(args.dosbuf[0], args.dosbuf[1])
     elif args.bmp:

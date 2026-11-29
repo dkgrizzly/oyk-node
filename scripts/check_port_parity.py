@@ -11,12 +11,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 GALLERY_PREFIXES = (
     "ncurses",
+    "vt100",
     "dos",
     "dos_gfx",
-    "tinytmux",
-    "pico",
     "picocalc",
-    "esp32c6",
     "gtk",
     "openvms_motif",
     "win",
@@ -28,6 +26,12 @@ GALLERY_PREFIXES = (
     "atarist_mono",
     "atarist_color",
     "ti99",
+)
+
+SERIAL_OMITTED_PREFIXES = (
+    "tinytmux",
+    "pico",
+    "esp32c6",
 )
 
 GALLERY_SUFFIXES = (
@@ -84,6 +88,13 @@ def read_text(rel_path):
 def check_gallery_completeness(errors):
     img_dir = os.path.join(ROOT, "docs", "user", "images", "ui-gallery")
     thumbs_dir = os.path.join(img_dir, "thumbs")
+    for omitted in SERIAL_OMITTED_PREFIXES:
+        for fname in os.listdir(img_dir) if os.path.isdir(img_dir) else ():
+            if fname.startswith(f"{omitted}_") and fname.endswith(".png"):
+                errors.append(f"Serial-only screenshot must not be committed to gallery: {fname}")
+        for fname in os.listdir(thumbs_dir) if os.path.isdir(thumbs_dir) else ():
+            if fname.startswith(f"{omitted}_") and fname.endswith(".png"):
+                errors.append(f"Serial-only thumbnail must not be committed to gallery: {fname}")
     for prefix in GALLERY_PREFIXES:
         stale_sheet = os.path.join(img_dir, f"{prefix}_contact_sheet.png")
         if os.path.exists(stale_sheet):

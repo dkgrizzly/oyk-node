@@ -316,15 +316,25 @@ rm -rf "${OUT_IMG_DIR}/thumbs"
 mkdir -p "${OUT_IMG_DIR}/thumbs"
 
 FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
-TEXT_EMBEDDED_PORTS=(ncurses dos dos_gfx tinytmux pico picocalc esp32c6)
+TEXT_EMBEDDED_PORTS=(ncurses vt100 dos dos_gfx picocalc)
 MODERN_GUI_PORTS=(gtk openvms_motif win macos android)
 RETRO_PORTS=(macclassic_bw macclassic_color gsos amiga atarist_mono atarist_color ti99)
 PORTS=("${TEXT_EMBEDDED_PORTS[@]}" "${MODERN_GUI_PORTS[@]}" "${RETRO_PORTS[@]}")
 
+INSPECT_DIR="${BUILD_DIR}/ui-inspect"
+rm -rf "${INSPECT_DIR}"
+mkdir -p "${INSPECT_DIR}"
+
 for f in "${TMP_CAP}"/*.ansi; do
     [[ -e "$f" ]] || continue
     base="$(basename "$f" .ansi)"
-    PYTHONDONTWRITEBYTECODE=1 python3 "${RENDERER}" --ansi "$f" "${OUT_IMG_DIR}/${base}.png"
+    if [[ "${base}" == vt100_* ]]; then
+        PYTHONDONTWRITEBYTECODE=1 python3 "${RENDERER}" --ansi "$f" "${OUT_IMG_DIR}/${base}.png" --rows 24 --phosphor p31
+    elif [[ "${base}" == tinytmux_* || "${base}" == pico_* || "${base}" == esp32c6_* ]]; then
+        PYTHONDONTWRITEBYTECODE=1 python3 "${RENDERER}" --ansi "$f" "${INSPECT_DIR}/${base}.png"
+    else
+        PYTHONDONTWRITEBYTECODE=1 python3 "${RENDERER}" --ansi "$f" "${OUT_IMG_DIR}/${base}.png"
+    fi
 done
 
 for f in "${TMP_CAP}"/*.dosbuf; do
@@ -355,6 +365,7 @@ done
 port_label() {
     case "$1" in
         ncurses)          echo "POSIX ncurses" ;;
+        vt100)            echo "Monochrome VT100 / VT220 (80x24 P31 Phosphor)" ;;
         dos)              echo "MS-DOS (80x25 Text)" ;;
         dos_gfx)          echo "MS-DOS 386+ Graphical (VBE/VGA/EGA)" ;;
         tinytmux)         echo "Teensy 4.1 / TinyTMUX (VT340/xterm-256color)" ;;
