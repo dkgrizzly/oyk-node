@@ -3,6 +3,7 @@
 
 #include "oyk_term.hpp"
 
+#include <stdio.h>
 #include <string.h>
 
 static int oyk_term_normalize_default(int default_eol) {
@@ -318,13 +319,30 @@ static const OykTermHelpEntry kOykTermHelpEntries[12] = {
 };
 
 const char* oyk_term_hotkey_bar_text(int is_tui, int ctrl_a_pending) {
-    if (is_tui) {
-        if (ctrl_a_pending) {
-            return "CTRL-A: Z:Help C:Conn L:Loc B:BBS T:Chat D:Disc S:YAPP K:Abrt E:EOL P:Prt W:Clr X:Exit";
-        }
-        return "Ctrl-A Z:Help  F2:Connect  F3:YAPP  F4:Disc  Ctrl-A E:EOL  Tab/F9:Console";
+    if (is_tui && ctrl_a_pending) {
+        return "CTRL-A: Z:Help C:Conn L:Loc B:BBS T:Chat D:Disc S:YAPP K:Abrt E:EOL P:Prt W:Clr X:Exit";
     }
-    return "Ctrl-A Z:Help  |  Ctrl-A E:EOL  |  Ctrl-A S:YAPP  |  Ctrl-A D:Disc";
+    return "Ctrl-A Z:Help";
+}
+
+void oyk_term_format_status_right(int connected, const char* remote_call,
+                                  int echo_on, const char* eol_label,
+                                  char* dst, size_t cap) {
+    if (!dst || cap == 0) return;
+    char buf[96];
+    const char* eol = (eol_label && eol_label[0]) ? eol_label : "CRLF";
+    const char* echo_s = echo_on ? "ON" : "OFF";
+    if (connected && remote_call && remote_call[0]) {
+        sprintf(buf, "Connected (%.24s) | Echo:%s | %.8s", remote_call, echo_s, eol);
+    } else if (connected) {
+        sprintf(buf, "Connected | Echo:%s | %.8s", echo_s, eol);
+    } else {
+        sprintf(buf, "Disconnected | Echo:%s | %.8s", echo_s, eol);
+    }
+    size_t n = strlen(buf);
+    if (n >= cap) n = cap - 1U;
+    if (n > 0U) memcpy(dst, buf, n);
+    dst[n] = '\0';
 }
 
 int oyk_term_help_count() {

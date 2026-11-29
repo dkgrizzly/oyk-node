@@ -62,7 +62,7 @@ static void draw_modal_frame(WINDOW* win, int h, int w, const std::string& title
     if (close_c >= 0) {
         if (has_colors) wattron(win, COLOR_PAIR(CP_DANGER) | A_BOLD);
         else wattron(win, A_REVERSE | A_BOLD);
-        mvwaddnstr(win, 0, close_c, "[X]", 3);
+        mvwaddnstr(win, 0, close_c, has_colors ? " X " : "[X]", 3);
         if (has_colors) wattroff(win, COLOR_PAIR(CP_DANGER) | A_BOLD);
         else wattroff(win, A_REVERSE | A_BOLD);
     }
@@ -128,6 +128,7 @@ static OykTuiBackend make_ncurses_tui_backend(NcursesTuiCtx* ctx) {
     OykTuiBackend b{};
     b.ctx = ctx;
     b.put_text = ncurses_tui_put_text;
+    b.is_monochrome = (ctx && !ctx->has_colors) ? 1 : 0;
     return b;
 }
 
@@ -301,7 +302,7 @@ struct NcursesUI::TermState {
 NcursesUI::NcursesUI(node::NodeEngine& engine, std::atomic<bool>* external_stop_flag)
     : engine_(engine),
       external_stop_flag_(external_stop_flag),
-      status_message_("Ready. Press Ctrl-N for Node menu or Tab/F9 for Local Terminal.") {}
+      status_message_(OYK_STATUS_TEXT_READY) {}
 
 NcursesUI::~NcursesUI() {
     close_terminal_session();
@@ -466,8 +467,10 @@ void NcursesUI::draw_screen(const node::NodeSnapshot& snap) {
     draw_sessions_pane(snap, lay.conn_box.top, lay.conn_box.left, lay.conn_box.h, lay.conn_box.w);
     draw_log_pane(snap, lay.log_box.top, lay.log_box.left, lay.log_box.h, lay.log_box.w);
 
-    // Bottom status bar: status severity/message left, [INCOMING: ALLOW/DENY] right
-    const std::string badge = snap.accept_incoming ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ";
+    // Bottom status bar: status severity/message left, INCOMING: ALLOW/DENY right
+    const std::string badge = has_colors_
+        ? (snap.accept_incoming ? " INCOMING: ALLOW " : " INCOMING: DENY  ")
+        : (snap.accept_incoming ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ");
     const int bx = std::max(0, cols - static_cast<int>(badge.size()));
     const int st_lvl = snap.status_level;
     const std::string left_msg = (st_lvl > 0)
@@ -495,22 +498,25 @@ void NcursesUI::draw_screen(const node::NodeSnapshot& snap) {
     refresh();
 }
 
-void NcursesUI::draw_menu_bar(int cols) {
+void NcursesUI::draw_menu_bar(int cols, bool menu_open, bool in_terminal) {
     if (has_colors_) attron(COLOR_PAIR(CP_MENU));
     else attron(A_REVERSE);
 
     mvhline(0, 0, ' ', cols);
 
-    if (has_colors_) attron(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
-    else attron(A_BOLD);
+    if (menu_open) {
+        if (has_colors_) attron(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
+        else attron(A_BOLD);
+    }
     mvaddnstr(0, 1, " Node ", std::max(0, cols - 1));
-    if (has_colors_) attroff(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
-    else attroff(A_BOLD);
+    if (menu_open) {
+        if (has_colors_) attroff(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
+        else attroff(A_BOLD);
+    }
 
     if (has_colors_) attron(COLOR_PAIR(CP_MENU));
-    const std::string hint = has_active_terminal()
-        ? "Tab/F9: Terminal (ACTIVE) | Ctrl-N: Menu "
-        : "Tab/F9: Terminal | Ctrl-N: Menu ";
+    else attron(A_REVERSE);
+    const std::string hint = in_terminal ? "F9:Console   F10:Menu " : "F9:Terminal  F10:Menu ";
     if (cols > static_cast<int>(hint.size()) + 10) {
         mvaddnstr(0, cols - static_cast<int>(hint.size()), hint.c_str(),
                   static_cast<int>(hint.size()));
@@ -700,6 +706,9 @@ void NcursesUI::open_node_menu(bool& should_exit) {
     const int w = std::min(36, cols - 2);
     const int h = 13;
     if (rows < h + 2 || w < 24) return;
+
+    draw_menu_bar(cols, true, false);
+    refresh();
 
     WINDOW* win = newwin(h, w, 1, 1);
     if (!win) return;
@@ -1531,8 +1540,10 @@ void NcursesUI::modal_local_terminal() {
         oyk_tui_compute_term_layout(rows, cols, &tlay);
         erase();
 
-        // Top bar
-        std::string header;
+        // Top menu bar on Terminal
+        std::string term_call;
+        bool term_conn = false;
+        std::string term_eol = "CRLF";
         protocol::YappProgress yp;
         std::vector<std::string> wrapped_rows;
         const int wrap_w = std::max(1, cols - 2);
@@ -1540,7 +1551,9 @@ void NcursesUI::modal_local_terminal() {
         {
             std::lock_guard<std::mutex> lk(ts->mtx);
             yp = ts->yapp.progress();
-            const std::string eol_tag = std::string(" [EOL:") + oyk_term_eol_label(&ts->eol) + "]";
+            term_conn = ts->connected;
+            term_call = ts->remote_call.str();
+            term_eol = oyk_term_eol_label(&ts->eol);
 
             auto append_wrapped = [&](const std::string& s) {
                 std::vector<OykTermWrapSpan> spans(std::max<std::size_t>(16, s.size() / static_cast<std::size_t>(wrap_w) + 4));
@@ -1561,18 +1574,6 @@ void NcursesUI::modal_local_terminal() {
             const int max_scroll = std::max(0, total_wrapped - body_h);
             ts->scroll_offset = std::clamp(ts->scroll_offset, 0, max_scroll);
 
-            if (ts->connected) {
-                header = " LOCAL TERMINAL | CONNECTED: " + ts->remote_call.str() + " via " + ts->port_id +
-                         (ts->is_local ? " (LOCAL)" : "") + eol_tag;
-            } else if (ts->connecting) {
-                header = " LOCAL TERMINAL | CONNECTING: " + ts->remote_call.str() + " via " + ts->port_id + "..." + eol_tag;
-            } else {
-                header = " LOCAL TERMINAL | DISCONNECTED" + eol_tag + " (Ctrl-A Z:Help | F2:Conn | F9/Esc:Console)";
-            }
-            if (ts->scroll_offset > 0) {
-                header += " [UP " + std::to_string(ts->scroll_offset) + "]";
-            }
-
             const int start = std::max(0, max_scroll - ts->scroll_offset);
             const int end = std::min(total_wrapped, start + body_h);
             if (start > 0 || end < total_wrapped) {
@@ -1580,12 +1581,7 @@ void NcursesUI::modal_local_terminal() {
             }
         }
 
-        if (has_colors_) attron(COLOR_PAIR(CP_HEADER) | A_BOLD);
-        else attron(A_REVERSE | A_BOLD);
-        mvhline(tlay.header_row, 0, ' ', cols);
-        print_clipped(tlay.header_row, 0, cols, header);
-        if (has_colors_) attroff(COLOR_PAIR(CP_HEADER) | A_BOLD);
-        else attroff(A_REVERSE | A_BOLD);
+        draw_menu_bar(cols, false, true);
 
         int row = tlay.body_top;
         for (const auto& l : wrapped_rows) {
@@ -1593,18 +1589,18 @@ void NcursesUI::modal_local_terminal() {
             mvaddnstr(row++, 1, l.c_str(), wrap_w);
         }
 
-        // YAPP / hotkey bar
-        std::string bar = oyk_term_hotkey_bar_text(1, ctrl_a_pending ? 1 : 0);
+        // Terminal status bar
+        std::string yapp_ov;
         if (!ctrl_a_pending && yp.state != protocol::YappState::Idle && !yp.status_message.empty()) {
-            bar = yp.status_message + " (" + std::to_string(yp.bytes_transferred) +
-                  (yp.total_bytes > 0 ? ("/" + std::to_string(yp.total_bytes)) : "") + " B)";
+            yapp_ov = yp.status_message + " (" + std::to_string(yp.bytes_transferred) +
+                      (yp.total_bytes > 0 ? ("/" + std::to_string(yp.total_bytes)) : "") + " B)";
         }
-        if (has_colors_) attron(COLOR_PAIR(CP_MENU));
-        else attron(A_REVERSE);
-        mvhline(tlay.hotkey_row, 0, ' ', cols);
-        print_clipped(tlay.hotkey_row, 1, cols - 2, bar);
-        if (has_colors_) attroff(COLOR_PAIR(CP_MENU));
-        else attroff(A_REVERSE);
+        NcursesTuiCtx tctx{stdscr, has_colors_};
+        OykTuiBackend tb = make_ncurses_tui_backend(&tctx);
+        oyk_tui_draw_term_status_bar(&tb, tlay.hotkey_row, cols,
+                                     term_conn ? 1 : 0, term_call.c_str(),
+                                     1, term_eol.c_str(),
+                                     ctrl_a_pending ? 1 : 0, yapp_ov.c_str());
 
         // Command input row (horizontal scroll)
         const int in_avail = std::max(1, cols - 3);
@@ -1726,7 +1722,7 @@ void NcursesUI::modal_local_terminal() {
 
     curs_set(0);
     set_status(has_active_terminal()
-                   ? "Returned to Operator Console (Local Terminal session still active; press Tab/F9 to return)."
+                   ? "Returned to Operator Console (Local Terminal active)."
                    : "Returned to Operator Console.");
 }
 
@@ -1831,7 +1827,7 @@ void NcursesUI::modal_bans() {
                 if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
                 if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(win, mev)) break;
                 if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
-                    int bhit = oyk_tui_hit_button_row(h - 2, 2, inner_w, btns, 4, ly, lx);
+                    int bhit = oyk_tui_hit_button_row_ex(h - 2, 2, inner_w, btns, 4, ly, lx, has_colors_ ? 0 : 1);
                     if (bhit >= 0) {
                         btn_sel = bhit;
                         ch = '\r';
@@ -2040,7 +2036,7 @@ void NcursesUI::modal_kick_ban_picker(bool is_ban) {
                 if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
                 if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(win, mev)) break;
                 if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED)) {
-                    int bhit = oyk_tui_hit_button_row(h - 2, 2, inner_w, btns, 2, ly, lx);
+                    int bhit = oyk_tui_hit_button_row_ex(h - 2, 2, inner_w, btns, 2, ly, lx, has_colors_ ? 0 : 1);
                     if (bhit == 1) break;
                     if (bhit == 0) { ch = '\r'; }
                     else if (ly >= 3 && ly < 3 + kb.visible_rows) {
@@ -2503,7 +2499,7 @@ void NcursesUI::modal_approve_incoming_files() {
                 if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
                 if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(win, mev)) break;
                 if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
-                    int bhit = oyk_tui_hit_button_row(h - 2, 2, w - 4, fbtns, 4, ly, lx);
+                    int bhit = oyk_tui_hit_button_row_ex(h - 2, 2, w - 4, fbtns, 4, ly, lx, has_colors_ ? 0 : 1);
                     if (bhit == 0) { perform_upload(); continue; }
                     if (bhit == 1) { perform_approve(); continue; }
                     if (bhit == 2) { ch = 'v'; }
@@ -5061,7 +5057,7 @@ bool NcursesUI::modal_confirm_exit() {
                         break;
                     }
                     if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED))) {
-                        int bhit = oyk_tui_hit_button_row(6, 2, w - 4, kExitBtns, 4, ly, lx);
+                        int bhit = oyk_tui_hit_button_row_ex(6, 2, w - 4, kExitBtns, 4, ly, lx, has_colors_ ? 0 : 1);
                         if (bhit >= 0) { focus = bhit; ch = '\r'; }
                     }
                 }
@@ -5134,8 +5130,8 @@ bool NcursesUI::modal_confirm_exit() {
             mvwaddnstr(win, 3, 3, "(No active connections)", w - 6);
         }
 
-        const std::string yes_lbl = "[ Yes / Exit ]";
-        const std::string no_lbl  = "[ No / Cancel ]";
+        const std::string yes_lbl = has_colors_ ? "  Yes / Exit  " : "[ Yes / Exit ]";
+        const std::string no_lbl  = has_colors_ ? "  No / Cancel  " : "[ No / Cancel ]";
         const int btn_total = static_cast<int>(yes_lbl.size() + 4 + no_lbl.size());
         const int bx = std::max(2, (w - btn_total) / 2);
 

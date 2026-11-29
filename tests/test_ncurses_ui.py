@@ -408,8 +408,8 @@ def main() -> int:
             drain_and_wait(master_fd, scr, "R3MOTE-1")
             drain_quiet(master_fd, scr, 0.25)
             main_lines = scr.text().splitlines()
-            assert "Ready." in main_lines[-1] and "[INCOMING: ALLOW]" in main_lines[-1], (
-                f"Bottom status bar missing Ready./[INCOMING: ALLOW]:\n{scr.text()}"
+            assert "Ready." in main_lines[-1] and "INCOMING: ALLOW" in main_lines[-1], (
+                f"Bottom status bar missing Ready./INCOMING: ALLOW:\n{scr.text()}"
             )
             save_cap(cap_dir, "main", scr)
 
@@ -481,7 +481,7 @@ def main() -> int:
             for gkey in (b"\x0e", b"\x1b[21~", b"\x1b[20~"):
                 os.write(master_fd, gkey)
             drain_quiet(master_fd, scr, 0.1)
-            assert "Node Settings" in scr.text() and "LOCAL TERMINAL" not in scr.text(), (
+            assert "Node Settings" in scr.text() and "Ctrl-A Z:Help" not in scr.text(), (
                 f"Global hotkey bypassed open Settings modal:\n{scr.text()}"
             )
             save_cap(cap_dir, "settings", scr)
@@ -563,7 +563,7 @@ def main() -> int:
             drain_quiet(master_fd, scr, 0.15)
             theme_txt = scr.text()
             assert "Node Settings" in theme_txt and "8:Thm" in theme_txt, f"Missing 8:Thm tab in Theme settings:\n{theme_txt}"
-            assert "[X]" in theme_txt.splitlines()[2], f"Missing [X] close button in Settings modal title bar:\n{theme_txt}"
+            assert " X " in theme_txt.splitlines()[2], f"Missing X close button in Settings modal title bar:\n{theme_txt}"
             save_cap(cap_dir, "settings_theme", scr)
 
             # Switch dark -> light and confirm BOTH background console & foreground modal change bg
@@ -588,8 +588,8 @@ def main() -> int:
 
             # 8d. Local Packet Terminal: Ctrl+A B BBS, Ctrl+A Z Help Overlay, EOL cycle, CHAT / passthrough
             os.write(master_fd, b"\t")
-            drain_and_wait(master_fd, scr, "LOCAL TERMINAL")
-            assert "[EOL:CR]" in scr.text(), f"Missing [EOL:CR] indicator:\n{scr.text()}"
+            drain_and_wait(master_fd, scr, "Ctrl-A Z:Help")
+            assert "| CR" in scr.text(), f"Missing CR EOL indicator:\n{scr.text()}"
             os.write(master_fd, b"\x01b")
             drain_and_wait(master_fd, scr, "Packet BBS")
             os.write(master_fd, b"HELP\r")
@@ -601,13 +601,13 @@ def main() -> int:
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "terminal_help", scr)
             os.write(master_fd, b"e")
-            drain_and_wait(master_fd, scr, "[EOL:CR*]")
+            drain_and_wait(master_fd, scr, "| CR*")
             os.write(master_fd, b"\x01e")
-            drain_and_wait(master_fd, scr, "[EOL:LF*]")
+            drain_and_wait(master_fd, scr, "| LF*")
             os.write(master_fd, b"\x01e")
-            drain_and_wait(master_fd, scr, "[EOL:CRLF*]")
+            drain_and_wait(master_fd, scr, "| CRLF*")
             os.write(master_fd, b"\x01e")
-            drain_and_wait(master_fd, scr, "[EOL:CR]")
+            drain_and_wait(master_fd, scr, "| CR")
             os.write(master_fd, b"\x01t")
             drain_and_wait(master_fd, scr, "Packet Chat")
             os.write(master_fd, b"/h\r")
@@ -619,15 +619,15 @@ def main() -> int:
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "yapp_upload", scr)
             os.write(master_fd, b"\x1b")
-            drain_and_wait(master_fd, scr, "LOCAL TERMINAL")
+            drain_and_wait(master_fd, scr, "Ctrl-A Z:Help")
             os.write(master_fd, b"\x1b[18~")
             drain_and_wait(master_fd, scr, "YAPP Download Transfer")
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "yapp_download", scr)
             os.write(master_fd, b"\x1b")
-            drain_and_wait(master_fd, scr, "LOCAL TERMINAL")
+            drain_and_wait(master_fd, scr, "Ctrl-A Z:Help")
             os.write(master_fd, b"\x1b")
-            drain_and_wait(master_fd, scr, "Tab/F9: Terminal")
+            drain_and_wait(master_fd, scr, "Returned to Operator Console")
 
             # 8e. Manage BBS Files Area dual-pane jailed modal (via Ctrl-N -> f)
             os.write(master_fd, b"\x0ef")
@@ -639,7 +639,7 @@ def main() -> int:
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "files", scr)
             os.write(master_fd, b"\x1b")
-            drain_and_wait(master_fd, scr, "Tab/F9: Terminal")
+            drain_and_wait(master_fd, scr, "F9:Terminal")
 
             # 8f. About OYK-Node modal (via Ctrl-N -> ?)
             os.write(master_fd, b"\x0e?")
@@ -647,7 +647,7 @@ def main() -> int:
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "about", scr)
             os.write(master_fd, b"\x1b")
-            drain_and_wait(master_fd, scr, "Tab/F9: Terminal")
+            drain_and_wait(master_fd, scr, "F9:Terminal")
 
             # 8c. Mouse support: SGR click on " Node " (row 1, col 4 1-based) opens Node menu,
             # wheel down selects item 2, right-click closes menu cleanly.

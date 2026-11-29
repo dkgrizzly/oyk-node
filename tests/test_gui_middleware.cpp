@@ -239,9 +239,13 @@ static void stub_put_text(void* ctx, int row, int col, int max_w, int style, con
 }
 
 static void test_tui_buttons_and_jailed_file_mgr() {
-    assert(strstr(oyk_term_hotkey_bar_text(1, 0), "Ctrl-A Z:Help") != NULL);
-    assert(strstr(oyk_term_hotkey_bar_text(1, 0), "Tab/F9") != NULL);
-    assert(strstr(oyk_term_hotkey_bar_text(0, 0), "Ctrl-A Z:Help") != NULL);
+    assert(strcmp(oyk_term_hotkey_bar_text(1, 0), "Ctrl-A Z:Help") == 0);
+    assert(strcmp(oyk_term_hotkey_bar_text(0, 0), "Ctrl-A Z:Help") == 0);
+    char tr[64];
+    oyk_term_format_status_right(1, "N0CALL-11", 1, "CR", tr, sizeof(tr));
+    assert(strcmp(tr, "Connected (N0CALL-11) | Echo:ON | CR") == 0);
+    oyk_term_format_status_right(0, NULL, 0, "LF", tr, sizeof(tr));
+    assert(strcmp(tr, "Disconnected | Echo:OFF | LF") == 0);
 
     StubTuiBuf tb;
     memset(&tb, 0, sizeof(tb));
@@ -255,17 +259,24 @@ static void test_tui_buttons_and_jailed_file_mgr() {
         { "Next >", 1 },
         { "Cancel", 1 }
     };
-    assert(oyk_tui_button_width("< Back") == 12); /* " [ < Back ] " */
+    assert(oyk_tui_button_width("< Back") == 10); /* "  < Back  " */
+    assert(oyk_tui_button_width_ex("< Back", 1) == 12); /* " [ < Back ] " */
     oyk_tui_draw_button_row(&bk, 20, 4, 60, btns, 3, 1, "Hint");
-    /* Verify exact 1-cell padding & 2-cell modal-fill gap between Back and Next */
+    assert(strncmp(&tb.ch[20][4], "  < Back      Next >      Cancel  ", 34) == 0);
+    assert(tb.st[20][4] == OYK_TUI_STYLE_DLG_BAR && tb.st[20][13] == OYK_TUI_STYLE_DLG_BAR);
+    assert(tb.st[20][14] == OYK_TUI_STYLE_DLG_FILL && tb.st[20][15] == OYK_TUI_STYLE_DLG_FILL);
+    assert(tb.st[20][16] == OYK_TUI_STYLE_DLG_SEL && tb.st[20][25] == OYK_TUI_STYLE_DLG_SEL);
+    assert(tb.st[20][26] == OYK_TUI_STYLE_DLG_FILL && tb.st[20][27] == OYK_TUI_STYLE_DLG_FILL);
+    assert(tb.st[20][28] == OYK_TUI_STYLE_DLG_BAR && tb.st[20][37] == OYK_TUI_STYLE_DLG_BAR);
+    assert(oyk_tui_hit_button_row(20, 4, 60, btns, 3, 20, 16) == 1);
+    assert(oyk_tui_hit_button_row(20, 4, 60, btns, 3, 20, 14) == -1);
+
+    memset(&tb, 0, sizeof(tb));
+    bk.is_monochrome = 1;
+    oyk_tui_draw_button_row(&bk, 20, 4, 60, btns, 3, 1, "Hint");
     assert(strncmp(&tb.ch[20][4], " [ < Back ]    [ Next > ]    [ Cancel ] ", 40) == 0);
-    assert(tb.st[20][4] == OYK_TUI_STYLE_DLG_BAR && tb.st[20][15] == OYK_TUI_STYLE_DLG_BAR);
-    assert(tb.st[20][16] == OYK_TUI_STYLE_DLG_FILL && tb.st[20][17] == OYK_TUI_STYLE_DLG_FILL);
-    assert(tb.st[20][18] == OYK_TUI_STYLE_DLG_SEL && tb.st[20][29] == OYK_TUI_STYLE_DLG_SEL);
-    assert(tb.st[20][30] == OYK_TUI_STYLE_DLG_FILL && tb.st[20][31] == OYK_TUI_STYLE_DLG_FILL);
-    assert(tb.st[20][32] == OYK_TUI_STYLE_DLG_BAR && tb.st[20][43] == OYK_TUI_STYLE_DLG_BAR);
-    assert(oyk_tui_hit_button_row(20, 4, 60, btns, 3, 20, 18) == 1);
-    assert(oyk_tui_hit_button_row(20, 4, 60, btns, 3, 20, 16) == -1);
+    assert(oyk_tui_hit_button_row_ex(20, 4, 60, btns, 3, 20, 18, 1) == 1);
+    assert(oyk_tui_hit_button_row_ex(20, 4, 60, btns, 3, 20, 16, 1) == -1);
 
     /* Dual-pane jailed File Manager checks */
     system("rm -rf /tmp/oyk_gui_fm_test");

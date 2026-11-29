@@ -338,9 +338,9 @@ static void test_esp32c6_ui_flows_and_captures() {
     /* 7. Local Terminal */
     cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("\t"), 1);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "b"), 2);
-    assert(strstr(cap->buf, "LOCAL TERMINAL") != NULL);
+    assert(strstr(cap->buf, "F9:Console") != NULL);
     assert(strstr(cap->buf, "Ctrl-A Z:Help") != NULL);
-    assert(strstr(cap->buf, "Tab/F9:Console") != NULL);
+    assert(strstr(cap->buf, "Echo:ON | CR") != NULL);
     assert(strstr(cap->buf, "Terminal Output") == NULL);
     c6l_save_capture("terminal", con, cap);
     cap->len = 0; cap->buf[0] = '\0';

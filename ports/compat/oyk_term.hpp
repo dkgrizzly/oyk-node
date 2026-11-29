@@ -96,6 +96,9 @@ struct OykTermHelpEntry {
 int oyk_term_decode_ctrl_a_cmd(int key);
 int oyk_term_eol_cycle_mode(OykTermEolParser* p);
 const char* oyk_term_hotkey_bar_text(int is_tui, int ctrl_a_pending);
+void oyk_term_format_status_right(int connected, const char* remote_call,
+                                  int echo_on, const char* eol_label,
+                                  char* dst, size_t cap);
 int oyk_term_help_count();
 const OykTermHelpEntry* oyk_term_help_entry(int idx);
 

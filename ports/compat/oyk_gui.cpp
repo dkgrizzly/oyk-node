@@ -441,8 +441,10 @@ void oyk_gui_format_about_text(const char* std_line, const char* radio_line,
     gui_append_str(dst, cap, (radio_line && radio_line[0]) ? radio_line : OYK_ABOUT_RADIO_STD);
     gui_append_str(dst, cap, "\n");
     gui_append_str(dst, cap, OYK_ABOUT_DATA_PROTO);
-    gui_append_str(dst, cap, "\n");
-    gui_append_str(dst, cap, (gw_line && gw_line[0]) ? gw_line : OYK_ABOUT_GW_ALL);
+    if (gw_line && gw_line[0]) {
+        gui_append_str(dst, cap, "\n");
+        gui_append_str(dst, cap, gw_line);
+    }
     gui_append_str(dst, cap, "\n\n");
     gui_append_str(dst, cap, OYK_ABOUT_COPYRIGHT);
     gui_append_str(dst, cap, "\n");
@@ -508,9 +510,9 @@ void oyk_gui_format_duration(oyk_u32 secs, char* dst, size_t cap) {
 
 const char* oyk_gui_format_incoming_pill(int accept_in, int compact) {
     if (compact) {
-        return accept_in ? "[IN:ALLOW]" : "[IN:DENY]";
+        return accept_in ? "IN:ALLOW" : "IN:DENY";
     }
-    return accept_in ? "[INCOMING: ALLOW]" : "[INCOMING: DENY]";
+    return accept_in ? "INCOMING: ALLOW" : "INCOMING: DENY";
 }
 
 void oyk_gui_format_console_banner(const char* callsign, const char* alias,

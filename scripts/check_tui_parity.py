@@ -71,7 +71,7 @@ def load_port_captures(cap_dir: str) -> dict:
             loader = meta_to_lines_and_bg
         else:
             continue
-        for prefix in ("ncurses", "dos_gfx", "dos", "tinytmux", "pico", "esp32c6", "lyra"):
+        for prefix in ("ncurses", "vt100", "dos_gfx", "dos", "tinytmux", "pico", "esp32c6", "lyra", "ti99"):
             tag = prefix + "_"
             if stem.startswith(tag):
                 flow = stem[len(tag):]
@@ -80,60 +80,118 @@ def load_port_captures(cap_dir: str) -> dict:
     return ports
 
 
+def _find_modal_button_row(lines: list, bg_grid):
+    """Locate (row_idx, left_b, right_b, modal_bg) for the frontmost modal's bottom button row."""
+    border_chars = set("|│║")
+    corner_bl = set("+└╚")
+    corner_br = set("+┘╝")
+    hdiv_l = set("+├╟")
+    horiz_chars = set("-─═")
+    candidates = []
+    for r_idx in range(len(lines) - 2, 2, -1):
+        row = lines[r_idx]
+        above = lines[r_idx - 1]
+        below = lines[r_idx + 1]
+        if r_idx >= len(bg_grid):
+            continue
+        for c in range(1, len(row)):
+            if not (row[c] in border_chars and c < len(below) and below[c] in corner_bl
+                    and c < len(above) and above[c] in hdiv_l):
+                continue
+            left_b = c
+            right_b = -1
+            for rc in range(len(row) - 2, left_b, -1):
+                if row[rc] in border_chars and rc < len(below) and below[rc] in corner_br:
+                    right_b = rc
+                    break
+            if right_b <= left_b + 3:
+                continue
+            if not all(k < len(below) and below[k] in horiz_chars for k in range(left_b + 1, right_b)):
+                continue
+            samples = []
+            for sr in range(max(2, r_idx - 3), r_idx + 1):
+                if sr < len(lines) and sr < len(bg_grid):
+                    sline = lines[sr]
+                    sbg = bg_grid[sr]
+                    for sc in range(left_b + 1, min(right_b, len(sline), len(sbg))):
+                        if sline[sc] == " ":
+                            samples.append(sbg[sc])
+            if not samples:
+                continue
+            modal_bg = max(set(samples), key=samples.count)
+            candidates.append((r_idx, left_b, right_b, modal_bg))
+    if not candidates:
+        return None
+    # Prefer nested frontmost modal (narrower box drawn inside an outer modal's bounds)
+    return min(candidates, key=lambda item: (item[2] - item[1], -item[0]))
+
+
 def check_button_tightness(port: str, flow: str, lines: list, bg_grid, errors: list) -> None:
     if bg_grid is None or flow not in BUTTON_FLOWS:
         return
     border_chars = set("|│║")
-    found_buttons = 0
-    for r_idx, line in enumerate(lines):
-        if r_idx < 3 or r_idx >= len(bg_grid):
-            continue
-        matches = list(BUTTON_RE.finditer(line))
-        if not matches:
-            continue
-        bg_row = bg_grid[r_idx]
-        first_s = matches[0].start()
-        last_e = matches[-1].end()
-        left_b = max((c for c in range(first_s) if line[c] in border_chars), default=-1)
-        right_b = min((c for c in range(last_e, len(line)) if line[c] in border_chars), default=-1)
-        if left_b < 0 or right_b <= left_b:
-            continue
-        occupied = set()
-        for m in matches:
-            for c in range(m.start() - 1, m.end() + 1):
-                occupied.add(c)
-        bg_samples = [
-            bg_row[c]
-            for c in range(left_b + 1, right_b)
-            if c not in occupied and c < len(bg_row) and line[c] == " "
-        ]
-        if not bg_samples:
-            continue
-        modal_bg = max(set(bg_samples), key=bg_samples.count)
-        for m in matches:
-            found_buttons += 1
-            s, e = m.start(), m.end()
-            if s - 1 <= left_b or e >= right_b:
-                errors.append(f"[{port}/{flow}] row {r_idx}: button {m.group(0)!r} missing 1-cell padding")
+    if port == "vt100":
+        found_buttons = 0
+        for r_idx, line in enumerate(lines):
+            if r_idx < 3 or r_idx >= len(bg_grid):
                 continue
-            if line[s - 1] != " " or line[e] != " ":
-                errors.append(f"[{port}/{flow}] row {r_idx}: button {m.group(0)!r} lacks tight ' [ Label ] ' space padding")
+            matches = list(BUTTON_RE.finditer(line))
+            if not matches:
                 continue
-            btn_bg = bg_row[s]
-            if any(bg_row[c] != btn_bg for c in range(s - 1, e + 1)):
-                errors.append(f"[{port}/{flow}] row {r_idx}: button {m.group(0)!r} inconsistent bg inside ' [ Label ] '")
-            if btn_bg != modal_bg:
-                if s - 2 > left_b and bg_row[s - 2] == btn_bg:
-                    errors.append(f"[{port}/{flow}] row {r_idx}: button {m.group(0)!r} background bleeds left")
-                if e + 1 < right_b and bg_row[e + 1] == btn_bg:
-                    errors.append(f"[{port}/{flow}] row {r_idx}: button {m.group(0)!r} background bleeds right")
-    if found_buttons == 0:
-        errors.append(f"[{port}/{flow}] expected canonical ' [ Label ] ' button controls")
+            bg_row = bg_grid[r_idx]
+            first_s = matches[0].start()
+            last_e = matches[-1].end()
+            left_b = max((c for c in range(first_s) if line[c] in border_chars), default=-1)
+            right_b = min((c for c in range(last_e, len(line)) if line[c] in border_chars), default=-1)
+            if left_b < 0 or right_b <= left_b:
+                continue
+            for m in matches:
+                found_buttons += 1
+                s, e = m.start(), m.end()
+                if s - 1 <= left_b or e >= right_b or line[s - 1] != " " or line[e] != " ":
+                    errors.append(f"[{port}/{flow}] row {r_idx}: mono button {m.group(0)!r} missing 1-cell padding")
+        if found_buttons == 0:
+            errors.append(f"[{port}/{flow}] expected canonical ' [ Label ] ' button controls")
+        return
+
+    found_row = _find_modal_button_row(lines, bg_grid)
+    if found_row is None:
+        return
+    r_idx, left_b, right_b, modal_bg = found_row
+    line = lines[r_idx]
+    bg_row = bg_grid[r_idx]
+    spans = []
+    c = left_b + 1
+    end_c = min(right_b, len(line), len(bg_row))
+    while c < end_c:
+        if bg_row[c] != modal_bg:
+            s = c
+            bval = bg_row[c]
+            while c < end_c and bg_row[c] == bval:
+                c += 1
+            seg = line[s:c]
+            if seg.strip():
+                spans.append((s, c, seg))
+        else:
+            c += 1
+    if not spans:
+        errors.append(f"[{port}/{flow}] expected colored modal button controls on row {r_idx}")
+        return
+    prev_end = None
+    for s, e, seg in spans:
+        if "[" in seg or "]" in seg:
+            errors.append(f"[{port}/{flow}] row {r_idx}: color button {seg!r} must not use [ ] brackets")
+        if len(seg) < 3 or seg[0] != " " or seg[-1] != " ":
+            errors.append(f"[{port}/{flow}] row {r_idx}: color button {seg!r} missing 1-cell padding")
+        if prev_end is not None and (s - prev_end) < 2:
+            errors.append(f"[{port}/{flow}] row {r_idx}: button {seg!r} lacks >=2 gap cells")
+        prev_end = e
 
 
 def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None:
     text = "\n".join(lines)
     row0 = lines[0] if lines else ""
+    is_mono = (port == "vt100")
 
     def need(sub: str, desc: str = "") -> None:
         if sub not in text:
@@ -145,11 +203,20 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
                 "peers", "edit_peer", "bans", "kick", "terminate", "ban", "exit",
                 "settings_theme", "terminal_help", "files",
                 "yapp_upload", "yapp_download", "about"):
+        # Inspect modal top border rows (exclude row 0 menu bar)
+        top_border_ok = any((" X " in ln) for ln in lines[1:])
+        has_mono_x = ("[X]" in text)
         if port.startswith("picocalc"):
-            if "[X]" in text:
+            if has_mono_x:
                 errors.append(f"[{port}/{flow}] forbidden '[X]' close button on mouseless PicoCalc modal")
+        elif is_mono:
+            if not has_mono_x:
+                errors.append(f"[{port}/{flow}] missing monochrome modal close button '[X]'")
         else:
-            need("[X]", "modal close button [X]")
+            if has_mono_x:
+                errors.append(f"[{port}/{flow}] forbidden bracketed '[X]' close button on color TUI modal")
+            if not top_border_ok:
+                errors.append(f"[{port}/{flow}] missing modal close button ' X '")
     elif flow in ("main", "terminal"):
         if "[X]" in text:
             errors.append(f"[{port}/{flow}] unexpected '[X]' close button outside modal")
@@ -157,6 +224,8 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
     if flow == "main":
         if "Node" not in row0:
             errors.append(f"[{port}/main] Row 1 missing 'Node' menu bar: {row0!r}")
+        if "F9:Terminal" not in row0 or "F10:Menu" not in row0:
+            errors.append(f"[{port}/main] Row 1 missing 'F9:Terminal'/'F10:Menu' hint: {row0!r}")
         need("Interfaces")
         need("Last 5")
         need("Active Connections")
@@ -199,6 +268,7 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         need("Review")
     elif flow == "about":
         need("About OYK")
+        need("Radio Protocols:")
         if "GPL-3.0 or later" not in text and "GPL-3.0-or-later" not in text:
             errors.append(f"[{port}/{flow}] missing GPL-3.0 license notice")
         need(".-------------.", "ASCII logo top")
@@ -241,12 +311,14 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
                 and not (port.startswith("picocalc") and ("7:Thm" in text or "7:Theme" in text))):
             errors.append(f"[{port}/{flow}] missing canonical Theme tab")
         need("Preview")
-        need("Lt/Rt:Theme")
+        need("Lt/Rt:")
     elif flow == "terminal":
-        need("LOCAL TERMINAL")
-        need("[EOL:", "EOL indicator")
+        if "Node" not in row0 or "F9:Console" not in row0 or "F10:Menu" not in row0:
+            errors.append(f"[{port}/terminal] Row 1 missing unified terminal menu bar: {row0!r}")
         need("Ctrl-A Z:Help", "Ctrl-A Help hint")
-        need("Tab/F9", "Tab/F9 Console hint")
+        need("Echo:", "Echo status indicator")
+        if ("| CR" not in text and "| LF" not in text and "| CRLF" not in text):
+            errors.append(f"[{port}/terminal] missing EOL indicator ('| CR'/'| LF'/'| CRLF')")
         if "Terminal Output" in text:
             errors.append(f"[{port}/terminal] forbidden inner 'Terminal Output' box label")
     elif flow == "terminal_help":

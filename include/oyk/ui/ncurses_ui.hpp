@@ -29,7 +29,7 @@ private:
     struct TermState;
 
     void draw_screen(const node::NodeSnapshot& snap);
-    void draw_menu_bar(int cols);
+    void draw_menu_bar(int cols, bool menu_open = false, bool in_terminal = false);
     void draw_header(const node::NodeSnapshot& snap, int y, int cols);
     void draw_interfaces_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);
     void draw_new_callsigns_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);

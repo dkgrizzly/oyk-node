@@ -181,11 +181,15 @@ static inline int oyk_run_shared_port_parity_tests(OykPortableNode* node,
     {
         OykTermWrapSpan spans[4];
         int sc = oyk_term_wrap_line("HELLO PACKET NODE CROSS PORT TEST", 33, 15, spans, 4);
+        char tr[64];
+        oyk_term_format_status_right(1, OYK_FIXTURE_LOCAL_BBS, 1, "CR", tr, sizeof(tr));
         oyk_parity_record(logf, &fails,
                           oyk_term_decode_ctrl_a_cmd('?') == OYK_TCMD_HELP &&
                           oyk_term_help_count() >= 10 && sc >= 2 &&
-                          strstr(oyk_term_hotkey_bar_text(1, 0), "Ctrl-A Z:Help") != NULL &&
-                          strstr(oyk_term_hotkey_bar_text(1, 0), "Tab/F9") != NULL &&
+                          strcmp(oyk_term_hotkey_bar_text(1, 0), "Ctrl-A Z:Help") == 0 &&
+                          strcmp(oyk_term_hotkey_bar_text(0, 0), "Ctrl-A Z:Help") == 0 &&
+                          strstr(tr, "Connected (" OYK_FIXTURE_LOCAL_BBS ")") != NULL &&
+                          strstr(tr, "Echo:ON | CR") != NULL &&
                           strcmp(oyk_gui_screen_title(OYK_SCR_TERM_HELP), "Terminal Hotkey Help") == 0,
                           "parity_term_hotkeys_and_wrap");
     }

@@ -66,7 +66,7 @@ static int g_mtcp_active = 0;
 static volatile int g_break_flag = 0;
 static int g_axudp_iface_idx = -1;
 static oyk_u16 g_axudp_port = 10093;
-static char g_status_line[78] = "Ready. Press Ctrl-N to open the Node menu.";
+static char g_status_line[78] = OYK_STATUS_TEXT_READY;
 
 /* Rig control state (Hamlib rigctl TCP + RadioFoundry UDP 4191) */
 static OykRigStatus g_rig_status;
@@ -399,7 +399,7 @@ static oyk_u8 dos_tui_style_attr(const DosTuiCtx* dc, int style) {
         case OYK_TUI_STYLE_DLG_SEL:    return t.dlg_sel;
         case OYK_TUI_STYLE_DLG_INPUT:  return t.dlg_inp;
         case OYK_TUI_STYLE_DLG_BAR:    return t.menu_bg;
-        case OYK_TUI_STYLE_CLOSE_BTN:  return t.dlg_bdr;
+        case OYK_TUI_STYLE_CLOSE_BTN:  return dos_vid_attr(g_vid, 0x4FU, 0x70U);
         default:                       return t.norm;
     }
 }
@@ -436,6 +436,7 @@ static void dos_tb_present(void* /*ctx*/) {
 }
 
 static void dos_init_tui_backend(const OykConfig* cfg, DosTuiCtx* dc, OykTuiBackend* b) {
+    memset(b, 0, sizeof(*b));
     resolve_dos_theme_attrs(cfg ? cfg : (g_dos_theme_preview_cfg ? g_dos_theme_preview_cfg : &g_node.config()), &dc->ta);
     b->ctx        = dc;
     b->get_size   = dos_tb_get_size;
@@ -445,9 +446,10 @@ static void dos_init_tui_backend(const OykConfig* cfg, DosTuiCtx* dc, OykTuiBack
     b->put_hdiv   = dos_tb_put_hdiv;
     b->put_shadow = dos_tb_put_shadow;
     b->present    = dos_tb_present;
+    b->is_monochrome = (g_vid && !g_vid->is_color) ? 1 : 0;
 }
 
-static void draw_dos_console_to_back() {
+static void draw_dos_console_to_back(int menu_open = 0) {
     if (!g_vid) return;
     char line[140];
     char call_s[16];
@@ -470,7 +472,7 @@ static void draw_dos_console_to_back() {
     tb.clear(tb.ctx, OYK_TUI_STYLE_BG);
 
     /* Row 0: Top Menu Bar */
-    oyk_tui_draw_menu_bar(&tb, lay.cols, dos_local_term_is_active(), NULL);
+    oyk_tui_draw_menu_bar_ex(&tb, lay.cols, dos_local_term_is_active(), menu_open, NULL);
 
     /* Row 1: Header banner with full/compact Incoming pill */
 #ifdef OYK_DOS_GFX_BUILD
@@ -1090,8 +1092,10 @@ static int confirm_dos_exit() {
                          "(No active connections)", w - 6);
             }
 
-            vid_puts(top + 5, left + 13, (focus == 0) ? sel_at : btn_at, "[ Yes / Exit ]", 14);
-            vid_puts(top + 5, left + 30, (focus == 1) ? sel_at : btn_at, "[ No / Cancel ]", 15);
+            vid_puts(top + 5, left + 13, (focus == 0) ? sel_at : btn_at,
+                     tb.is_monochrome ? "[ Yes / Exit ]" : "  Yes / Exit  ", 14);
+            vid_puts(top + 5, left + 30, (focus == 1) ? sel_at : btn_at,
+                     tb.is_monochrome ? "[ No / Cancel ]" : "  No / Cancel  ", 15);
             oyk_tui_draw_modal_footer(&tb, &mr, NULL,
                                       "Left/Right/Tab:Select   Enter:OK   Y/N/Esc");
             vid_flush();
@@ -1574,27 +1578,8 @@ static void render_dos_terminal_body(const char* input_buf) {
     if (g_dterm_scroll < 0) g_dterm_scroll = 0;
     int first_vis = max_scroll - g_dterm_scroll;
 
-    char hdr[140];
-    const char* eol_lbl = oyk_term_eol_label(&g_dterm_eol);
-    if (g_dterm_connected) {
-        char cs[16];
-        oyk_format_callsign(&g_dterm_remote, cs, sizeof(cs));
-        if (g_dterm_scroll > 0) {
-            sprintf(hdr, " LOCAL TERMINAL | CONNECTED: %-10s (%s) [EOL:%s] [UP %d]",
-                    cs, g_dterm_is_local ? "LOCAL" : "YAPP", eol_lbl, g_dterm_scroll);
-        } else {
-            sprintf(hdr, " LOCAL TERMINAL | CONNECTED: %-10s (%s) [EOL:%s]",
-                    cs, g_dterm_is_local ? "LOCAL - YAPP disabled" : "YAPP ready", eol_lbl);
-        }
-    } else if (g_dterm_connecting) {
-        char cs[16];
-        oyk_format_callsign(&g_dterm_remote, cs, sizeof(cs));
-        sprintf(hdr, " LOCAL TERMINAL | CONNECTING: %-10s... [EOL:%s]", cs, eol_lbl);
-    } else {
-        sprintf(hdr, " LOCAL TERMINAL | DISCONNECTED [EOL:%s] (Ctrl-A Z:Help | F2:Conn | Tab/F9:Cons)",
-                eol_lbl);
-    }
-    vid_puts(tlay.header_row, 0, ta.top_hdr, hdr, tlay.cols);
+    /* Row 0: Unified TUI Menu Bar */
+    oyk_tui_draw_menu_bar_ex(&tb, tlay.cols, 1, 0, NULL);
 
     for (int r = 0; r < inner_h; ++r) {
         dos_vid_hline(g_vid, tlay.body_top + r, 0, tlay.cols, ta.norm, ' ');
@@ -1622,15 +1607,24 @@ static void render_dos_terminal_body(const char* input_buf) {
         }
     }
 
-    char bar[140];
-    if (!g_dterm_ctrl_a && g_dterm_yapp.state != OYK_YAPP_IDLE && g_dterm_yapp.status[0]) {
-        sprintf(bar, " %.56s (%lu/%lu B)", g_dterm_yapp.status,
-                static_cast<unsigned long>(g_dterm_yapp.bytes_transferred),
-                static_cast<unsigned long>(g_dterm_yapp.total_bytes));
-    } else {
-        sprintf(bar, " %s", oyk_term_hotkey_bar_text(1, g_dterm_ctrl_a));
+    {
+        char cs[16];
+        char yapp_ov[96];
+        cs[0] = '\0';
+        yapp_ov[0] = '\0';
+        if (g_dterm_connected || g_dterm_connecting) {
+            oyk_format_callsign(&g_dterm_remote, cs, sizeof(cs));
+        }
+        if (!g_dterm_ctrl_a && g_dterm_yapp.state != OYK_YAPP_IDLE && g_dterm_yapp.status[0]) {
+            sprintf(yapp_ov, "%.56s (%lu/%lu B)", g_dterm_yapp.status,
+                    static_cast<unsigned long>(g_dterm_yapp.bytes_transferred),
+                    static_cast<unsigned long>(g_dterm_yapp.total_bytes));
+        }
+        oyk_tui_draw_term_status_bar(&tb, tlay.hotkey_row, tlay.cols,
+                                     g_dterm_connected, cs, 1,
+                                     oyk_term_eol_label(&g_dterm_eol), g_dterm_ctrl_a,
+                                     yapp_ov[0] ? yapp_ov : NULL);
     }
-    vid_puts(tlay.hotkey_row, 0, ta.menu_bg, bar, tlay.cols);
 
     int in_avail = (tlay.cols > 3) ? (tlay.cols - 3) : 1;
     size_t in_start = 0;
@@ -1971,7 +1965,7 @@ static void run_dos_local_terminal() {
     }
 
     if (g_dterm_connected || g_dterm_connecting) {
-        strcpy(g_status_line, "Operator Console (Terminal active in background; Tab/F9 to return).");
+        strcpy(g_status_line, "Operator Console (Local Terminal active in background).");
     } else {
         strcpy(g_status_line, "Returned to Operator Console.");
     }
@@ -4649,7 +4643,7 @@ static void open_dos_node_menu(int* running) {
         g_node.tick();
         if (dirty) {
             dirty = 0;
-            draw_dos_console_to_back();
+            draw_dos_console_to_back(1);
             DosTuiCtx dc;
             OykTuiBackend tb;
             dos_init_tui_backend(NULL, &dc, &tb);
@@ -5004,11 +4998,11 @@ int main(int argc, char* argv[]) {
         g_gfx_scroll_tmp = new oyk_u16[static_cast<size_t>(g_gfx->cells)];
         dos_vid_init_sim_sized(g_vid, 0, g_gfx->cols, g_gfx->rows, g_gfx_vram);
         if (g_gfx->mode == OYK_GFX_MODE_VBE24 || g_gfx->mode == OYK_GFX_MODE_VBE16 || g_gfx->mode == OYK_GFX_MODE_VBE8) {
-            sprintf(g_status_line, "GFX:%s (%s) | Press Ctrl-N for Node menu.",
+            sprintf(g_status_line, "GFX:%s (%s)",
                     dos_gfx_mode_name(g_gfx->mode),
                     g_gfx->extmem.available() ? g_gfx->extmem.backend_name() : "CONV");
         } else {
-            sprintf(g_status_line, "GFX:%s (16-col) | Press Ctrl-N for Node menu.",
+            sprintf(g_status_line, "GFX:%s (16-col)",
                     dos_gfx_mode_name(g_gfx->mode));
         }
         oyk_dos_mouse_init(&g_mouse, 1, g_gfx->width, g_gfx->height, g_gfx->char_w, g_gfx->char_h);

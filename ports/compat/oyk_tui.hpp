@@ -83,6 +83,7 @@ struct OykTuiBackend {
     void (*put_hdiv)(void* ctx, int row, int left, int w, int style);
     void (*put_shadow)(void* ctx, int top, int left, int h, int w);
     void (*present)(void* ctx);
+    int  is_monochrome; /* 0 = color TUI (no brackets on colored controls), 1 = plain/VT100 mono ([...]) */
 };
 
 struct OykTuiButton {
@@ -115,8 +116,9 @@ int  oyk_tui_close_btn_col(const OykTuiRect* rect);
 int  oyk_tui_hit_close_btn(const OykTuiRect* rect, int row, int col);
 int  oyk_tui_point_in_rect(const OykTuiRect* rect, int row, int col);
 
-/* Canonical button strip helpers (" [ Label ] ", 2-cell modal-fill gaps) */
+/* Canonical button strip helpers ("  Label  " color / " [ Label ] " mono, 2-cell gaps) */
 int  oyk_tui_button_width(const char* label);
+int  oyk_tui_button_width_ex(const char* label, int is_monochrome);
 void oyk_tui_draw_button(const OykTuiBackend* b, int row, int col,
                          const char* label, int focused, int enabled);
 int  oyk_tui_draw_button_row(const OykTuiBackend* b, int row, int start_col, int max_w,
@@ -125,15 +127,24 @@ int  oyk_tui_draw_button_row(const OykTuiBackend* b, int row, int start_col, int
 int  oyk_tui_hit_button_row(int row, int start_col, int max_w,
                             const OykTuiButton* buttons, int count,
                             int click_row, int click_col);
+int  oyk_tui_hit_button_row_ex(int row, int start_col, int max_w,
+                               const OykTuiButton* buttons, int count,
+                               int click_row, int click_col, int is_monochrome);
 
 /* Shared UI Chrome & Widgets */
 void oyk_tui_draw_menu_bar(const OykTuiBackend* b, int cols, int term_active, const char* right_hint);
+void oyk_tui_draw_menu_bar_ex(const OykTuiBackend* b, int cols, int term_active,
+                              int menu_open, const char* right_hint);
 void oyk_tui_draw_status_banner(const OykTuiBackend* b, int cols, const char* left_text,
                                 int incoming_allow, int compact_pill);
 void oyk_tui_draw_status_bar(const OykTuiBackend* b, int row, int cols, const char* text);
 void oyk_tui_draw_status_bar_ex(const OykTuiBackend* b, int row, int cols,
                                 int status_level, const char* status_text,
                                 int incoming_allow, int compact_pill);
+void oyk_tui_draw_term_status_bar(const OykTuiBackend* b, int row, int cols,
+                                  int connected, const char* remote_call,
+                                  int echo_on, const char* eol_label,
+                                  int ctrl_a_pending, const char* override_left);
 void oyk_tui_draw_modal(const OykTuiBackend* b, const OykTuiRect* rect,
                         const char* title, int with_close_btn);
 void oyk_tui_draw_tabs(const OykTuiBackend* b, int row, int left, int inner_w,

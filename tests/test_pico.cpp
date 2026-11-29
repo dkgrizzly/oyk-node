@@ -494,8 +494,8 @@ static void test_pico_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "b"), 3);
     assert(con->view_mode() == PICO_VIEW_LOCAL_TERM);
-    assert(strstr(cap->buf, "LOCAL TERMINAL") != NULL);
-    assert(strstr(cap->buf, "[EOL:CR]") != NULL);
+    assert(strstr(cap->buf, "F9:Console") != NULL);
+    assert(strstr(cap->buf, "Echo:ON | CR") != NULL);
     assert(strstr(cap->buf, "Ctrl-A Z:Help") != NULL);
     assert(strstr(cap->buf, "Packet BBS") != NULL);
     assert(strstr(cap->buf, "de " OYK_FIXTURE_LOCAL_BBS) != NULL);
@@ -510,13 +510,13 @@ static void test_pico_ui_flows_and_captures() {
     assert(con->view_mode() == PICO_VIEW_LOCAL_TERM);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
-    assert(strstr(cap->buf, "[EOL:CR*]") != NULL);
+    assert(strstr(cap->buf, "| CR*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:LF*]") != NULL);
+    assert(strstr(cap->buf, "| LF*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:CRLF*]") != NULL);
+    assert(strstr(cap->buf, "| CRLF*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:CR]") != NULL);
+    assert(strstr(cap->buf, "| CR") != NULL);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "t"), 2);
     assert(strstr(cap->buf, "Chat") != NULL);
@@ -617,11 +617,11 @@ static void test_pico_ui_flows_and_captures() {
     con->feed_input(x10_rclick, 6);
     assert(con->view_mode() == PICO_VIEW_CONSOLE);
 
-    /* Open Settings, verify [X] rendered, and close via SGR click on [X] (row 3, col 74 1-based) */
+    /* Open Settings, verify X close button rendered, and close via SGR click on close button (row 3, col 74 1-based) */
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);
     assert(con->view_mode() == PICO_VIEW_SETTINGS);
-    assert(strstr(cap->buf, "[X]") != NULL);
+    assert(strstr(cap->buf, " X ") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;74;3M"), 10);
     assert(con->view_mode() == PICO_VIEW_CONSOLE);
 

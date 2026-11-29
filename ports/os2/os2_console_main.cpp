@@ -148,11 +148,10 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
         OykTuiTermLayout tl;
         oyk_tui_compute_term_layout(rows, cols, &tl);
         bk->clear(bk->ctx, OYK_TUI_STYLE_BG);
-        oyk_tui_draw_menu_bar(bk, cols, 1, "Tab/F9:Console");
+        oyk_tui_draw_menu_bar_ex(bk, cols, 1, 0, NULL);
         bk->put_text(bk->ctx, tl.body_top, 1, cols - 2, OYK_TUI_STYLE_NORMAL,
                      "OS/2 Local Packet Terminal Ready");
-        oyk_tui_draw_status_bar(bk, tl.hotkey_row, cols,
-                                "Ctrl-A Z:Help | Tab/F9:Console | [EOL:LF] [Echo:ON]");
+        oyk_tui_draw_term_status_bar(bk, tl.hotkey_row, cols, 0, "", 1, "LF", 0, NULL);
         bk->put_text(bk->ctx, tl.input_row, 1, cols - 2, OYK_TUI_STYLE_DLG_INPUT, "> ");
         if (screen_id == OYK_SCR_TERM_HELP) {
             oyk_tui_draw_term_help_modal(bk, rows, cols);
@@ -164,7 +163,7 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
     OykTuiConsoleLayout cl;
     oyk_tui_compute_console_layout(rows, cols, &cl);
     bk->clear(bk->ctx, OYK_TUI_STYLE_BG);
-    oyk_tui_draw_menu_bar(bk, cols, 0, "Tab/F9:Term  Ctrl-N:Menu");
+    oyk_tui_draw_menu_bar_ex(bk, cols, 0, (screen_id == OYK_SCR_MENU) ? 1 : 0, NULL);
     {
         char hdr[96];
         oyk_gui_format_console_header(call_s, alias_s, node->uptime_seconds(),
@@ -189,7 +188,7 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
     bk->put_text(bk->ctx, cl.log_box.top, cl.log_box.left + 2, 21, OYK_TUI_STYLE_TITLE,
                  " Node Activity Log ");
     oyk_tui_draw_status_bar_ex(bk, cl.status_row, cols, OYK_STATUS_READY,
-                               "Ready.  Ctrl-N:Menu  Tab/F9:Term",
+                               OYK_STATUS_TEXT_READY,
                                node->accept_incoming(), 0);
 
     if (screen_id == OYK_SCR_MENU) {

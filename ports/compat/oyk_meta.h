@@ -39,12 +39,12 @@
 #define OYK_ABOUT_STD_ANDROID   "Implemented in modular Kotlin & C++20."
 
 #define OYK_ABOUT_MODULES       "Modules: Node, BBS, CHAT, Terminal"
-#define OYK_ABOUT_RADIO_STD     "Radio / Transport Protocols: AX.25, KISS, AXUDP, AXIP, Telnet"
-#define OYK_ABOUT_RADIO_LORA    "Radio / Transport Protocols: AX.25, KISS, LoRa, AXUDP, AXIP, Telnet"
+#define OYK_ABOUT_RADIO_STD     "Radio Protocols: AX.25, KISS, AXUDP, AXIP, Telnet"
+#define OYK_ABOUT_RADIO_LORA    "Radio Protocols: AX.25, KISS, LoRa, AXUDP, AXIP, Telnet"
 #define OYK_ABOUT_DATA_PROTO    "Data Protocols: YAPP"
 #define OYK_ABOUT_GW_ALL        "Gateway Protocols: PPP, USB-NCM"
 #define OYK_ABOUT_GW_PPP        "Gateway Protocols: PPP"
-#define OYK_ABOUT_GW_NONE       "Gateway Protocols: None"
+#define OYK_ABOUT_GW_NONE       ""
 
 #define OYK_ABOUT_COPYRIGHT     "Copyright (C) 2026 KR4OYK - David Kuder"
 #define OYK_ABOUT_LICENSE       "Licensed for redistribution under GPL-3.0 or later."

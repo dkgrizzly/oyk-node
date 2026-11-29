@@ -351,8 +351,9 @@ OYK_NOINLINE void OykVtConsole::draw_box(int row, int col, int h, int w, const c
 
     if (with_close && w >= 12) {
         int close_col = col + w - 5;
-        const char* csgr = (term_type_ >= OYK_VT_TERM_VT220) ? "\033[1;91m" : "\033[7m";
-        sprintf(line, "\033[%d;%dH%s[X]\033[0m", row, close_col, csgr);
+        const char* csgr = (term_type_ >= OYK_VT_TERM_VT220) ? "\033[1;37;41m" : "\033[7m";
+        const char* clbl = (term_type_ >= OYK_VT_TERM_VT220) ? " X " : "[X]";
+        sprintf(line, "\033[%d;%dH%s%s\033[0m", row, close_col, csgr, clbl);
         write_str(line);
     }
 
@@ -485,6 +486,7 @@ OykTuiBackend OykVtConsole::make_tui_backend() {
     b.put_box = OykVtConsole::tui_put_box_cb;
     b.put_hdiv = OykVtConsole::tui_put_hdiv_cb;
     b.put_shadow = OykVtConsole::tui_put_shadow_cb;
+    b.is_monochrome = is_monochrome_theme_mode();
     return b;
 }
 
@@ -575,15 +577,10 @@ OYK_NOINLINE void OykVtConsole::render_console() {
     const int ncols = lay.cols;
 
     write_str("\033[H\033[2J");
-    int hint_col = ncols - 34;
-    if (hint_col < 9) hint_col = 9;
-    sprintf(render_scratch_, "%s%-*s\033[0m\033[1;2H%s Node \033[0m\033[1;%dH%s %-21s  [%9s]\033[0m",
-            sgr_menubar(), ncols, "",
-            sgr_menusel(),
-            hint_col, sgr_menubar(),
-            lterm_sid_ ? "Tab/F9:Term(ACTIVE)" : "Tab/F9:Term | Ctrl-N",
-            term_type_label());
-    write_str(render_scratch_);
+    {
+        OykTuiBackend mb = make_tui_backend();
+        oyk_tui_draw_menu_bar_ex(&mb, ncols, 0, (view_ == OYK_VT_VIEW_MENU) ? 1 : 0, NULL);
+    }
 
     if (al_s[0]) {
         sprintf(tmp1_, " %s: %s (%s) | Up:%lus | C:%d%s%s",
@@ -947,14 +944,13 @@ OYK_NOINLINE void OykVtConsole::render_settings() {
     const int left = mr.left + 1;
     draw_box(top, left, mr.h, mr.w, "Node Settings", 1, modal_close_btn());
     draw_shadow(top, left, mr.h, mr.w);
-    sprintf(render_scratch_, "\033[%d;%dH", top + 1, left + 2);
-    write_str(render_scratch_);
-    for (int t = 0; t < ntabs; ++t) {
-        const char* ttl = oyk_gui_settings_tab_title_ex(t, ops_.enable_printer, 1, 1);
-        sprintf(render_scratch_, "%s %s \033[0m%s",
-                (t == settings_tab_) ? sgr_menusel() : sgr_menubar(),
-                ttl, (t + 1 < ntabs) ? " " : "");
-        write_str(render_scratch_);
+    {
+        OykTuiBackend tb = make_tui_backend();
+        const char* tab_titles[8];
+        for (int t = 0; t < ntabs && t < 8; ++t) {
+            tab_titles[t] = oyk_gui_settings_tab_title_ex(t, ops_.enable_printer, 1, 1);
+        }
+        oyk_tui_draw_tabs(&tb, mr.top + 1, mr.left + 1, mr.w - 2, tab_titles, ntabs, settings_tab_);
     }
     draw_hdiv(top + 2, left, mr.w);
 
@@ -1274,17 +1270,10 @@ OYK_NOINLINE void OykVtConsole::render_local_term() {
     int first_vis = max_scroll - lterm_scroll_;
 
     write_str("\033[H\033[2J");
-    if (lterm_scroll_ > 0) {
-        sprintf(tmp1_, " LOCAL TERMINAL | %s [EOL:%s] [UP %d] | Tab:Console",
-                lterm_sid_ ? "CONNECTED" : "DISCONNECTED",
-                oyk_term_eol_label(&lterm_eol_), lterm_scroll_);
-    } else {
-        sprintf(tmp1_, " LOCAL TERMINAL | %s [EOL:%s] | Ctrl-A Z:Help  Tab/F9:Console",
-                lterm_sid_ ? "CONNECTED" : "DISCONNECTED",
-                oyk_term_eol_label(&lterm_eol_));
+    {
+        OykTuiBackend tb = make_tui_backend();
+        oyk_tui_draw_menu_bar_ex(&tb, ncols, 1, (view_ == OYK_VT_VIEW_MENU) ? 1 : 0, NULL);
     }
-    sprintf(render_scratch_, "\033[%d;1H%s%-*.*s\033[0m", tlay.header_row + 1, sgr_header(), ncols, ncols, tmp1_);
-    write_str(render_scratch_);
 
     int vis_idx = 0;
     int out_row = 0;
@@ -1306,10 +1295,22 @@ OYK_NOINLINE void OykVtConsole::render_local_term() {
             ++vis_idx;
         }
     }
-    const char* hk_bar = oyk_term_hotkey_bar_text(1, lterm_ctrl_a_);
-    sprintf(render_scratch_, "\033[%d;1H%s %-*.*s \033[0m",
-            tlay.hotkey_row + 1, sgr_menubar(), ncols - 2, ncols - 2, hk_bar);
-    write_str(render_scratch_);
+    {
+        OykTuiBackend tb = make_tui_backend();
+        tmp2_[0] = '\0';
+        if (lterm_sid_ != 0 && node_) {
+            for (int si = 0; si < node_->max_sessions(); ++si) {
+                const OykSession& s = node_->session_slot(si);
+                if (s.state == OYK_SESS_CONNECTED && s.id == lterm_sid_) {
+                    oyk_format_callsign(&s.remote_call, tmp2_, 16U);
+                    break;
+                }
+            }
+        }
+        oyk_tui_draw_term_status_bar(&tb, tlay.hotkey_row, ncols,
+                                     (lterm_sid_ != 0) ? 1 : 0, tmp2_, 1,
+                                     oyk_term_eol_label(&lterm_eol_), lterm_ctrl_a_, NULL);
+    }
     int in_avail = (ncols > 3) ? (ncols - 3) : 1;
     size_t in_start = 0;
     int cur_col = 0;
@@ -2406,7 +2407,7 @@ OYK_NOINLINE void OykVtConsole::handle_mouse_event(int row1, int col1, int kind)
             btns[1].label = "Discard"; btns[1].enabled = 1;
             btns[2].label = "Review Peers"; btns[2].enabled = 1;
             btns[3].label = "Cancel"; btns[3].enabled = 1;
-            int hit = oyk_tui_hit_button_row(mr.top + 11, mr.left + 2, mr.w - 4, btns, 4, r0, c0);
+            int hit = oyk_tui_hit_button_row_ex(mr.top + 11, mr.left + 2, mr.w - 4, btns, 4, r0, c0, is_monochrome_theme_mode());
             if (hit == 0) handle_key_code('s');
             else if (hit == 1) handle_key_code('d');
             else if (hit == 2) handle_key_code('r');
@@ -2415,7 +2416,7 @@ OYK_NOINLINE void OykVtConsole::handle_mouse_event(int row1, int col1, int kind)
             OykTuiButton btns[2];
             btns[0].label = ops_.reboot_btn_label ? ops_.reboot_btn_label : "Reboot"; btns[0].enabled = 1;
             btns[1].label = "Cancel"; btns[1].enabled = 1;
-            int hit = oyk_tui_hit_button_row(mr.top + 10, mr.left + 2, mr.w - 4, btns, 2, r0, c0);
+            int hit = oyk_tui_hit_button_row_ex(mr.top + 10, mr.left + 2, mr.w - 4, btns, 2, r0, c0, is_monochrome_theme_mode());
             if (hit == 0) handle_key_code('y');
             else if (hit == 1) handle_key_code(OYK_VTK_ESC);
         }

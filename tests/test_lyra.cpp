@@ -718,7 +718,7 @@ static void test_lyra_standalone_ui_parity() {
     con->tick(700UL);
 
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);
-    assert(strstr(cap->buf, "[X]") != NULL);
+    assert(strstr(cap->buf, " X ") != NULL);
     lyra_save_ansi("settings", cap, con);
     con->feed_input(reinterpret_cast<const oyk_u8*>("2"), 1);
     lyra_save_ansi("settings_bbs", cap, con);

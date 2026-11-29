@@ -1906,6 +1906,7 @@ static oyk_u8 mock_tui_attr(const DosMockPalette& p, int style) {
         case OYK_TUI_STYLE_STATUS:     return p.stat;
         case OYK_TUI_STYLE_OK:
         case OYK_TUI_STYLE_ALLOW:      return p.ok;
+        case OYK_TUI_STYLE_DENY:       return 0x4FU;
         case OYK_TUI_STYLE_DLG_BORDER: return p.bdr;
         case OYK_TUI_STYLE_DLG_FILL:   return p.fill;
         case OYK_TUI_STYLE_DLG_SEL:    return p.sel;
@@ -1920,9 +1921,18 @@ static void mock_tb_put_text(void* ctx, int row, int col, int max_w, int style, 
     DosMockTuiCtx* mc = static_cast<DosMockTuiCtx*>(ctx);
     if (!mc || !mc->v || max_w <= 0) return;
     oyk_u8 at = mock_tui_attr(mc->p, style);
-    dos_vid_puts(mc->v, row, col, at, text ? text : "", max_w);
-    if (mc->g && style == OYK_TUI_STYLE_CLOSE_BTN) {
-        dos_gfx_set_cell_rgb(mc->g, row, col, 3, 0xFFFFFFUL, 0xCC2222UL);
+    const char* s = text ? text : "";
+    dos_vid_puts(mc->v, row, col, at, s, max_w);
+    if (mc->g) {
+        int len = static_cast<int>(strlen(s));
+        if (len > max_w) len = max_w;
+        if (style == OYK_TUI_STYLE_CLOSE_BTN && len > 0) {
+            dos_gfx_set_cell_rgb(mc->g, row, col, len, 0xFFFFFFUL, 0xCC2222UL);
+        } else if (style == OYK_TUI_STYLE_ALLOW && len > 0) {
+            dos_gfx_set_cell_rgb(mc->g, row, col, len, 0xFFFFFFUL, 0x168022UL);
+        } else if (style == OYK_TUI_STYLE_DENY && len > 0) {
+            dos_gfx_set_cell_rgb(mc->g, row, col, len, 0xFFFFFFUL, 0xCC2222UL);
+        }
     }
 }
 
@@ -1947,19 +1957,30 @@ static void mock_tb_put_shadow(void* ctx, int top, int left, int h, int w) {
     if (mc->g) dos_gfx_add_shadow(mc->g, top, left, h, w);
 }
 
-static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMockPalette& p) {
+static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMockPalette& p,
+                                     int menu_open = 0) {
     if (g) {
         dos_gfx_clear_shadows(g);
         dos_gfx_clear_cell_rgb(g);
     }
+    DosMockTuiCtx mtc;
+    mtc.v = v;
+    mtc.g = g;
+    mtc.p = p;
+    OykTuiBackend mtb;
+    memset(&mtb, 0, sizeof(mtb));
+    mtb.ctx = &mtc;
+    mtb.put_text = mock_tb_put_text;
+    mtb.put_box = mock_tb_put_box;
+    mtb.put_hdiv = mock_tb_put_hdiv;
+    mtb.put_shadow = mock_tb_put_shadow;
+
     OykTuiConsoleLayout lay;
     oyk_tui_compute_console_layout(v->rows, v->cols, &lay);
     const int ncols = lay.cols;
 
     dos_vid_clear(v, p.bg);
-    dos_vid_hline(v, lay.menu_row, 0, ncols, p.mbar, ' ');
-    dos_vid_puts(v, lay.menu_row, 1, p.msel, " Node ", 6);
-    dos_vid_puts(v, lay.menu_row, ncols - 28, p.mbar, "Tab/F9:Term  Ctrl-N:Menu ", 27);
+    oyk_tui_draw_menu_bar_ex(&mtb, ncols, 0, menu_open, NULL);
     dos_vid_hline(v, lay.banner_row, 0, ncols, p.hdr, ' ');
     dos_vid_puts(v, lay.banner_row, 1, p.hdr,
                  "OYK NODE " OYK_FIXTURE_LOCAL_NODE " (" OYK_FIXTURE_LOCAL_ALIAS ") | Up 00:05:12 | Conn: 1",
@@ -1970,20 +1991,22 @@ static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMock
     dos_vid_putc(v, lay.heard_box.top, lay.heard_box.left, p.hdr, OYK_BOX_TT);
     dos_vid_title(v, lay.iface_box.top, lay.iface_box.left + 2, 24, p.hdr, "Radio Interfaces");
     dos_vid_puts(v, lay.iface_box.top + 1, lay.iface_box.left + 1, p.lhdr,
-                 "Port     Type     Conn Status          RX/TX", lay.iface_box.w - 2);
+                 "Port    Type   Conn Status          RX/TX", lay.iface_box.w - 2);
     dos_vid_puts(v, lay.iface_box.top + 2, lay.iface_box.left + 1, p.bg,
-                 "axudp0   axudp       1 UP 0.0.0.0:10093 12/8", lay.iface_box.w - 2);
+                 "axudp0  axudp     1 UP 0.0.0.0:10093 12/8", lay.iface_box.w - 2);
     dos_vid_puts(v, lay.iface_box.top + 3, lay.iface_box.left + 1, p.bg,
-                 "kiss0    kiss-ser    0 UP ser0:9600      0/0", lay.iface_box.w - 2);
+                 "kiss0   kiss-s    0 UP ser0:9600      0/0", lay.iface_box.w - 2);
 
-    dos_vid_title(v, lay.heard_box.top, lay.heard_box.left + 2, 26, p.hdr, "Last 5 New Callsigns Heard");
+    dos_vid_title(v, lay.heard_box.top, lay.heard_box.left + 2, lay.heard_box.w - 4,
+                  p.hdr, "Last 5 New Callsigns Heard");
     dos_vid_puts(v, lay.heard_box.top + 1, lay.heard_box.left + 1, p.lhdr,
                  "#  Callsign  Port   Heard", lay.heard_box.w - 2);
     dos_vid_puts(v, lay.heard_box.top + 2, lay.heard_box.left + 1, p.bg,
                  "1  " OYK_FIXTURE_REMOTE_TERM "  axudp0 20:40:01", lay.heard_box.w - 2);
 
     dos_vid_box(v, lay.conn_box.top, lay.conn_box.left, lay.conn_box.h, lay.conn_box.w, p.hdr, p.bg, 1);
-    dos_vid_title(v, lay.conn_box.top, lay.conn_box.left + 2, 34, p.hdr, "Active Connections (1) | Banned: 0");
+    dos_vid_title(v, lay.conn_box.top, lay.conn_box.left + 2, lay.conn_box.w - 4,
+                  p.hdr, "Active Connections (1) | Banned: 0");
     dos_vid_puts(v, lay.conn_box.top + 1, lay.conn_box.left + 1, p.lhdr,
                  "ID   Callsign  Port     Dir      State      Role / Bridge", lay.conn_box.w - 2);
     dos_vid_puts(v, lay.conn_box.top + 2, lay.conn_box.left + 1, p.bg,
@@ -1996,9 +2019,8 @@ static void dos_render_mock_main_pal(OykDosVideo* v, OykDosGfx* g, const DosMock
     dos_vid_puts(v, lay.log_box.top + 2, lay.log_box.left + 2, p.bg,
                  "[20:40:02] [INFO] Inbound connection #1 from " OYK_FIXTURE_REMOTE_TERM " on axudp0", lay.log_box.w - 4);
 
-    dos_vid_hline(v, lay.status_row, 0, ncols, p.stat, ' ');
-    dos_vid_puts(v, lay.status_row, 1, p.stat, "Ready.  Ctrl-N:Node Menu  Tab/F9:Terminal", ncols - 22);
-    dos_vid_puts(v, lay.status_row, ncols - 19, p.ok, " [INCOMING: ALLOW] ", 19);
+    oyk_tui_draw_status_bar_ex(&mtb, lay.status_row, ncols, OYK_STATUS_READY,
+                               OYK_STATUS_TEXT_READY, 1, 0);
 }
 
 static void dos_modal_frame(OykDosVideo* v, OykDosGfx* g, const OykTuiRect& mr,
@@ -2011,7 +2033,7 @@ static void dos_modal_frame(OykDosVideo* v, OykDosGfx* g, const OykTuiRect& mr,
         dos_vid_title(v, mr.top, mr.left + 2, cc - (mr.left + 3), bdr, title);
     }
     if (cc >= 0) {
-        dos_vid_puts(v, mr.top, cc, 0x4FU, "[X]", 3);
+        dos_vid_puts(v, mr.top, cc, 0x4FU, " X ", 3);
         if (g) dos_gfx_set_cell_rgb(g, mr.top, cc, 3, 0xFFFFFFUL, 0xCC2222UL);
     }
 }
@@ -2044,7 +2066,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_save_capture_prefixed(prefix, "main", v, g);
 
     /* 1b. Drop-down Node Menu */
-    dos_render_mock_main_pal(v, g, p);
+    dos_render_mock_main_pal(v, g, p, 1);
     mr.top = 1; mr.left = 0; mr.h = 13; mr.w = 34;
     dos_modal_frame(v, g, mr, "", bdr, fill);
     dos_vid_puts(v, 2, 1, p.msel, " [A] Allow Incoming Connections ", 32);
@@ -2063,10 +2085,13 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_save_capture_prefixed(prefix, "menu", v, g);
 
     /* 2. Settings (Node tab) */
+    static const char* const kMockTabs[8] = {
+        "1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig", "7:Prn", "8:Thm"
+    };
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " [1:Node] 2:BBS 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 0);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Callsign       : ", 17); dos_vid_puts(v, mr.top + 3, mr.left + 20, sel, OYK_FIXTURE_LOCAL_NODE, 32);
     dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "Alias          : ", 17); dos_vid_puts(v, mr.top + 4, mr.left + 20, inp, OYK_FIXTURE_LOCAL_ALIAS, 32);
@@ -2085,7 +2110,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node [2:BBS] 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 1);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Packet BBS : [ON]", 40);
     dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "BBS Callsign      : " OYK_FIXTURE_LOCAL_BBS " (" OYK_FIXTURE_LOCAL_BBS_AL ")", 48);
@@ -2099,7 +2124,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS [3:CHAT] 4:Ifaces 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 2);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Multi-User CHAT : [ON]", 40);
     dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "CHAT Callsign          : " OYK_FIXTURE_LOCAL_CHAT " (" OYK_FIXTURE_LOCAL_CHAT_AL ")", 50);
@@ -2113,7 +2138,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS 3:CHAT [4:Ifaces] 5:Peers 6:Rig 7:Prn 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 3);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 1, lhdr, "ID        Type     Endpoint          Policy", mr.w - 2);
     dos_vid_puts(v, mr.top + 4, mr.left + 1, sel,  "axudp0    axudp    127.0.0.1:10093   IN/OUT", mr.w - 2);
@@ -2230,7 +2255,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node  2:BBS  3:CHAT  4:Ifaces  [5:Peers]  6:Rig  7:Prn", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 4);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 1, lhdr, "ID        Callsign   Iface   Endpoint          In/Out", mr.w - 2);
     dos_vid_puts(v, mr.top + 4, mr.left + 1, sel,  "remote0   " OYK_FIXTURE_REMOTE_NODE "   axudp0  12.34.56.78:10093 ON/ON ", mr.w - 2);
@@ -2332,7 +2357,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS 3:CHAT 4:Ifaces 5:Peers 6:Rig 7:Prn [8:Thm]", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 7);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 2, fill, "Theme  : < dark               >", mr.w - 4);
     dos_vid_puts(v, mr.top + 4, mr.left + 2, lhdr, "Role                      Color     Preview", mr.w - 4);
@@ -2364,9 +2389,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     OykTuiTermLayout tlay;
     oyk_tui_compute_term_layout(v->rows, v->cols, &tlay);
     dos_vid_clear(v, p.bg);
-    dos_vid_hline(v, tlay.header_row, 0, tlay.cols, p.hdr, ' ');
-    dos_vid_puts(v, tlay.header_row, 0, p.hdr,
-                 " LOCAL TERMINAL | CONNECTED: " OYK_FIXTURE_LOCAL_BBS " (LOCAL) [EOL:CR]", tlay.cols);
+    oyk_tui_draw_menu_bar_ex(&mtb, tlay.cols, 1, 0, NULL);
     int row_cur = tlay.body_top;
     const char* sample_lines[8] = {
         "*** OYK Local Terminal (Ctrl-A Z:Help  Ctrl-A B:BBS  Ctrl-A T:CHAT)",
@@ -2394,8 +2417,8 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
             dos_vid_puts(v, row_cur++, 1, attr, seg, tlay.cols - 2);
         }
     }
-    dos_vid_hline(v, tlay.hotkey_row, 0, tlay.cols, bar, ' ');
-    dos_vid_puts(v, tlay.hotkey_row, 1, bar, oyk_term_hotkey_bar_text(1, 0), tlay.cols - 2);
+    oyk_tui_draw_term_status_bar(&mtb, tlay.hotkey_row, tlay.cols, 1,
+                                 OYK_FIXTURE_LOCAL_BBS, 1, "CR", 0, NULL);
     dos_vid_hline(v, tlay.input_row, 0, tlay.cols, p.bg, ' ');
     dos_vid_puts(v, tlay.input_row, 0, p.bg, "> ", tlay.cols);
     dos_vid_putc(v, tlay.input_row, 2, p.sel, ' ');
@@ -2453,7 +2476,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS 3:CHAT 4:Ifaces 5:Peers [6:Rig] 7:Prn 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 5);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Rig Control : [OFF]", 40);
     dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "Protocol           : rigctl (127.0.0.1:4532)", 50);
@@ -2466,7 +2489,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_render_mock_main_pal(v, g, p);
     oyk_tui_center_modal(rows, cols, 21, 74, &mr);
     dos_modal_frame(v, g, mr, "Node Settings", bdr, fill);
-    dos_vid_puts(v, mr.top + 1, mr.left + 1, bar, " 1:Node 2:BBS 3:CHAT 4:Ifaces 5:Peers 6:Rig [7:Prn] 8:Thm", mr.w - 2);
+    oyk_tui_draw_tabs(&mtb, mr.top + 1, mr.left + 1, mr.w - 2, kMockTabs, 8, 6);
     dos_vid_hdiv(v, mr.top + 2, mr.left, mr.w, bdr);
     dos_vid_puts(v, mr.top + 3, mr.left + 3, fill, "Enable Line Printer : [OFF]", 40);
     dos_vid_puts(v, mr.top + 4, mr.left + 3, fill, "Protocol            : generic (9600 baud)", 50);

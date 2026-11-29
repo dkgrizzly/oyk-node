@@ -771,7 +771,7 @@ static void test_vt100_console_full_parity() {
     con->set_now_ms(t);
     con->render();
     assert(strstr(cap->buf, "KR4OYK-7") != NULL);
-    assert(strstr(cap->buf, "[INCOMING: ALLOW]") != NULL || strstr(cap->buf, "IN:ALLOW") != NULL);
+    assert(strstr(cap->buf, "INCOMING: ALLOW") != NULL || strstr(cap->buf, "IN:ALLOW") != NULL);
     assert(strstr(cap->buf, "PSRAM:16M") != NULL);
     assert(strstr(cap->buf, "USBH:-") != NULL);
 
@@ -922,7 +922,7 @@ static void test_vt100_console_full_parity() {
     con->tick(t += 200UL);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
     assert(con->has_active_terminal() == 1);
-    assert(strstr(cap->buf, "Tab/F9:Term(ACTIVE)") != NULL);
+    assert(strstr(cap->buf, "F9:Terminal") != NULL);
 
     /* Misplaced QSPI Flash on CS0 triggers warning banner + startup flag; CS1 flash clears warning */
     tinytmux_psram_set_sim_chips(NULL, 0, 0, 0, NULL, 0, 0, 0);
@@ -1195,7 +1195,7 @@ static void test_terminal_inquiry_and_ui_modals() {
     assert(con->term_type() == TMUX_TERM_VT220);
     assert(strcmp(con->term_type_label(), "VT220") == 0);
     assert(strstr(cap->buf, "\033[?25l") != NULL);
-    assert(strstr(cap->buf, "VT220") != NULL);
+    assert(strstr(cap->buf, "F9:Terminal") != NULL);
 
     /* 3. VT340 DA1 reply with param 22 enables ANSI colors & dynamic dark theme SGRs */
     cap->len = 0; cap->buf[0] = '\0';
@@ -1260,7 +1260,7 @@ static void test_terminal_inquiry_and_ui_modals() {
     assert(strstr(cap->buf, "axudp1") != NULL);
     assert(strstr(cap->buf, "0.0.0.0") != NULL);
     assert(strstr(cap->buf, "10093") != NULL);
-    assert(strstr(cap->buf, "[  Save  ]") != NULL);
+    assert(strstr(cap->buf, "  Save  ") != NULL);
     /* Move to Interface ID (field 1), test conflicting ID rejection and same-ID acceptance */
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b[B"), 3);
     const char* dup_id = node->iface(0).cfg.id;
@@ -1572,14 +1572,14 @@ static void test_tinytmux_ui_flows_and_captures() {
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "b"), 3);
     assert(con->view_mode() == TMUX_VIEW_LOCAL_TERM);
-    assert(strstr(cap->buf, "LOCAL TERMINAL") != NULL);
-    assert(strstr(cap->buf, "[EOL:CR]") != NULL);
+    assert(strstr(cap->buf, "F9:Console") != NULL);
+    assert(strstr(cap->buf, "Echo:ON | CR") != NULL);
     assert(strstr(cap->buf, "Ctrl-A Z:Help") != NULL);
     assert(strstr(cap->buf, "Packet BBS") != NULL);
     assert(strstr(cap->buf, "de " OYK_FIXTURE_LOCAL_BBS) != NULL);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("?\r"), 2);
-    assert(strstr(cap->buf, "[EOL:CR]") != NULL);
+    assert(strstr(cap->buf, "| CR") != NULL);
     tmux_save_capture("terminal", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
@@ -1587,13 +1587,13 @@ static void test_tinytmux_ui_flows_and_captures() {
     tmux_save_capture("terminal_help", con, cap);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
-    assert(strstr(cap->buf, "[EOL:CR*]") != NULL);
+    assert(strstr(cap->buf, "| CR*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:LF*]") != NULL);
+    assert(strstr(cap->buf, "| LF*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:CRLF*]") != NULL);
+    assert(strstr(cap->buf, "| CRLF*") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "e"), 2);
-    assert(strstr(cap->buf, "[EOL:CR]") != NULL);
+    assert(strstr(cap->buf, "| CR") != NULL);
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "t"), 2);
     assert(strstr(cap->buf, "Chat") != NULL);
@@ -1698,11 +1698,11 @@ static void test_tinytmux_ui_flows_and_captures() {
     con->feed_input(x10_rclick, 6); /* X10 right-click closes menu */
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
-    /* Open Settings, verify [X] rendered, and close via SGR click on [X] (row 3, col 74 1-based) */
+    /* Open Settings, verify X close button rendered, and close via SGR click on close button (row 3, col 74 1-based) */
     cap->len = 0; cap->buf[0] = '\0';
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x0es"), 2);
     assert(con->view_mode() == TMUX_VIEW_SETTINGS);
-    assert(strstr(cap->buf, "[X]") != NULL);
+    assert(strstr(cap->buf, " X ") != NULL);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\033[<0;74;3M"), 10);
     assert(con->view_mode() == TMUX_VIEW_CONSOLE);
 
