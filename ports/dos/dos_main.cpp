@@ -4312,7 +4312,7 @@ static void run_dos_kick_ban_picker(int mode) {
             vid_puts(mr.top + 8, mr.left + 12, ca, kb->input, 16);
             if (kb->sel_end > kb->sel_start && kb->sel_end <= 15) {
                 int sl = kb->sel_end - kb->sel_start;
-                vid_puts(mr.top + 8, mr.left + 12 + kb->sel_start, dc.ta.ok,
+                vid_puts(mr.top + 8, mr.left + 12 + kb->sel_start, dc.ta.allow_at,
                          kb->input + kb->sel_start, sl);
             }
 

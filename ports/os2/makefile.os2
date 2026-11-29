@@ -2,24 +2,62 @@
 # Copyright (C) 2026 KR4OYK - David Kuder
 # OpenWatcom C++98 Makefile for OS/2 2.0, Warp 3.0, and Warp 4.0 (32-bit).
 
-CC = wpp386
-RC = wrc
-CFLAGS = -bt=os2 -wx -zq -I..\compat -I.
+!ifndef WATCOM_DIR
+!ifdef %WATCOM
+WATCOM_DIR = $(%WATCOM)
+!else
+WATCOM_DIR = /opt/watcom
+!endif
+!endif
 
-COMPAT_SRCS = ..\compat\oyk_portable.cpp ..\compat\oyk_yapp.cpp ..\compat\oyk_rig.cpp &
-              ..\compat\oyk_printer.cpp ..\compat\oyk_tui.cpp ..\compat\oyk_term.cpp &
-              ..\compat\oyk_gui.cpp ..\compat\oyk_gui_theme.cpp
+CC     = wpp386
+RC     = wrc
+LD     = wlink
+CFLAGS = -bt=os2 -wx -zq -D__OS2__ -I$(WATCOM_DIR)/h -I$(WATCOM_DIR)/h/os2 -I../compat -I.
+
+COMMON_OBJS = os2_net.obj oyk_portable.obj oyk_yapp.obj oyk_rig.obj oyk_printer.obj oyk_tui.obj oyk_term.obj oyk_gui.obj oyk_gui_theme.obj
 
 all: oykos2.exe oykos2pm.exe
 
-oykos2.exe: os2_console_main.cpp os2_net.cpp $(COMPAT_SRCS)
-	$(CC) $(CFLAGS) -D__OS2__ os2_console_main.cpp os2_net.cpp $(COMPAT_SRCS)
-	wlink system os2v2 name oykos2 file os2_console_main,os2_net,oyk_portable,oyk_yapp,oyk_rig,oyk_printer,oyk_tui,oyk_term,oyk_gui,oyk_gui_theme
+os2_console_main.obj: os2_console_main.cpp os2_net.hpp ../compat/oyk_portable.hpp ../compat/oyk_tui.hpp ../compat/oyk_term.hpp ../compat/oyk_gui.hpp
+	$(CC) $(CFLAGS) -fo=$@ os2_console_main.cpp
 
-oykos2pm.exe: os2_pm_main.cpp os2_net.cpp oyk_os2.rc $(COMPAT_SRCS)
-	$(CC) $(CFLAGS) -D__OS2__ os2_pm_main.cpp os2_net.cpp $(COMPAT_SRCS)
-	wlink system os2v2_pm name oykos2pm file os2_pm_main,os2_net,oyk_portable,oyk_yapp,oyk_rig,oyk_printer,oyk_tui,oyk_term,oyk_gui,oyk_gui_theme
-	$(RC) oyk_os2.rc oykos2pm.exe
+os2_pm_main.obj: os2_pm_main.cpp os2_net.hpp resource.h ../compat/oyk_portable.hpp ../compat/oyk_tui.hpp ../compat/oyk_term.hpp ../compat/oyk_gui.hpp
+	$(CC) $(CFLAGS) -fo=$@ os2_pm_main.cpp
+
+os2_net.obj: os2_net.cpp os2_net.hpp
+	$(CC) $(CFLAGS) -fo=$@ os2_net.cpp
+
+oyk_portable.obj: ../compat/oyk_portable.cpp ../compat/oyk_portable.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_portable.cpp
+
+oyk_yapp.obj: ../compat/oyk_yapp.cpp ../compat/oyk_yapp.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_yapp.cpp
+
+oyk_rig.obj: ../compat/oyk_rig.cpp ../compat/oyk_rig.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_rig.cpp
+
+oyk_printer.obj: ../compat/oyk_printer.cpp ../compat/oyk_printer.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_printer.cpp
+
+oyk_tui.obj: ../compat/oyk_tui.cpp ../compat/oyk_tui.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_tui.cpp
+
+oyk_term.obj: ../compat/oyk_term.cpp ../compat/oyk_term.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_term.cpp
+
+oyk_gui.obj: ../compat/oyk_gui.cpp ../compat/oyk_gui.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_gui.cpp
+
+oyk_gui_theme.obj: ../compat/oyk_gui_theme.cpp ../compat/oyk_gui.hpp
+	$(CC) $(CFLAGS) -fo=$@ ../compat/oyk_gui_theme.cpp
+
+oykos2.exe: os2_console_main.obj $(COMMON_OBJS)
+	$(LD) system os2v2 name oykos2.exe file { os2_console_main.obj os2_net.obj oyk_portable.obj oyk_yapp.obj oyk_rig.obj oyk_printer.obj oyk_tui.obj oyk_term.obj oyk_gui.obj oyk_gui_theme.obj }
+
+oykos2pm.exe: os2_pm_main.obj $(COMMON_OBJS) oyk_os2.rc resource.h oyk_node.ico
+	$(LD) system os2v2_pm name oykos2pm.exe file { os2_pm_main.obj os2_net.obj oyk_portable.obj oyk_yapp.obj oyk_rig.obj oyk_printer.obj oyk_tui.obj oyk_term.obj oyk_gui.obj oyk_gui_theme.obj }
+	$(RC) -bt=os2 -q -i=$(WATCOM_DIR)/h/os2 oyk_os2.rc oykos2pm.exe
 
 clean: .SYMBOLIC
 	rm -f *.obj *.res oykos2.exe oykos2pm.exe
