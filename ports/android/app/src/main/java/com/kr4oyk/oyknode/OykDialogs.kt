@@ -1155,6 +1155,7 @@ fun NodeMenuDrawerContent(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun AboutCard(
     callsign: String,
@@ -1177,8 +1178,6 @@ fun AboutCard(
                 )
                 val aboutScroll = rememberScrollState()
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Station: $callsign ($alias)", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1191,12 +1190,12 @@ fun AboutCard(
                                 .padding(end = 6.dp)
                         ) {
                             Text(
-                                "OYK NODE - Packet Radio Node & BBS Software\n" +
-                                    "Implemented in modular C++20 and Kotlin (Jetpack Compose).\n" +
+                                "OYK NODE, An Amateur Radio Packet Node by KR4OYK\n" +
+                                    "Implemented in modular Kotlin & C++20.\n\n" +
                                     "Modules: Node, BBS, CHAT, Terminal\n" +
-                                    "Radio Protocols: AX.25, KISS, AXUDP, AXIP\n" +
-                                    "Gateway Protocols: PPP, USB-NCM\n" +
-                                    "Data Protocols: YAPP, YAPP-C\n\n" +
+                                    "Radio Protocols: AX.25, KISS, AXUDP, AXIP, Telnet\n" +
+                                    "Data Protocols: YAPP\n" +
+                                    "Gateway Protocols: PPP, USB-NCM\n\n" +
                                     "Copyright (C) 2026 KR4OYK - David Kuder\n" +
                                     "Licensed for redistribution under GPL-3.0 or later.\n\n" +
                                     "Contains portions under copyright from AndroidX / Jetpack Compose contributors (Apache-2.0).",

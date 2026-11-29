@@ -774,7 +774,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         Widget bar_r;
         char rbuf[96];
         txt = XmCreateScrolledList(box, "term_out", NULL, 0);
-        XtVaSetValues(txt, XmNvisibleItemCount, 10, XmNwidth, 520,
+        XtVaSetValues(txt, XmNvisibleItemCount, 10, XmNwidth, 560,
                       XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
         apply_mono_font(txt, ctx);
         list_set_rows(txt, trows, 2);
@@ -785,15 +785,21 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
                                         XmNleftAttachment, XmATTACH_FORM,
                                         XmNtopAttachment, XmATTACH_FORM,
                                         XmNbottomAttachment, XmATTACH_FORM,
+                                        XmNmarginWidth, 4,
                                         XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
         set_label_text(bar_l, oyk_sysv_term_hotkey_bar_text(0));
         sprintf(rbuf, "%s | Echo:%s | CRLF",
                 app->term_connected ? ("Connected (" OYK_FIXTURE_LOCAL_BBS ")") : "Disconnected",
                 app->term_eol.echo ? "ON" : "OFF");
         bar_r = XtVaCreateManagedWidget("hbar_r", xmLabelWidgetClass, bar_form,
+                                        XmNleftAttachment, XmATTACH_WIDGET,
+                                        XmNleftWidget, bar_l,
+                                        XmNleftOffset, 20,
                                         XmNrightAttachment, XmATTACH_FORM,
                                         XmNtopAttachment, XmATTACH_FORM,
                                         XmNbottomAttachment, XmATTACH_FORM,
+                                        XmNalignment, XmALIGNMENT_END,
+                                        XmNmarginWidth, 4,
                                         XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
         set_label_text(bar_r, rbuf);
         XtManageChild(bar_form);

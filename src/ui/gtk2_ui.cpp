@@ -246,8 +246,7 @@ void refresh_ui(GtkAppState* st) {
     }
 
     std::string pill = "  ";
-    pill += oyk_gui_format_incoming_pill(snap.accept_incoming ? 1 : 0, 0) + 1;
-    if (!pill.empty() && pill.back() == ']') pill.pop_back();
+    pill += oyk_gui_format_incoming_pill(snap.accept_incoming ? 1 : 0, 0);
     if (snap.accept_incoming) {
         std::string mk = "<span background=\"#1e7e34\" foreground=\"#ffffff\" weight=\"bold\">" + pill + "  </span>";
         gtk_label_set_markup(GTK_LABEL(st->incoming_badge_label), mk.c_str());

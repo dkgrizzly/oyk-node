@@ -53,7 +53,11 @@ run_in_minivmac() {
     tail -c +85 "${SYS_IMG}" > "${boot_dsk}"
     hmount "${boot_dsk}" 0 >/dev/null
     hdel ":Installer" >/dev/null 2>&1 || true
+    hdel ":Installer Script" >/dev/null 2>&1 || true
     hdel ":Apple HD SC Setup" >/dev/null 2>&1 || true
+    hdel ":Disk First Aid" >/dev/null 2>&1 || true
+    hdel ":TeachText" >/dev/null 2>&1 || true
+    hdel ":Read Me" >/dev/null 2>&1 || true
     hdel ":System Folder:Finder" >/dev/null 2>&1 || true
     # Keep Finder's slot filled by our app (retaining APPL creator/type for direct System 6 boot).
     hcopy -m "${app_bin}" ":System Folder:Finder" >/dev/null

@@ -1392,8 +1392,11 @@ void NcursesUI::modal_local_terminal() {
                 mvwaddnstr(hw, 3 + i, 2, clip(row_buf, w - 4).c_str(), w - 4);
             }
             if (h > 5) {
+                const char* help_hint = has_colors_
+                    ? "Press a hotkey to run it, or Esc / Enter / X to close"
+                    : "Press a hotkey to run it, or Esc / Enter / [X] to close";
                 mvwaddnstr(hw, h - 2, 2,
-                           clip("Press a hotkey to run it, or Esc / Enter / [X] to close", w - 4).c_str(),
+                           clip(help_hint, w - 4).c_str(),
                            w - 4);
             }
             hshadow.noutrefresh();

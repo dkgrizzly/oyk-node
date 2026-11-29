@@ -181,6 +181,8 @@ def check_native_and_android_parity(errors):
     for req_gtk in ('"_Node"', "gtk_attach_esc_close", "modal_open"):
         if req_gtk not in gtk_src:
             errors.append(f"src/ui/gtk2_ui.cpp: missing Alt-N/Esc/modal token '{req_gtk}'")
+    if re.search(r"oyk_gui_format_incoming_pill\([^)]*\)\s*\+\s*1", gtk_src):
+        errors.append("src/ui/gtk2_ui.cpp: stale '+ 1' slicing on oyk_gui_format_incoming_pill()")
 
     win_src = read_text("ports/windows/win_main.cpp")
     win_rc = read_text("ports/windows/oyk_win.rc")
@@ -194,11 +196,21 @@ def check_native_and_android_parity(errors):
         errors.append("ports/windows: missing '&Node' Alt-N mnemonic or g_win_modal_depth preemption")
     if "IDM_PEERS" in win_rc or "IDM_THEME" in win_rc:
         errors.append("ports/windows/oyk_win.rc: duplicated IDM_PEERS/IDM_THEME menu items still present")
+    if "EM_SETSEL" not in win_src:
+        errors.append("ports/windows/win_main.cpp: missing EM_SETSEL deselect in About dialog")
 
     motif_src = read_text("ports/sysv/sysv_motif_ui.c")
-    for req_xm in ("XmCreateToggleButton", "XmCreatePushButton", "XmCreateMainWindow"):
+    for req_xm in ("XmCreateToggleButton", "XmCreatePushButton", "XmCreateMainWindow", "XmATTACH_WIDGET"):
         if req_xm not in motif_src:
             errors.append(f"ports/sysv/sysv_motif_ui.c: missing native Motif widget '{req_xm}'")
+
+    android_dlg = read_text("ports/android/app/src/main/java/com/kr4oyk/oyknode/OykDialogs.kt")
+    if "OYK NODE, An Amateur Radio Packet Node by KR4OYK" not in android_dlg:
+        errors.append("OykDialogs.kt: missing canonical About line1 header")
+    dp_idx = android_dlg.find("Data Protocols: YAPP")
+    gw_idx = android_dlg.find("Gateway Protocols: PPP, USB-NCM")
+    if dp_idx < 0 or gw_idx < 0 or dp_idx > gw_idx:
+        errors.append("OykDialogs.kt: About body must place 'Data Protocols: YAPP' before 'Gateway Protocols: PPP, USB-NCM'")
 
     os2_rc = read_text("ports/os2/oyk_os2.rc")
     os2_pm = read_text("ports/os2/os2_pm_main.cpp")

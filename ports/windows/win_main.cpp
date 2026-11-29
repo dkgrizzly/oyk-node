@@ -2972,6 +2972,11 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             }
             crlf_buf[di] = '\0';
             SetDlgItemText(hdlg, IDC_ABOUT_TEXT, crlf_buf);
+#ifdef OYK_WIN16
+            SendDlgItemMessage(hdlg, IDC_ABOUT_TEXT, EM_SETSEL, 0, MAKELPARAM(0, 0));
+#else
+            SendDlgItemMessage(hdlg, IDC_ABOUT_TEXT, EM_SETSEL, static_cast<WPARAM>(-1), 0);
+#endif
 #if defined(_WIN32) && !defined(OYK_WIN16)
             {
                 HICON hLogo = static_cast<HICON>(LoadImage(
@@ -2983,6 +2988,10 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
 #endif
+            if (GetDlgItem(hdlg, IDOK)) {
+                SetFocus(GetDlgItem(hdlg, IDOK));
+                return FALSE;
+            }
             return TRUE;
         }
 #if defined(_WIN32) && !defined(OYK_WIN16)
