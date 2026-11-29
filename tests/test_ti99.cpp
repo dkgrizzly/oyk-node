@@ -15,26 +15,89 @@
 #include <cstdlib>
 #include <cstring>
 
+static const char *ti99_custom_glyph_utf8(uint8_t ch) {
+    switch (ch) {
+        case 0x80: return "\xE2\x94\x8C"; /* ┌ */
+        case 0x81: return "\xE2\x94\x80"; /* ─ */
+        case 0x82: return "\xE2\x94\x90"; /* ┐ */
+        case 0x83: return "\xE2\x94\x82"; /* │ */
+        case 0x84: return "\xE2\x94\x94"; /* └ */
+        case 0x85: return "\xE2\x94\x98"; /* ┘ */
+        case 0x86: return "\xE2\x94\x9C"; /* ├ */
+        case 0x87: return "\xE2\x94\xA4"; /* ┤ */
+        case 0x88: return "\xE2\x94\xAC"; /* ┬ */
+        case 0x89: return "\xE2\x94\xB4"; /* ┴ */
+        case 0x8A: return "\xE2\x96\xB2"; /* ▲ */
+        case 0x8B: return "\xE2\x96\xBC"; /* ▼ */
+        case 0x8C: return "\xE2\x96\x88"; /* █ */
+        case 0x8D: return "\xE2\x96\x91"; /* ░ */
+        default:   return NULL;
+    }
+}
+
+/* Standard TMS9918A / F18A 16-color BGR palette (colors 0..15) */
+static const unsigned char kTi99TmsBgr[16][3] = {
+    {0x00, 0x00, 0x00}, /* 0 Transparent -> Black */
+    {0x00, 0x00, 0x00}, /* 1 Black */
+    {0x42, 0xC8, 0x21}, /* 2 Medium Green */
+    {0x78, 0xDC, 0x5E}, /* 3 Light Green */
+    {0xED, 0x55, 0x54}, /* 4 Dark Blue */
+    {0xFC, 0x76, 0x7D}, /* 5 Light Blue */
+    {0x4D, 0x52, 0xD4}, /* 6 Dark Red */
+    {0xF5, 0xEB, 0x42}, /* 7 Cyan */
+    {0x54, 0x55, 0xFC}, /* 8 Medium Red */
+    {0x78, 0x79, 0xFF}, /* 9 Light Red */
+    {0x54, 0xC1, 0xD4}, /* 10 Dark Yellow */
+    {0x80, 0xCE, 0xE6}, /* 11 Light Yellow */
+    {0x3B, 0xB0, 0x21}, /* 12 Dark Green */
+    {0xBA, 0x5B, 0xC9}, /* 13 Magenta */
+    {0xCC, 0xCC, 0xCC}, /* 14 Gray */
+    {0xFF, 0xFF, 0xFF}  /* 15 White */
+};
+
+static int ti99_tms_to_ansi_fg(int c) {
+    static const int kFg[16] = { 30, 30, 32, 92, 34, 94, 31, 36, 31, 91, 33, 93, 32, 35, 37, 97 };
+    return kFg[c & 15];
+}
+
+static int ti99_tms_to_ansi_bg(int c) {
+    static const int kBg[16] = { 40, 40, 42, 102, 44, 104, 41, 46, 41, 101, 43, 103, 42, 45, 47, 107 };
+    return kBg[c & 15];
+}
+
+static void ti99_write_f18a_ansi(const Ti99VdpState *vdp, const char *path) {
+    FILE *fp = std::fopen(path, "wb");
+    if (!fp) return;
+    int last_fg = -1;
+    int last_bg = -1;
+    for (int r = 0; r < (int)vdp->rows; ++r) {
+        for (int c = 0; c < (int)vdp->cols; ++c) {
+            uint8_t ch = vdp->screen[r][c];
+            uint8_t at = vdp->attr[r][c];
+            int fg = (at >> 4) & 0x0F;
+            int bg = at & 0x0F;
+            if (fg != last_fg || bg != last_bg) {
+                std::fprintf(fp, "\033[%d;%dm", ti99_tms_to_ansi_fg(fg), ti99_tms_to_ansi_bg(bg));
+                last_fg = fg;
+                last_bg = bg;
+            }
+            const char *u = ti99_custom_glyph_utf8(ch);
+            if (u) {
+                std::fputs(u, fp);
+            } else if (ch >= 0x20U && ch <= 0x7EU) {
+                std::fputc((int)ch, fp);
+            } else {
+                std::fputc(' ', fp);
+            }
+        }
+        std::fputs("\033[0m\r\n", fp);
+        last_fg = -1;
+        last_bg = -1;
+    }
+    std::fclose(fp);
+}
+
 static void ti99_write_f18a_bmp(const Ti99VdpState *vdp, const OykDosFont *font, const char *path) {
-    /* Standard TMS9918A / F18A 16-color BGR palette (colors 0..15) */
-    static const unsigned char kTmsPal[16][3] = {
-        {0x00, 0x00, 0x00}, /* 0 Transparent -> Black */
-        {0x00, 0x00, 0x00}, /* 1 Black */
-        {0x42, 0xC8, 0x21}, /* 2 Medium Green */
-        {0x78, 0xDC, 0x5E}, /* 3 Light Green */
-        {0xED, 0x55, 0x54}, /* 4 Dark Blue */
-        {0xFC, 0x76, 0x7D}, /* 5 Light Blue */
-        {0x4D, 0x52, 0xD4}, /* 6 Dark Red */
-        {0xF5, 0xEB, 0x42}, /* 7 Cyan */
-        {0x54, 0x55, 0xFC}, /* 8 Medium Red */
-        {0x78, 0x79, 0xFF}, /* 9 Light Red */
-        {0x54, 0xC1, 0xD4}, /* 10 Dark Yellow */
-        {0x80, 0xCE, 0xE6}, /* 11 Light Yellow */
-        {0x3B, 0xB0, 0x21}, /* 12 Dark Green */
-        {0xBA, 0x5B, 0xC9}, /* 13 Magenta */
-        {0xCC, 0xCC, 0xCC}, /* 14 Gray */
-        {0xFF, 0xFF, 0xFF}  /* 15 White */
-    };
     const int cols = (int)vdp->cols;
     const int rows = (int)vdp->rows;
     const int w = cols * 8;
@@ -67,13 +130,14 @@ static void ti99_write_f18a_bmp(const Ti99VdpState *vdp, const OykDosFont *font,
         for (int c = 0; c < cols; ++c) {
             uint8_t ch = vdp->screen[r][c];
             uint8_t at = vdp->attr[r][c];
-            const oyk_u8 *gl = oyk_dos_font_glyph_ptr(font, 16, ch);
-            uint8_t bits = gl ? gl[gy] : 0U;
+            const uint8_t *gl8 = ti99_vdp_custom_glyph_8x8(ch);
+            const oyk_u8 *gl = gl8 ? NULL : oyk_dos_font_glyph_ptr(font, 16, ch);
+            uint8_t bits = gl8 ? gl8[gy / 2] : (gl ? gl[gy] : 0U);
             int fg = (at >> 4) & 0x0F;
             int bg = at & 0x0F;
             for (int px = 0; px < 8; ++px) {
                 int on = (bits & (0x80U >> px)) ? 1 : 0;
-                const unsigned char *rgb = on ? kTmsPal[fg] : kTmsPal[bg];
+                const unsigned char *rgb = on ? kTi99TmsBgr[fg] : kTi99TmsBgr[bg];
                 size_t off = (size_t)(c * 8 + px) * 3U;
                 scan[off + 0] = rgb[0];
                 scan[off + 1] = rgb[1];
@@ -206,6 +270,8 @@ int main() {
                     char path[512];
                     std::snprintf(path, sizeof(path), "%s/ti99_%s.bmp", cap_dir, sname);
                     ti99_write_f18a_bmp(&vdp, &font, path);
+                    std::snprintf(path, sizeof(path), "%s/ti99_%s.ansi", cap_dir, sname);
+                    ti99_write_f18a_ansi(&vdp, path);
                 }
                 if (s == 25 && !ti99_vdp_find_text(&vdp, "O Y K")) {
                     std::printf("FAIL: TI-99 about screen missing logo (%s)\n",

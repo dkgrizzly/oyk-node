@@ -182,6 +182,7 @@ typedef struct Ti99App {
     uint8_t selected_peer;
     uint8_t selected_session;
     uint8_t selected_theme;
+    uint8_t about_scroll;
     uint8_t wizard_step;
     uint8_t wizard_driver_idx;
     char wizard_name[12];

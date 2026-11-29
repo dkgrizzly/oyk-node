@@ -459,22 +459,38 @@ void ti99_node_init(Ti99Node *node, int seed_demo)
         ti99_strcpy_safe(node->cfg.bbs_callsign, sizeof(node->cfg.bbs_callsign), OYK_FIXTURE_LOCAL_BBS);
         ti99_strcpy_safe(node->cfg.chat_callsign, sizeof(node->cfg.chat_callsign), OYK_FIXTURE_LOCAL_CHAT);
         node->cfg.terminal_ssid = OYK_DEFAULT_TERM_SSID;
+        node->uptime_sec = 312UL;
+
+        node->cfg.peer_count = 1;
+        ti99_strcpy_safe(node->cfg.peers[0].callsign, sizeof(node->cfg.peers[0].callsign), OYK_FIXTURE_REMOTE_NODE);
+        ti99_strcpy_safe(node->cfg.peers[0].host, sizeof(node->cfg.peers[0].host), "12.34.56.78");
+        node->cfg.peers[0].port = 10093U;
+        ti99_strcpy_safe(node->cfg.peers[0].iface, sizeof(node->cfg.peers[0].iface), "tipi0");
+        node->cfg.peers[0].pinned = 1;
 
         node->session_count = 2;
         node->sessions[0].id = 1;
         ti99_strcpy_safe(node->sessions[0].callsign, sizeof(node->sessions[0].callsign), OYK_FIXTURE_REMOTE_TERM);
         ti99_strcpy_safe(node->sessions[0].port_name, sizeof(node->sessions[0].port_name), "tipi0");
         ti99_strcpy_safe(node->sessions[0].state, sizeof(node->sessions[0].state), "CONNECTED");
+        ti99_strcpy_safe(node->sessions[0].since_hms, sizeof(node->sessions[0].since_hms), "00:05:12");
 
         node->sessions[1].id = 2;
         ti99_strcpy_safe(node->sessions[1].callsign, sizeof(node->sessions[1].callsign), OYK_FIXTURE_REMOTE_BBS);
         ti99_strcpy_safe(node->sessions[1].port_name, sizeof(node->sessions[1].port_name), "rs232a");
         ti99_strcpy_safe(node->sessions[1].state, sizeof(node->sessions[1].state), "I-FRAME");
+        ti99_strcpy_safe(node->sessions[1].since_hms, sizeof(node->sessions[1].since_hms), "00:02:45");
+
+        node->ban_count = 1;
+        ti99_strcpy_safe(node->bans[0].callsign, sizeof(node->bans[0].callsign), OYK_FIXTURE_REMOTE_BASE "-9");
+        node->bans[0].hard = 0U;
+        ti99_strcpy_safe(node->bans[0].reason, sizeof(node->bans[0].reason), "BANNED BY OPERATOR");
 
         ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_TERM);
         ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_BBS);
         ti99_node_record_mheard(node, OYK_FIXTURE_REMOTE_CHAT);
-        ti99_node_log(node, "TI-99/4A packet node ready (SAMS + TIPI + RS232)");
+        ti99_node_log(node, "[20:40:01] [INFO] Interface tipi0 (axudp) started: 0.0.0.0:10093");
+        ti99_node_log(node, "[20:40:02] [INFO] Inbound #1 from " OYK_FIXTURE_REMOTE_TERM " on tipi0");
     }
 }
 
@@ -777,6 +793,7 @@ int ti99_app_exec_action(Ti99App *app, int action)
         app->screen = TI99_SCR_THEME;
         return 0;
     case TI99_ACT_ABOUT:
+        app->about_scroll = 0U;
         app->screen = TI99_SCR_ABOUT;
         return 0;
     case TI99_ACT_EXIT:
@@ -910,7 +927,7 @@ int ti99_app_set_screen_by_name(Ti99App *app, const char *name)
     if (strcmp(name, "terminal") == 0) { app->screen = TI99_SCR_TERMINAL; return 0; }
     if (strcmp(name, "terminal_help") == 0) { app->screen = TI99_SCR_TERMINAL_HELP; return 0; }
     if (strcmp(name, "files") == 0) { app->screen = TI99_SCR_FILES; return 0; }
-    if (strcmp(name, "about") == 0) { app->screen = TI99_SCR_ABOUT; return 0; }
+    if (strcmp(name, "about") == 0) { app->about_scroll = 0U; app->screen = TI99_SCR_ABOUT; return 0; }
     if (strcmp(name, "yapp_upload") == 0) { app->screen = TI99_SCR_YAPP_UPLOAD; return 0; }
     if (strcmp(name, "yapp_download") == 0) { app->screen = TI99_SCR_YAPP_DOWNLOAD; return 0; }
     return -1;
