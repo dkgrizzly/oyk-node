@@ -55,6 +55,6 @@
   - UI threads (`NcursesUI`, `Gtk2UI`) only call `NodeEngine::snapshot()`, which returns a value-copied `NodeSnapshot` so rendering never holds locks.
   - `TelnetInterface` queues synthetic `RR`/`UA`/`DM` replies onto a deferred queue delivered on its own I/O thread, preventing synchronous re-entry from `send_frame()` back into `NodeEngine::on_radio_frame()`.
 
-## Future Standalone BBS & Chat Integration
+## External Command & Service Hooks
 
-`CommandHandler::register_external_command(name, description, handler)` provides the extension point for launching or bridging future standalone BBS and Chat executables without modifying `NodeEngine`, `Session`, or any UI layer.
+`CommandHandler::register_external_command(name, description, handler)` provides the extension point for launching or bridging external services (such as door games or custom interactive utilities) without modifying `NodeEngine`, `Session`, or any UI layer.

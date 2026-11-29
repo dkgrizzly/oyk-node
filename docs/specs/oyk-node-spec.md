@@ -11,7 +11,6 @@ This document consolidates the functional, protocol, configuration, logging, ban
 
 - Modular C++ Amateur Radio AX.25 v2.0 packet node with pluggable radio/transport interfaces.
 - Minimum remote packet node command set: `HELP`/`?`, `INFO`, `PORTS`, `USERS`, `MHEARD`, cross-port `CONNECT <port> <callsign>`, and `BYE`/`QUIT`.
-- Standalone BBS and Chat services will be implemented later as separate executables integrated via external command hooks.
 
 ## 2. Radio & Transport Interfaces
 

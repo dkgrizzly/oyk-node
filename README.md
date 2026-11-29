@@ -5,33 +5,15 @@
 
 A modular Amateur Radio AX.25 Packet Node written in C++ with native local operator consoles spanning modern desktops, embedded microcontrollers, mobile, and classic retro computers.
 
-## Supported Platforms & Ports
+## License
 
-See the full [Feature Matrix](docs/user/feature-matrix.md) (`●` / `◐` / `○` / `—` across all **15 build targets**) and [UI Gallery](docs/user/ui-gallery.md) for side-by-side screenshots. Retro UNIX and OpenVMS ports share the strict-C89 core under [ports/sysv/](ports/sysv/README.md).
+Copyright (C) 2026 KR4OYK - David Kuder. See [AUTHORS](AUTHORS).
 
-| Category | Target / Port | UI / Hardware Stack | Documentation |
-| --- | --- | --- | --- |
-| **Desktop** | Linux / POSIX Console | `ncurses` TUI + `--headless` daemon (`C++20`) | [Getting Started](docs/user/getting-started.md) |
-| **Desktop** | Linux X11 GUI | `GTK+ 2.0` (`C++20`) | [Getting Started](docs/user/getting-started.md) |
-| **Desktop** | Windows 32/64-bit & Win 3.1 16-bit | Native WinAPI (`Winsock 1.1`, Win32 Service) | [ports/windows/README.md](ports/windows/README.md) |
-| **Desktop** | OS/2 2.0 / Warp 3.0 / Warp 4.0 (32-bit) | VIO/KBD/MOU Console + Presentation Manager (`SO32DLL` / `COM1`-`COM4`) | [ports/os2/README.md](ports/os2/README.md) |
-| **Desktop** | macOS (`arm64` / `x86_64` / `ppc`) | Cocoa AppKit (`C++20` + OS X 10.4–10.6 `ppc` `C++98`) | [ports/macos/README.md](ports/macos/README.md) |
-| **Embedded** | Teensy 4.1 (`IMXRT1062` / TinyTMUX) | VT100/VT220 USB Serial, 8 UARTs, `QNEthernet`, USBHost RadioFoundry PPP | [ports/tinytmux/README.md](ports/tinytmux/README.md) |
-| **Embedded** | Raspberry Pi Pico (`RP2040` / `RP2350`) | VT100/VT220 USB CDC, 2 UARTs, `CYW43439`/`RM2` Wi-Fi + BTstack | [ports/pico/README.md](ports/pico/README.md) |
-| **Embedded** | ClockworkPi PicoCalc (`Pico`/`Pico 2`) | 320x320 SPI1 IPS (`oyk-vt100` 4x8 80x40 / 6x10 53x32), I2C KBD, 8 MB PSRAM, `ser0` | [ports/pico/README.md](ports/pico/README.md) |
-| **Embedded** | Luckfox Lyra (`RK3506` + `PicoCalc`) | RT-Thread SMP + `rk-hal`, 7 profiles (`lyra*` / `picocalc_lyra*`), `oyk-vt100` 320x320 LCD, RMII/Wi-Fi 6/RNDIS, DFS SD/NAND | [ports/lyra/README.md](ports/lyra/README.md) |
-| **Embedded** | ESP32-C6 (`M5Stack Unit C6L`) | SX1262 LoRa KISS, 64x48 SPI OLED, Wi-Fi 6 + BLE 5, VT340 USB JTAG | [ports/esp32c6/README.md](ports/esp32c6/README.md) |
-| **Mobile** | Android | Jetpack Compose + Material 3 + C++20 NDK `NodeEngine` | [ports/android/README.md](ports/android/README.md) |
-| **Retro** | MS-DOS Text (8088/V20 640 KB) | Direct MDA/CGA/EGA/VGA video RAM (`INT 33h`, optional mTCP/PPP) | [ports/dos/README.md](ports/dos/README.md) |
-| **Retro** | MS-DOS Graphical (386+ XMS/EMS4) | EGA / VGA / VBE 80x30–128x48 smooth-scrolling desktop (`oyknodeg.exe`) | [ports/dos/README.md](ports/dos/README.md) |
-| **Retro** | Classic Macintosh (System 6.0.8–OS 9.2.2) | 68k + PPC Fat, QuickDraw B&W/Color, `MacTCP`/`OpenTransport` | [ports/macclassic/README.md](ports/macclassic/README.md) |
-| **Retro** | Apple IIGS GS/OS (`65C816` S16) | QuickDraw II `640x200` Super Hi-Res, `Marinetti #54` + SCC `.A`/`.B` | [ports/gsos/README.md](ports/gsos/README.md) |
-| **Retro** | Amiga Workbench (`1.3` / `2.04` / `3.1` / AROS) | Intuition GUI, `< 32`-color WB lock / `>= 32`-color themes, `bsdsocket` | [ports/amiga/README.md](ports/amiga/README.md) |
-| **Retro** | Atari ST / STE / TT / Falcon GEM | GEM AES/VDI (`640x400` Mono + `640x480` 16-Color), `MiNTnet`/`STinG` | [ports/atarist/README.md](ports/atarist/README.md) |
-| **Retro** | Motorola 88K SVR4 (`mc88100`) | Strict-C89 `curses` TUI + OSF/Motif 1.2 GUI (`sysv` core) | [ports/m88k/README.md](ports/m88k/README.md) |
-| **Retro** | AT&T 3B2/400 SVR3.2 (`WE32100`) | Strict-C89 `curses`/VT100 TUI + WIN/TCP sockets (`sysv` core) | [ports/att3b2/README.md](ports/att3b2/README.md) |
-| **Retro** | TI-99/4A (`TMS9900`, SAMS 1 MB) | F18A 80-col / 9918 40-col TUI, FinalGROM99, TIPI + RS-232 KISS | [ports/ti99/README.md](ports/ti99/README.md) |
-| **Retro** | OpenVMS (`VAX` / `Alpha` / `IA64` / `x86-64`) | `SMG$` / VT100 Console + DECwindows Motif 1.2 (`UCX`/`TCPIP$`, `sysv`) | [ports/openvms/README.md](ports/openvms/README.md) |
+This project is licensed under the **GNU General Public License v3.0** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full license text.
+
+## AI Use Disclosure
+
+Portions of this project's source code, tests, build files, and documentation were developed with the assistance of AI coding tools under human direction, review, and verification. See [docs/dev/ai-disclosure.md](docs/dev/ai-disclosure.md) and [AGENTS.md](AGENTS.md) for details.
 
 ## Features
 
@@ -91,12 +73,30 @@ All cross-targets (`BUILD_*_PORT`) default to `OFF`; see [Build Configuration Re
   - [Project Specification](docs/specs/oyk-node-spec.md)
   - [Referenced Standards & RFCs](docs/specs/README.md)
 
-## AI Use Disclosure
+## Supported Platforms & Ports
 
-Portions of this project's source code, tests, build files, and documentation were developed with the assistance of AI coding tools under human direction, review, and verification. See [docs/dev/ai-disclosure.md](docs/dev/ai-disclosure.md) and [AGENTS.md](AGENTS.md) for details.
+See the full [Feature Matrix](docs/user/feature-matrix.md) (`●` / `◐` / `○` / `—` across all **15 build targets**) and [UI Gallery](docs/user/ui-gallery.md) for side-by-side screenshots. Retro UNIX and OpenVMS ports share the strict-C89 core under [ports/sysv/](ports/sysv/README.md).
 
-## License
-
-Copyright (C) 2026 KR4OYK - David Kuder. See [AUTHORS](AUTHORS).
-
-This project is licensed under the **GNU General Public License v3.0** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the full license text.
+| Category | Target / Port | UI / Hardware Stack | Documentation |
+| --- | --- | --- | --- |
+| **Desktop** | Linux / POSIX Console | `ncurses` TUI + `--headless` daemon (`C++20`) | [Getting Started](docs/user/getting-started.md) |
+| **Desktop** | Linux X11 GUI | `GTK+ 2.0` (`C++20`) | [Getting Started](docs/user/getting-started.md) |
+| **Desktop** | Windows 32/64-bit & Win 3.1 16-bit | Native WinAPI (`Winsock 1.1`, Win32 Service) | [ports/windows/README.md](ports/windows/README.md) |
+| **Desktop** | OS/2 2.0 / Warp 3.0 / Warp 4.0 (32-bit) | VIO/KBD/MOU Console + Presentation Manager (`SO32DLL` / `COM1`-`COM4`) | [ports/os2/README.md](ports/os2/README.md) |
+| **Desktop** | macOS (`arm64` / `x86_64` / `ppc`) | Cocoa AppKit (`C++20` + OS X 10.4–10.6 `ppc` `C++98`) | [ports/macos/README.md](ports/macos/README.md) |
+| **Embedded** | Teensy 4.1 (`IMXRT1062` / TinyTMUX) | VT100/VT220 USB Serial, 8 UARTs, `QNEthernet`, USBHost RadioFoundry PPP | [ports/tinytmux/README.md](ports/tinytmux/README.md) |
+| **Embedded** | Raspberry Pi Pico (`RP2040` / `RP2350`) | VT100/VT220 USB CDC, 2 UARTs, `CYW43439`/`RM2` Wi-Fi + BTstack | [ports/pico/README.md](ports/pico/README.md) |
+| **Embedded** | ClockworkPi PicoCalc (`Pico`/`Pico 2`) | 320x320 SPI1 IPS (`oyk-vt100` 4x8 80x40 / 6x10 53x32), I2C KBD, 8 MB PSRAM, `ser0` | [ports/pico/README.md](ports/pico/README.md) |
+| **Embedded** | Luckfox Lyra (`RK3506` + `PicoCalc`) | RT-Thread SMP + `rk-hal`, 7 profiles (`lyra*` / `picocalc_lyra*`), `oyk-vt100` 320x320 LCD, RMII/Wi-Fi 6/RNDIS, DFS SD/NAND | [ports/lyra/README.md](ports/lyra/README.md) |
+| **Embedded** | ESP32-C6 (`M5Stack Unit C6L`) | SX1262 LoRa KISS, 64x48 SPI OLED, Wi-Fi 6 + BLE 5, VT340 USB JTAG | [ports/esp32c6/README.md](ports/esp32c6/README.md) |
+| **Mobile** | Android | Jetpack Compose + Material 3 + C++20 NDK `NodeEngine` | [ports/android/README.md](ports/android/README.md) |
+| **Retro** | MS-DOS Text (8088/V20 640 KB) | Direct MDA/CGA/EGA/VGA video RAM (`INT 33h`, optional mTCP/PPP) | [ports/dos/README.md](ports/dos/README.md) |
+| **Retro** | MS-DOS Graphical (386+ XMS/EMS4) | EGA / VGA / VBE 80x30–128x48 smooth-scrolling desktop (`oyknodeg.exe`) | [ports/dos/README.md](ports/dos/README.md) |
+| **Retro** | Classic Macintosh (System 6.0.8–OS 9.2.2) | 68k + PPC Fat, QuickDraw B&W/Color, `MacTCP`/`OpenTransport` | [ports/macclassic/README.md](ports/macclassic/README.md) |
+| **Retro** | Apple IIGS GS/OS (`65C816` S16) | QuickDraw II `640x200` Super Hi-Res, `Marinetti #54` + SCC `.A`/`.B` | [ports/gsos/README.md](ports/gsos/README.md) |
+| **Retro** | Amiga Workbench (`1.3` / `2.04` / `3.1` / AROS) | Intuition GUI, `< 32`-color WB lock / `>= 32`-color themes, `bsdsocket` | [ports/amiga/README.md](ports/amiga/README.md) |
+| **Retro** | Atari ST / STE / TT / Falcon GEM | GEM AES/VDI (`640x400` Mono + `640x480` 16-Color), `MiNTnet`/`STinG` | [ports/atarist/README.md](ports/atarist/README.md) |
+| **Retro** | Motorola 88K SVR4 (`mc88100`) | Strict-C89 `curses` TUI + OSF/Motif 1.2 GUI (`sysv` core) | [ports/m88k/README.md](ports/m88k/README.md) |
+| **Retro** | AT&T 3B2/400 SVR3.2 (`WE32100`) | Strict-C89 `curses`/VT100 TUI + WIN/TCP sockets (`sysv` core) | [ports/att3b2/README.md](ports/att3b2/README.md) |
+| **Retro** | TI-99/4A (`TMS9900`, SAMS 1 MB) | F18A 80-col / 9918 40-col TUI, FinalGROM99, TIPI + RS-232 KISS | [ports/ti99/README.md](ports/ti99/README.md) |
+| **Retro** | OpenVMS (`VAX` / `Alpha` / `IA64` / `x86-64`) | `SMG$` / VT100 Console + DECwindows Motif 1.2 (`UCX`/`TCPIP$`, `sysv`) | [ports/openvms/README.md](ports/openvms/README.md) |
