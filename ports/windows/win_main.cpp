@@ -2972,10 +2972,10 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             }
             crlf_buf[di] = '\0';
             SetDlgItemText(hdlg, IDC_ABOUT_TEXT, crlf_buf);
-#ifdef OYK_WIN16
-            SendDlgItemMessage(hdlg, IDC_ABOUT_TEXT, EM_SETSEL, 0, MAKELPARAM(0, 0));
-#else
+#if defined(_WIN32) || defined(_WIN64)
             SendDlgItemMessage(hdlg, IDC_ABOUT_TEXT, EM_SETSEL, static_cast<WPARAM>(-1), 0);
+#else
+            SendDlgItemMessage(hdlg, IDC_ABOUT_TEXT, EM_SETSEL, 0, MAKELONG(0, 0));
 #endif
 #if defined(_WIN32) && !defined(OYK_WIN16)
             {
@@ -4486,8 +4486,8 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 #endif
         case WM_INITMENUPOPUP: {
             HMENU hm = GetMenu(hwnd);
-            if (hm && GetSubMenu(hm, 1) == reinterpret_cast<HMENU>(wp)) {
-                HMENU wmenu = reinterpret_cast<HMENU>(wp);
+            if (hm && GetSubMenu(hm, 1) == OYK_HMENU(wp)) {
+                HMENU wmenu = OYK_HMENU(wp);
                 while (GetMenuItemCount(wmenu) > 0) {
                     RemoveMenu(wmenu, 0, MF_BYPOSITION);
                 }
@@ -4496,8 +4496,8 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int cnt = oyk_gui_window_menu_items(has_term, 0, 0, OYK_SCR_MAIN, items, 6);
                 for (int i = 0; i < cnt; ++i) {
                     UINT cmd = (items[i].id == OYK_SCR_TERMINAL) ? IDM_WIN_TERM : IDM_WIN_MAIN;
-                    AppendMenuA(wmenu, MF_STRING | (items[i].active ? MF_CHECKED : 0),
-                                cmd, items[i].label);
+                    AppendMenu(wmenu, MF_STRING | (items[i].active ? MF_CHECKED : 0),
+                               cmd, items[i].label);
                 }
             }
             break;
