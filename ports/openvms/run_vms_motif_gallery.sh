@@ -72,7 +72,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-Xvfb ":${DISP}" -screen 0 1024x768x24 -ac -listen tcp >/tmp/oyk_vms_xvfb.log 2>&1 &
+Xvfb ":${DISP}" -screen 0 1280x960x24 -ac -listen tcp >/tmp/oyk_vms_xvfb.log 2>&1 &
 XVFB_PID=$!
 
 for _ in $(seq 1 40); do
@@ -85,7 +85,7 @@ DISPLAY=":${DISP}" xdpyinfo >/dev/null 2>&1
 
 # Configure Motif WM defaults before DECW$MWM starts so windows/dialogs
 # place automatically without interactive mouse clicks.
-XRES_DATA=$'Mwm*interactivePlacement: False\nMwm*clientAutoPlace: True\nMwm*positionIsFrame: True\nMwm*positionOnScreen: True\nMwm*autoRaiseDelay: 0\nMwm*keyboardFocusPolicy: pointer\nMwm*startupKeyFocus: True\n'
+XRES_DATA=$'Mwm*interactivePlacement: False\nMwm*clientAutoPlace: True\nMwm*usePPosition: on\nMwm*positionIsFrame: True\nMwm*positionOnScreen: True\nMwm*autoRaiseDelay: 0\nMwm*keyboardFocusPolicy: pointer\nMwm*startupKeyFocus: True\n'
 if command -v xrdb >/dev/null 2>&1; then
     printf '%s' "${XRES_DATA}" | DISPLAY=":${DISP}" xrdb -merge
 else
@@ -122,6 +122,7 @@ disp = f":{disp_num}"
 def ftp_upload_sources():
     import io
     upload_dirs = [
+        ("ports/compat", "oyk/ports/compat", ("oyk_meta.h",)),
         ("ports/sysv", "oyk/ports/sysv", (".c", ".h")),
         ("ports/openvms", "oyk/ports/openvms", (".c", ".h", ".mms", ".opt", ".com")),
     ]
@@ -247,7 +248,7 @@ def capture_window_union(out_path):
         ay = int(m.group(7))
         if w < 40 or h < 40:
             continue
-        if w == 1024 and h == 768 and ax == 0 and ay == 0:
+        if w == 1280 and h == 960 and ax == 0 and ay == 0:
             continue
         info = subprocess.check_output(
             ["xwininfo", "-display", disp, "-id", wid],
@@ -264,8 +265,8 @@ def capture_window_union(out_path):
         raise RuntimeError(f"No viewable X11 windows found for {out_path}")
     min_x = max(0, min(b[0] for b in boxes))
     min_y = max(0, min(b[1] for b in boxes))
-    max_r = min(1024, max(b[2] for b in boxes))
-    max_b = min(768, max(b[3] for b in boxes))
+    max_r = min(1280, max(b[2] for b in boxes))
+    max_b = min(960, max(b[3] for b in boxes))
     cw = max(1, max_r - min_x)
     ch = max(1, max_b - min_y)
     subprocess.run(
@@ -293,7 +294,7 @@ try:
     tn.send_line(vms_pass)
     tn.read_until(["$ "], timeout=25)
 
-    tn.send_line("SET TERMINAL/NOWRAP/WIDTH=132")
+    tn.send_line("SET TERMINAL/NOWRAP/WIDTH=132/NOPAGE/NOBROADCAST")
     tn.read_until(["$ "], timeout=10)
     tn.send_line(f"SET DEFAULT {work_dir}")
     tn.read_until(["$ "], timeout=10)
@@ -313,7 +314,17 @@ try:
     tn.read_until(["$ "], timeout=10)
 
     print(f"Starting DECwindows Motif WM (DECW$MWM.EXE) on {disp_host}:{disp_num}...")
-    tn.send_line("SPAWN/NOWAIT/OUTPUT=NL: RUN SYS$SYSTEM:DECW$MWM.EXE")
+    tn.send_line("OPEN/WRITE MWMF RUN_MWM.COM")
+    tn.read_until(["$ "], timeout=10)
+    tn.send_line('WRITE MWMF "$ DEFINE SYS$ERROR NL:"')
+    tn.read_until(["$ "], timeout=10)
+    tn.send_line('WRITE MWMF "$ DEFINE SYS$OUTPUT NL:"')
+    tn.read_until(["$ "], timeout=10)
+    tn.send_line('WRITE MWMF "$ RUN SYS$SYSTEM:DECW$MWM.EXE"')
+    tn.read_until(["$ "], timeout=10)
+    tn.send_line("CLOSE MWMF")
+    tn.read_until(["$ "], timeout=10)
+    tn.send_line("SPAWN/NOWAIT/INPUT=NL:/OUTPUT=NL: @RUN_MWM.COM")
     tn.read_until(["$ "], timeout=15)
 
     wm_ready = False
@@ -332,13 +343,15 @@ try:
     print("Launching OYK_MOTIF.EXE on OpenVMS...")
     tn.send_line('OYKMFT == "$" + F$ENVIRONMENT("DEFAULT") + "OYK_MOTIF.EXE"')
     tn.read_until(["$ "], timeout=10)
+    tn.send_line("DEFINE/USER SYS$ERROR NL:")
+    tn.read_until(["$ "], timeout=10)
     tn.send_line("OYKMFT --ui-test")
 
     acc = ""
     captured = 0
     seen = set()
-    deadline = time.monotonic() + 180.0
-    ready_re = re.compile(r"OYK_CAPTURE_(PAINT|READY)\s+([A-Za-z0-9_]+)")
+    deadline = time.monotonic() + 240.0
+    ready_re = re.compile(r"OYK_CAPTURE_(PAINT|READY)\s+([A-Za-z0-9_]+)[\r\n]")
     while time.monotonic() < deadline:
         chunk = tn.read_chunk()
         if chunk:
@@ -351,23 +364,23 @@ try:
                 flow = m.group(2)
                 acc = acc[m.end():]
                 if phase == "PAINT":
-                    time.sleep(0.35)
+                    time.sleep(0.50)
                     tn.send_line("")
                 else:
-                    time.sleep(0.15)
+                    time.sleep(0.20)
                     out_png = os.path.join(out_dir, f"openvms_motif_{flow}.png")
                     capture_window_union(out_png)
                     seen.add(flow)
                     captured += 1
-                    print(f"Captured openvms_motif_{flow}.png ({captured}/23)", flush=True)
+                    print(f"Captured openvms_motif_{flow}.png ({captured}/26)", flush=True)
                     tn.send_line("")
-            if "$ " in acc and captured >= 23:
+            if "$ " in acc and captured >= 26:
                 break
         else:
             time.sleep(0.05)
 
-    if captured < 23:
-        raise RuntimeError(f"Only captured {captured}/23 OpenVMS Motif screens (seen={sorted(seen)}); tail={acc[-500:]!r}")
+    if captured < 26:
+        raise RuntimeError(f"Only captured {captured}/26 OpenVMS Motif screens (seen={sorted(seen)}); tail={acc[-500:]!r}")
 
     tn.send_line("LOGOUT")
 finally:

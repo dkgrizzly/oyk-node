@@ -59,7 +59,7 @@ EOF
         xvfb-run -a -s "-screen 0 800x600x24" "${FSUAE_BIN}" "${cfg}" >/dev/null 2>&1 &
         local emu_pid=$!
         local waited=0
-        while kill -0 "${emu_pid}" 2>/dev/null && [[ "${waited}" -lt 80 ]]; do
+        while kill -0 "${emu_pid}" 2>/dev/null && [[ "${waited}" -lt 160 ]]; do
             if [[ -f "${dh0}/DONE.TXT" ]]; then
                 sleep 0.4
                 break
@@ -114,13 +114,16 @@ case "${MODE}" in
             [AM_ADD4.BMP]=amiga_add_iface_4.bmp
             [AM_EDTI.BMP]=amiga_edit_iface.bmp
             [AM_EDTP.BMP]=amiga_edit_peer.bmp
-            [AM_TERM.BMP]=amiga_terminate.bmp
+            [AM_BANS.BMP]=amiga_bans.bmp
+            [AM_KICK.BMP]=amiga_kick.bmp
             [AM_BAN.BMP]=amiga_ban.bmp
             [AM_EXIT.BMP]=amiga_exit.bmp
             [AM_THME.BMP]=amiga_settings_theme.bmp
             [AM_TML.BMP]=amiga_terminal.bmp
             [AM_TMLH.BMP]=amiga_terminal_help.bmp
             [AM_FILE.BMP]=amiga_files.bmp
+            [AM_YAPPU.BMP]=amiga_yapp_upload.bmp
+            [AM_YAPPD.BMP]=amiga_yapp_download.bmp
             [AM_ABT.BMP]=amiga_about.bmp
         )
         copied=0
@@ -130,8 +133,8 @@ case "${MODE}" in
                 copied=$((copied + 1))
             fi
         done
-        echo "Extracted ${copied}/23 amiga BMP screenshots into ${OUT_DIR}"
-        [[ "${copied}" -eq 23 ]]
+        echo "Extracted ${copied}/26 amiga BMP screenshots into ${OUT_DIR}"
+        [[ "${copied}" -eq 26 ]]
         ;;
     *)
         usage

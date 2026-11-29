@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 KR4OYK - David Kuder -->
 
-# oyk-node
+# OYK NODE
 
 A modular Amateur Radio AX.25 Packet Node written in C++ with native local operator consoles spanning modern desktops, embedded microcontrollers, mobile, and classic retro computers.
 
@@ -39,7 +39,7 @@ See the full [Feature Matrix](docs/user/feature-matrix.md) (`●` / `◐` / `○
 - **Modular Radio Interfaces**: Built-in drivers for `axudp`, `axip` (IP protocol 93 / RFC 1226), `kiss-serial`, `kiss-tcp` (client and server modes), `telnet`, and embedded `ppp` / USB Host (`usb-cdc-net`, `usb-cdc-serial`).
 - **Built-in BBS & Packet CHAT**: Integrated BBS mail & downloadable files area (SSID `-11` / `OYKBBS`) with sysop incoming file approval, plus multi-user Packet CHAT room (SSID `-12` / `OYKCHT`).
 - **Logging, Bans & Hardware Peripherals**: Severity-bitmask logging with daily rotation, direct line-by-line printer output (`generic`, `mx80`, `escp2`), Hamlib `rigctld` / RadioFoundry CAT control, persistent `banlist.cfg`, soft/hard bans, and restricted appeal sessions.
-- **Unified Operator UI & Local Terminal**: Consistent 7-tab `Node Settings` (`1:Node`..`7:Prn`), interactive 4-step interface wizard, `Ctrl+A` escape-hotkey Local Terminal with YAPP/YAPP-C transfers, auto line-ending detection + word-wrap, and OS-native default palettes with whole-screen live theme preview.
+- **Unified Operator UI & Local Terminal**: Unified `Node Settings`, interactive 4-step interface wizard, `Ctrl+A` escape-hotkey Local Terminal with YAPP/YAPP-C transfers, auto line-ending detection + word-wrap, and OS-native default palettes with whole-screen live theme preview.
 
 ## Dependencies (Host Linux)
 

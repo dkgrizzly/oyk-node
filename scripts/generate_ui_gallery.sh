@@ -12,15 +12,15 @@ RENDERER="${ROOT_DIR}/scripts/render_ui_png.py"
 TMP_WORK="$(mktemp -d /tmp/oyk_ui_gallery.XXXXXX)"
 TMP_CAP="${TMP_WORK}/captures"
 mkdir -p "${TMP_CAP}" "${OUT_IMG_DIR}" "${TMP_WORK}/logs" \
-    "${TMP_WORK}/incoming/W3TRM-1" "${TMP_WORK}/files/bulletins"
-printf 'Field Day schedule\n' > "${TMP_WORK}/incoming/W3TRM-1/fieldday.txt"
+    "${TMP_WORK}/incoming/R3MOTE-1" "${TMP_WORK}/files/bulletins"
+printf 'Field Day schedule\n' > "${TMP_WORK}/incoming/R3MOTE-1/fieldday.txt"
 printf 'Welcome bulletin\n' > "${TMP_WORK}/files/bulletins/welcome.txt"
 printf 'General node info\n' > "${TMP_WORK}/files/readme.txt"
 trap 'rm -rf "${TMP_WORK}"' EXIT
 
-if [[ ! -x "${BUILD_DIR}/oyk-node" || ! -x "${BUILD_DIR}/oyk_portable_tests" || ! -x "${BUILD_DIR}/oyk_tinytmux_tests" || ! -x "${BUILD_DIR}/oyk_pico_tests" || ! -x "${BUILD_DIR}/oyk_esp32c6_tests" ]]; then
+if [[ ! -x "${BUILD_DIR}/oyk-node" || ! -x "${BUILD_DIR}/oyk_portable_tests" || ! -x "${BUILD_DIR}/oyk_tinytmux_tests" || ! -x "${BUILD_DIR}/oyk_pico_tests" || ! -x "${BUILD_DIR}/oyk_esp32c6_tests" || ! -x "${BUILD_DIR}/ports/ti99/oyk_ti99_tests" ]]; then
     echo "Building host binaries in ${BUILD_DIR}..."
-    cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}"
+    cmake -G "Unix Makefiles" -S "${ROOT_DIR}" -B "${BUILD_DIR}"
     cmake --build "${BUILD_DIR}" -j
 fi
 
@@ -29,12 +29,21 @@ UDP_PORT="$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.
 
 cat > "${TMP_WORK}/node.cfg" <<EOF
 [node]
-callsign = KR4OYK-7
+callsign = N0CALL-7
 alias = OYKNOD
-logpath = ${TMP_WORK}/logs
-banlist = ${TMP_WORK}/banlist.cfg
-bbs_files_path = ${TMP_WORK}/files
-welcome = Welcome to KR4OYK-7 Packet Node
+terminal_ssid = 1
+logpath = logs
+banlist = banlist.cfg
+welcome = Welcome to N0CALL-7
+
+[bbs]
+enabled = true
+callsign = N0CALL-11
+files_path = files
+
+[chat]
+enabled = true
+callsign = N0CALL-12
 
 [interface axudp0]
 type = axudp
@@ -46,7 +55,7 @@ allow_outbound = true
 allow_same_interface = false
 
 [peer remote0]
-callsign = R3MOT-7
+callsign = R3MOTE-7
 description = Remote PoPT Node
 interface = axudp0
 host = 12.34.56.78
@@ -94,34 +103,44 @@ else
 fi
 
 echo "[5/5] Capturing Windows GUI screens under Xvfb + Wine..."
+mkdir -p "${BUILD_DIR}/ports/windows"
 if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1 && command -v cmake >/dev/null 2>&1; then
     WIN_BUILD_DIR="${TMPDIR:-/tmp}/oyk-win64-build"
     if [[ ! -f "${WIN_BUILD_DIR}/CMakeCache.txt" ]] || ! grep -q "BUILD_WINDOWS_PORT:BOOL=ON" "${WIN_BUILD_DIR}/CMakeCache.txt"; then
         rm -rf "${WIN_BUILD_DIR}"
-        cmake -S "${ROOT_DIR}" -B "${WIN_BUILD_DIR}" -DBUILD_WINDOWS_PORT=ON >/dev/null
+        cmake -G "Unix Makefiles" -S "${ROOT_DIR}" -B "${WIN_BUILD_DIR}" -DBUILD_WINDOWS_PORT=ON >/dev/null
     fi
     cmake --build "${WIN_BUILD_DIR}" --target oyk-node-win64 -j >/dev/null
-    cp -f "${WIN_BUILD_DIR}/oykw64.exe" "${BUILD_DIR}/oykw64.exe"
+    cp -f "${WIN_BUILD_DIR}/ports/windows/oykw64.exe" "${BUILD_DIR}/ports/windows/oykw64.exe"
 fi
 WIN_EXE=""
 WIN_PREFIX=""
-if [[ -f "${BUILD_DIR}/oykw64.exe" && -d "${HOME}/.wine64" ]]; then
-    WIN_EXE="${BUILD_DIR}/oykw64.exe"
+if [[ -f "${BUILD_DIR}/ports/windows/oykw64.exe" && -d "${HOME}/.wine64" ]]; then
+    WIN_EXE="${BUILD_DIR}/ports/windows/oykw64.exe"
     WIN_PREFIX="${HOME}/.wine64"
-elif [[ -f "${BUILD_DIR}/oykw32.exe" && -d "${HOME}/.wine32" ]]; then
-    WIN_EXE="${BUILD_DIR}/oykw32.exe"
+elif [[ -f "${BUILD_DIR}/ports/windows/oykw32.exe" && -d "${HOME}/.wine32" ]]; then
+    WIN_EXE="${BUILD_DIR}/ports/windows/oykw32.exe"
     WIN_PREFIX="${HOME}/.wine32"
 fi
 
 if [[ -n "${WIN_EXE}" ]] && command -v xvfb-run >/dev/null 2>&1 && command -v wine >/dev/null 2>&1; then
     cat > "${TMP_WORK}/win_node.cfg" <<EOF
 [node]
-callsign = KR4OYK-7
+callsign = N0CALL-7
 alias = OYKNOD
+terminal_ssid = 1
 logpath = logs
 banlist = banlist.cfg
-bbs_files_path = files
-welcome = Welcome to KR4OYK-7 Packet Node
+welcome = Welcome to N0CALL-7
+
+[bbs]
+enabled = true
+callsign = N0CALL-11
+files_path = files
+
+[chat]
+enabled = true
+callsign = N0CALL-12
 
 [interface axudp0]
 type = axudp
@@ -133,7 +152,7 @@ allow_outbound = true
 allow_same_interface = false
 
 [peer remote0]
-callsign = R3MOT-7
+callsign = R3MOTE-7
 description = Remote PoPT Node
 interface = axudp0
 host = 12.34.56.78
@@ -156,7 +175,7 @@ EOF
                 waited=0
                 while kill -0 "${EXP_PID}" 2>/dev/null && [[ "${waited}" -lt 80 ]]; do
                     cnt=$(ls -1 "$3"/win_*.bmp 2>/dev/null | wc -l)
-                    if [[ "${cnt}" -ge 23 ]]; then
+                    if [[ "${cnt}" -ge 26 ]]; then
                         sleep 0.6
                         break
                     fi
@@ -190,11 +209,13 @@ fi
 echo "[7/7] Capturing Classic Macintosh (68k/PPC) screens under Mini vMac..."
 RETRO68_DIR="${RETRO68_PREFIX:-${HOME}/opt/Retro68}"
 MC_RUNNER="${ROOT_DIR}/ports/macclassic/run_minivmac_test.sh"
+MC_BUILD="${BUILD_DIR}/ports/macclassic"
 if [[ -x "${RETRO68_DIR}/bin/m68k-apple-macos-g++" && -x "${MC_RUNNER}" && -x "${HOME}/minivmac/minivmac-plus-bg" ]]; then
-    make -C "${ROOT_DIR}/ports/macclassic" RETRO68_PREFIX="${RETRO68_DIR}" all >/dev/null
-    "${MC_RUNNER}" --capture-bw "${TMP_CAP}" || echo "Warning: Classic Mac B&W capture failed." >&2
+    mkdir -p "${MC_BUILD}"
+    make -C "${ROOT_DIR}/ports/macclassic" RETRO68_PREFIX="${RETRO68_DIR}" BUILD_DIR="${MC_BUILD}" all >/dev/null
+    OYK_MACCLASSIC_BUILD="${MC_BUILD}" "${MC_RUNNER}" --capture-bw "${TMP_CAP}" || echo "Warning: Classic Mac B&W capture failed." >&2
     if [[ -x "${HOME}/minivmac/minivmac-ii" && -f "${HOME}/minivmac/MacII.ROM" ]]; then
-        "${MC_RUNNER}" --capture-color "${TMP_CAP}" || echo "Warning: Classic Mac Color capture failed." >&2
+        OYK_MACCLASSIC_BUILD="${MC_BUILD}" "${MC_RUNNER}" --capture-color "${TMP_CAP}" || echo "Warning: Classic Mac Color capture failed." >&2
     fi
 else
     echo "Warning: Retro68 or Mini vMac binaries unavailable; skipping Classic Macintosh capture." >&2
@@ -248,9 +269,11 @@ echo "[9/9] Capturing Apple IIGS GS/OS Super Hi-Res screens under GSplus..."
 VBCC_DIR="${VBCC:-${HOME}/opt/vbcc}"
 GSOS_DIR="${OYK_GSPLUS_DIR:-${HOME}/gsplus}"
 GSOS_RUNNER="${ROOT_DIR}/ports/gsos/run_gsplus_test.sh"
+GSOS_BUILD="${BUILD_DIR}/ports/gsos"
 if [[ -x "${VBCC_DIR}/bin/vc" && -x "${GSOS_RUNNER}" && -x "${GSOS_DIR}/gsplus/gsplus" && -f "${GSOS_DIR}/ROM.01" && -f "${GSOS_DIR}/System.Disk.po" ]]; then
-    make -C "${ROOT_DIR}/ports/gsos" VBCC_PREFIX="${VBCC_DIR}" all >/dev/null
-    "${GSOS_RUNNER}" --capture "${TMP_CAP}" || echo "Warning: GS/OS capture failed." >&2
+    mkdir -p "${GSOS_BUILD}"
+    make -C "${ROOT_DIR}/ports/gsos" VBCC_PREFIX="${VBCC_DIR}" BUILD_DIR="${GSOS_BUILD}" all >/dev/null
+    OYK_GSOS_BUILD="${GSOS_BUILD}" "${GSOS_RUNNER}" --capture "${TMP_CAP}" || echo "Warning: GS/OS capture failed." >&2
 else
     echo "Warning: vbcc or GSplus unavailable; skipping Apple IIGS GS/OS capture." >&2
 fi
@@ -258,9 +281,11 @@ fi
 echo "[10/10] Capturing Amiga Workbench screens under FS-UAE + AROS m68k..."
 AMIGA_GCC_DIR="${AMIGA_GCC_PREFIX:-${HOME}/opt/amiga-gcc}"
 AMIGA_RUNNER="${ROOT_DIR}/ports/amiga/run_fsuae_test.sh"
+AMIGA_BUILD="${BUILD_DIR}/ports/amiga"
 if [[ -x "${AMIGA_GCC_DIR}/bin/m68k-amigaos-g++" && -x "${AMIGA_RUNNER}" ]] && command -v fs-uae >/dev/null 2>&1; then
-    make -C "${ROOT_DIR}/ports/amiga" AMIGA_GCC_PREFIX="${AMIGA_GCC_DIR}" all >/dev/null
-    "${AMIGA_RUNNER}" --capture "${TMP_CAP}" || echo "Warning: Amiga capture failed." >&2
+    mkdir -p "${AMIGA_BUILD}"
+    make -C "${ROOT_DIR}/ports/amiga" AMIGA_GCC_PREFIX="${AMIGA_GCC_DIR}" BUILD_DIR="${AMIGA_BUILD}" all >/dev/null
+    OYK_AMIGA_BUILD="${AMIGA_BUILD}" "${AMIGA_RUNNER}" --capture "${TMP_CAP}" || echo "Warning: Amiga capture failed." >&2
 else
     echo "Warning: amiga-gcc or fs-uae unavailable; skipping Amiga Workbench capture." >&2
 fi
@@ -268,13 +293,18 @@ fi
 echo "[11/11] Capturing Atari ST GEM screens (ST High Mono & 16-color VDI) under Hatari + EmuTOS..."
 MINTELF_DIR="${MINTELF_PREFIX:-${HOME}/opt/mintelf}"
 ATARI_RUNNER="${ROOT_DIR}/ports/atarist/run_hatari_test.sh"
+ATARI_BUILD="${BUILD_DIR}/ports/atarist"
 if [[ -x "${MINTELF_DIR}/usr/bin/m68k-atari-mintelf-g++" && -x "${ATARI_RUNNER}" ]] && command -v hatari >/dev/null 2>&1; then
-    make -C "${ROOT_DIR}/ports/atarist" MINTELF_PREFIX="${MINTELF_DIR}" all >/dev/null
-    "${ATARI_RUNNER}" --capture-mono "${TMP_CAP}" || echo "Warning: Atari ST Mono capture failed." >&2
-    "${ATARI_RUNNER}" --capture-color "${TMP_CAP}" || echo "Warning: Atari ST Color capture failed." >&2
+    mkdir -p "${ATARI_BUILD}"
+    make -C "${ROOT_DIR}/ports/atarist" MINTELF_PREFIX="${MINTELF_DIR}" BUILD_DIR="${ATARI_BUILD}" all >/dev/null
+    OYK_ATARI_BUILD="${ATARI_BUILD}" "${ATARI_RUNNER}" --capture-mono "${TMP_CAP}" || echo "Warning: Atari ST Mono capture failed." >&2
+    OYK_ATARI_BUILD="${ATARI_BUILD}" "${ATARI_RUNNER}" --capture-color "${TMP_CAP}" || echo "Warning: Atari ST Color capture failed." >&2
 else
     echo "Warning: mintelf or Hatari unavailable; skipping Atari ST capture." >&2
 fi
+
+echo "[12/12] Capturing TI-99/4A F18A 80-column screens..."
+OYK_UI_CAPTURE_DIR="${TMP_CAP}" "${BUILD_DIR}/ports/ti99/oyk_ti99_tests" >/dev/null
 
 echo "Validating cross-TUI layout parity..."
 PYTHONDONTWRITEBYTECODE=1 python3 "${ROOT_DIR}/scripts/check_tui_parity.py" "${TMP_CAP}"
@@ -284,8 +314,11 @@ rm -f "${OUT_IMG_DIR}"/*.png
 rm -rf "${OUT_IMG_DIR}/thumbs"
 mkdir -p "${OUT_IMG_DIR}/thumbs"
 
-FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer terminate ban exit settings_theme terminal terminal_help files about)
-PORTS=(ncurses dos dos_gfx tinytmux pico picocalc esp32c6 gtk win android macclassic_bw macclassic_color macos gsos amiga atarist_mono atarist_color openvms_motif)
+FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
+TEXT_EMBEDDED_PORTS=(ncurses dos dos_gfx tinytmux pico picocalc esp32c6)
+MODERN_GUI_PORTS=(gtk openvms_motif win macos android)
+RETRO_PORTS=(macclassic_bw macclassic_color gsos amiga atarist_mono atarist_color ti99)
+PORTS=("${TEXT_EMBEDDED_PORTS[@]}" "${MODERN_GUI_PORTS[@]}" "${RETRO_PORTS[@]}")
 
 for f in "${TMP_CAP}"/*.ansi; do
     [[ -e "$f" ]] || continue
@@ -337,6 +370,7 @@ port_label() {
         amiga)            echo "Amiga Workbench (Intuition/GadTools OS 3.1/2.04/1.3 + AROS)" ;;
         atarist_mono)     echo "Atari ST GEM (ST High 640x400 Monochrome + EmuTOS)" ;;
         atarist_color)    echo "Atari TT / VDI GEM (640x480 16-Color + EmuTOS)" ;;
+        ti99)             echo "TI-99/4A (F18A 80-Column VDP)" ;;
         openvms_motif)    echo "OpenVMS DECwindows Motif 1.2" ;;
     esac
 }
@@ -358,17 +392,20 @@ flow_title() {
         add_iface_4)      echo "13. Add Interface Wizard — Step 4 (Review Summary)" ;;
         edit_iface)       echo "14. Edit Interface Dialog" ;;
         edit_peer)        echo "15. Edit / Add Peer Dialog" ;;
-        terminate)        echo "16. Terminate Connection Modal" ;;
-        ban)              echo "17. Ban / Unban Callsign Dialog" ;;
-        exit)             echo "18. Auto-Learned Peers Exit / Bootloader Prompt" ;;
-        settings_theme)   echo "19. Settings — Theme Tab" ;;
-        terminal)         echo "20. Local Packet Terminal (Ctrl-A Hotkeys & BBS Session)" ;;
-        terminal_help)    echo "21. Terminal Hotkey Help Modal" ;;
-        files)               echo "22. Dual-Pane File Manager (Incoming | Files)" ;;
-        about)               echo "23. About OYK-Node Dialog" ;;
-        main_landscape)      echo "24. Operator Console (Landscape)" ;;
-        terminal_landscape)  echo "25. Local Packet Terminal (Landscape)" ;;
-        files_landscape)     echo "26. Dual-Pane File Manager (Landscape)" ;;
+        bans)             echo "16. Existing Bans Dialog" ;;
+        kick)             echo "17. Kick Connected User Dialog" ;;
+        ban)              echo "18. Ban Callsign Dialog" ;;
+        exit)             echo "19. Auto-Learned Peers Exit / Bootloader Prompt" ;;
+        settings_theme)   echo "20. Settings — Theme Tab" ;;
+        terminal)         echo "21. Local Packet Terminal (Ctrl-A Hotkeys & BBS Session)" ;;
+        terminal_help)    echo "22. Terminal Hotkey Help Modal" ;;
+        files)            echo "23. Dual-Pane File Manager (Incoming | Files)" ;;
+        yapp_upload)      echo "24. YAPP Upload — Select File" ;;
+        yapp_download)    echo "25. YAPP Download Transfer Progress" ;;
+        about)            echo "26. About OYK NODE Dialog" ;;
+        main_landscape)      echo "27. Operator Console (Landscape)" ;;
+        terminal_landscape)  echo "28. Local Packet Terminal (Landscape)" ;;
+        files_landscape)     echo "29. Dual-Pane File Manager (Landscape)" ;;
     esac
 }
 
@@ -389,72 +426,72 @@ flow_short() {
         add_iface_4)         echo "13. Wiz 4: Review" ;;
         edit_iface)          echo "14. Edit Iface" ;;
         edit_peer)           echo "15. Edit Peer" ;;
-        terminate)           echo "16. Terminate" ;;
-        ban)                 echo "17. Ban/Unban" ;;
-        exit)                echo "18. Exit/Boot" ;;
-        settings_theme)      echo "19. Set: Theme" ;;
-        terminal)            echo "20. Terminal" ;;
-        terminal_help)       echo "21. Term Help" ;;
-        files)               echo "22. Files" ;;
-        about)               echo "23. About" ;;
-        main_landscape)      echo "24. Console (Land)" ;;
-        terminal_landscape)  echo "25. Terminal (Land)" ;;
-        files_landscape)     echo "26. Files (Land)" ;;
+        bans)                echo "16. Existing Bans" ;;
+        kick)                echo "17. Kick User" ;;
+        ban)                 echo "18. Ban Callsign" ;;
+        exit)                echo "19. Exit/Boot" ;;
+        settings_theme)      echo "20. Set: Theme" ;;
+        terminal)            echo "21. Terminal" ;;
+        terminal_help)       echo "22. Term Help" ;;
+        files)               echo "23. Files" ;;
+        yapp_upload)         echo "24. YAPP Upload" ;;
+        yapp_download)       echo "25. YAPP Download" ;;
+        about)               echo "26. About" ;;
+        main_landscape)      echo "27. Console (Land)" ;;
+        terminal_landscape)  echo "28. Terminal (Land)" ;;
+        files_landscape)     echo "29. Files (Land)" ;;
     esac
 }
 
-{
-    cat <<'HEADER'
-<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Copyright (C) 2026 KR4OYK - David Kuder -->
-
-# OYK-Node UI Gallery
-
-Automated native-resolution screenshots and per-port thumbnail contact sheets generated across all 23 canonical operator screens (`./scripts/generate_ui_gallery.sh`).
-
-Click any thumbnail in the port tables below to open the full-resolution native PNG capture.
-
-## Table of Contents
-
-HEADER
-    for port in "${PORTS[@]}"; do
-        port_flows=("${FLOWS[@]}")
-        if [[ "${port}" == "android" ]]; then
-            port_flows+=(main_landscape terminal_landscape files_landscape)
+port_flows_for() {
+    local p="$1"
+    for f in "${FLOWS[@]}"; do
+        if [[ "${f}" == "settings_printer" && ( "${p}" == "picocalc" || "${p}" == "android" ) ]]; then
+            continue
         fi
-        has_any=0
-        for flow in "${port_flows[@]}"; do
-            if [[ -f "${OUT_IMG_DIR}/${port}_${flow}.png" ]]; then
-                has_any=1
+        echo "${f}"
+    done
+    if [[ "${p}" == "android" ]]; then
+        echo "main_landscape"
+        echo "terminal_landscape"
+        echo "files_landscape"
+    fi
+}
+
+render_gallery_section() {
+    local sec_title="$1"
+    shift
+    local sec_ports=("$@")
+    local has_sec=0
+    local p f
+    for p in "${sec_ports[@]}"; do
+        while IFS= read -r f; do
+            if [[ -f "${OUT_IMG_DIR}/${p}_${f}.png" ]]; then
+                has_sec=1
                 break
             fi
-        done
-        if [[ "${has_any}" -eq 1 ]]; then
-            lbl="$(port_label "${port}")"
-            echo "- [${lbl}](#${port})"
-        fi
+        done < <(port_flows_for "${p}")
+        [[ "${has_sec}" -eq 1 ]] && break
     done
-    echo ""
+    [[ "${has_sec}" -eq 1 ]] || return 0
 
-    for port in "${PORTS[@]}"; do
-        port_flows=("${FLOWS[@]}")
-        if [[ "${port}" == "android" ]]; then
-            port_flows+=(main_landscape terminal_landscape files_landscape)
-        fi
+    echo "## ${sec_title}"
+    echo ""
+    for port in "${sec_ports[@]}"; do
         cells=()
-        for flow in "${port_flows[@]}"; do
+        while IFS= read -r flow; do
             img="${port}_${flow}.png"
             if [[ -f "${OUT_IMG_DIR}/${img}" && -f "${OUT_IMG_DIR}/thumbs/${img}" ]]; then
                 short="$(flow_short "${flow}")"
                 cells+=("[![${short}](images/ui-gallery/thumbs/${img})](images/ui-gallery/${img})<br>**${short}**")
             fi
-        done
+        done < <(port_flows_for "${port}")
         if [[ ${#cells[@]} -eq 0 ]]; then
             continue
         fi
         echo "<a id=\"${port}\"></a>"
         echo ""
-        echo "## $(port_label "${port}")"
+        echo "### $(port_label "${port}")"
         echo ""
         echo "| | | | |"
         echo "| :---: | :---: | :---: | :---: |"
@@ -475,6 +512,61 @@ HEADER
         done
         echo ""
     done
+}
+
+render_toc_section() {
+    local sec_title="$1"
+    shift
+    local sec_ports=("$@")
+    local any=0
+    local port flow
+    for port in "${sec_ports[@]}"; do
+        while IFS= read -r flow; do
+            if [[ -f "${OUT_IMG_DIR}/${port}_${flow}.png" ]]; then
+                any=1
+                break
+            fi
+        done < <(port_flows_for "${port}")
+        [[ "${any}" -eq 1 ]] && break
+    done
+    [[ "${any}" -eq 1 ]] || return 0
+    echo "- **${sec_title}**"
+    for port in "${sec_ports[@]}"; do
+        has_any=0
+        while IFS= read -r flow; do
+            if [[ -f "${OUT_IMG_DIR}/${port}_${flow}.png" ]]; then
+                has_any=1
+                break
+            fi
+        done < <(port_flows_for "${port}")
+        if [[ "${has_any}" -eq 1 ]]; then
+            lbl="$(port_label "${port}")"
+            echo "  - [${lbl}](#${port})"
+        fi
+    done
+}
+
+{
+    cat <<'HEADER'
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 KR4OYK - David Kuder -->
+
+# OYK NODE UI Gallery
+
+Automated native-resolution screenshots and per-port thumbnail contact sheets generated across all 26 canonical operator screens (`./scripts/generate_ui_gallery.sh`).
+
+Click any thumbnail in the port tables below to open the full-resolution native PNG capture.
+
+## Table of Contents
+
+HEADER
+    render_toc_section "Text / Embedded" "${TEXT_EMBEDDED_PORTS[@]}"
+    render_toc_section "Modern GUI" "${MODERN_GUI_PORTS[@]}"
+    render_toc_section "Retro" "${RETRO_PORTS[@]}"
+    echo ""
+    render_gallery_section "Text / Embedded" "${TEXT_EMBEDDED_PORTS[@]}"
+    render_gallery_section "Modern GUI" "${MODERN_GUI_PORTS[@]}"
+    render_gallery_section "Retro" "${RETRO_PORTS[@]}"
 } > "${OUT_MD}"
 
 png_count="$(ls -1 "${OUT_IMG_DIR}"/*.png 2>/dev/null | wc -l)"

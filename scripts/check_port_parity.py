@@ -18,15 +18,16 @@ GALLERY_PREFIXES = (
     "picocalc",
     "esp32c6",
     "gtk",
+    "openvms_motif",
     "win",
-    "macclassic_color",
+    "android",
     "macclassic_bw",
+    "macclassic_color",
     "gsos",
     "amiga",
-    "atarist_color",
     "atarist_mono",
-    "openvms_motif",
-    "android",
+    "atarist_color",
+    "ti99",
 )
 
 GALLERY_SUFFIXES = (
@@ -45,13 +46,16 @@ GALLERY_SUFFIXES = (
     "add_iface_4",
     "edit_iface",
     "edit_peer",
-    "terminate",
+    "bans",
+    "kick",
     "ban",
     "exit",
     "settings_theme",
     "terminal",
     "terminal_help",
     "files",
+    "yapp_upload",
+    "yapp_download",
     "about",
 )
 
@@ -84,7 +88,19 @@ def check_gallery_completeness(errors):
         stale_sheet = os.path.join(img_dir, f"{prefix}_contact_sheet.png")
         if os.path.exists(stale_sheet):
             errors.append(f"Stale composite contact sheet still present: {os.path.relpath(stale_sheet, ROOT)}")
-        suffixes = GALLERY_SUFFIXES + (ANDROID_EXTRA_SUFFIXES if prefix == "android" else ())
+        stale_term = os.path.join(img_dir, f"{prefix}_terminate.png")
+        if os.path.exists(stale_term):
+            errors.append(f"Stale legacy terminate screenshot still present: {os.path.relpath(stale_term, ROOT)}")
+        suffixes = [
+            s for s in GALLERY_SUFFIXES
+            if not (s == "settings_printer" and prefix in ("picocalc", "android"))
+        ]
+        if prefix in ("picocalc", "android"):
+            stale_prn = os.path.join(img_dir, f"{prefix}_settings_printer.png")
+            if os.path.exists(stale_prn):
+                errors.append(f"Disabled printer screenshot still present: {os.path.relpath(stale_prn, ROOT)}")
+        if prefix == "android":
+            suffixes.extend(ANDROID_EXTRA_SUFFIXES)
         for suffix in suffixes:
             path = os.path.join(img_dir, f"{prefix}_{suffix}.png")
             if not os.path.isfile(path) or os.path.getsize(path) == 0:

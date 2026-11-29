@@ -222,12 +222,13 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         need("Kick Connected User")
         need("Callsign")
         need("Since")
-    elif flow == "terminate":
-        need("Terminate Active Connection")
-        need("ID")
-        need("Callsign")
-        need("Port")
-        need("State")
+    elif flow == "yapp_upload":
+        need("YAPP Upload")
+        need("Upload")
+    elif flow == "yapp_download":
+        need("YAPP Download")
+        need("%")
+        need("bytes")
     elif flow == "ban":
         if "Ban Callsign" not in text and "Ban / Unban Callsign" not in text:
             errors.append(f"[{port}/{flow}] missing 'Ban Callsign' / 'Ban / Unban Callsign'")

@@ -805,7 +805,7 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
             mc_draw_button(ui, box.right - 110, ty + 12, 24, 16, ">", 0, MC_HIT_THEME_NEXT, 0);
 
             if (!ui->has_color) {
-                mc_draw_text(lx, ty + 48, "Color Scheme: Light / Dark only on 1-bit display.", 80);
+                mc_draw_text(lx, ty + 48, "Color Scheme: Light / Dark only on 1-bit display.");
             } else {
                 char hdr[64];
                 sprintf(hdr, "%-20s %-10s %s",

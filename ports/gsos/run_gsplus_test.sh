@@ -133,13 +133,16 @@ case "${MODE}" in
             [gadd4.bmp]=gsos_add_iface_4.bmp
             [gedti.bmp]=gsos_edit_iface.bmp
             [gedtp.bmp]=gsos_edit_peer.bmp
-            [gterm.bmp]=gsos_terminate.bmp
+            [gbans.bmp]=gsos_bans.bmp
+            [gkick.bmp]=gsos_kick.bmp
             [gban.bmp]=gsos_ban.bmp
             [gexit.bmp]=gsos_exit.bmp
             [gthme.bmp]=gsos_settings_theme.bmp
             [gtml.bmp]=gsos_terminal.bmp
             [gtmlh.bmp]=gsos_terminal_help.bmp
             [gfile.bmp]=gsos_files.bmp
+            [gyappu.bmp]=gsos_yapp_upload.bmp
+            [gyappd.bmp]=gsos_yapp_download.bmp
             [gabt.bmp]=gsos_about.bmp
         )
         for src_name in "${!MAP[@]}"; do
@@ -147,7 +150,7 @@ case "${MODE}" in
                 mv -f "${OUT_DIR}/${src_name}" "${OUT_DIR}/${MAP[${src_name}]}"
             fi
         done
-        FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer terminate ban exit settings_theme terminal terminal_help files about)
+        FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
         copied=0
         for flow in "${FLOWS[@]}"; do
             if [[ -f "${OUT_DIR}/gsos_${flow}.bmp" ]]; then
@@ -155,7 +158,7 @@ case "${MODE}" in
             fi
         done
         echo "Extracted ${copied}/${#FLOWS[@]} gsos BMP screenshots into ${OUT_DIR}"
-        [[ "${copied}" -eq 23 ]]
+        [[ "${copied}" -eq 26 ]]
         ;;
     *)
         usage

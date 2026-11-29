@@ -867,6 +867,7 @@ bool NcursesUI::modal_file_selector(const std::string& title, std::string& selec
     std::error_code ec;
     fs::path cur_dir = fs::current_path(ec);
     if (ec || cur_dir.empty()) cur_dir = ".";
+    const fs::path base_dir = cur_dir;
 
     auto load_entries = [](const fs::path& dir) -> std::vector<Entry> {
         std::vector<Entry> dirs, files;
@@ -932,15 +933,19 @@ bool NcursesUI::modal_file_selector(const std::string& title, std::string& selec
 
     while (true) {
         if (external_stop_flag_ && external_stop_flag_->load()) break;
-        int list_h = std::max(1, h - 5);
+        int list_h = std::max(1, h - 6);
         if (sel >= static_cast<int>(entries.size())) sel = std::max(0, static_cast<int>(entries.size()) - 1);
         if (sel < top) top = sel;
         if (sel >= top + list_h) top = sel - list_h + 1;
 
         werase(win);
-        draw_modal_frame(win, h, w, title, has_colors_, CP_NC_PANEL, false);
+        draw_modal_frame(win, h, w, title, has_colors_, CP_NC_PANEL, true);
+        std::error_code rel_ec;
+        fs::path rel_p = fs::relative(cur_dir, base_dir, rel_ec);
+        std::string shown_dir = (!rel_ec && !rel_p.empty()) ? rel_p.string() : cur_dir.filename().string();
+        if (shown_dir.empty()) shown_dir = ".";
         wattron(win, A_BOLD);
-        mvwaddnstr(win, 1, 2, clip(cur_dir.string(), w - 4).c_str(), w - 4);
+        mvwaddnstr(win, 1, 2, clip("Folder: " + shown_dir, w - 4).c_str(), w - 4);
         wattroff(win, A_BOLD);
         mvwhline(win, 2, 1, ACS_HLINE, w - 2);
 
@@ -969,8 +974,11 @@ bool NcursesUI::modal_file_selector(const std::string& title, std::string& selec
             }
         }
 
-        mvwhline(win, h - 2, 1, ACS_HLINE, w - 2);
-        mvwaddnstr(win, h - 1, 2, clip(" Up/Dn:Move  Enter:Open/Select  Bksp:Up  Esc:Cancel ", w - 4).c_str(), w - 4);
+        mvwhline(win, h - 3, 1, ACS_HLINE, w - 2);
+        NcursesTuiCtx cctx{win, has_colors_};
+        OykTuiBackend cb = make_ncurses_tui_backend(&cctx);
+        const OykTuiButton fbtns[2] = { { "Upload", 1 }, { "Cancel", 1 } };
+        oyk_tui_draw_button_row(&cb, h - 2, 2, w - 4, fbtns, 2, 0, "Up/Dn:Move  Bksp:Up");
         shadow.noutrefresh();
         wnoutrefresh(win);
         doupdate();

@@ -324,7 +324,9 @@ static void add_labeled_field(Widget parent, const char *label, const char *val)
     set_label_text(lbl, label);
     args[0].name = XmNcolumns; args[0].value = 26;
     args[1].name = XmNvalue;   args[1].value = (XtArgVal)(val ? val : "");
-    tf = XmCreateTextField(row, "ftf", args, 2);
+    args[2].name = XmNbackground; args[2].value = (XtArgVal)g_mui.px_panel_bg;
+    args[3].name = XmNforeground; args[3].value = (XtArgVal)g_mui.px_fg;
+    tf = XmCreateTextField(row, "ftf", args, 4);
     XtManageChild(tf);
     XtManageChild(row);
 }
@@ -470,6 +472,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
     dlg = XmCreateForm(ctx->modal_shell, "dlg_form", NULL, 0);
     ctx->modal_dlg = dlg;
     XtVaSetValues(dlg, XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
+                  XmNdefaultPosition, False,
                   XmNdialogStyle, XmDIALOG_FULL_APPLICATION_MODAL,
                   XmNmarginWidth, 12, XmNmarginHeight, 10, NULL);
     XtAddEventHandler(ctx->modal_shell, KeyPressMask, False, on_modal_key_ev, ctx);
@@ -699,6 +702,19 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             add_labeled_field(box, "Reason:", "KICKED BY OPERATOR");
         }
     } else if (app->screen == OYK_SYSV_SCR_YAPP_UPLOAD) {
+        static const char * const yrows[4] = {
+            "bulletins/    <DIR>",
+            "fieldday_2026.txt",
+            "readme.txt",
+            "packet.txt"
+        };
+        Widget ylst;
+        ylst = XmCreateScrolledList(box, "ylst", NULL, 0);
+        XtVaSetValues(ylst, XmNvisibleItemCount, 4, XmNwidth, 420,
+                      XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+        list_set_rows(ylst, yrows, 4);
+        XmListSelectPos(ylst, 2, False);
+        XtManageChild(ylst);
         add_labeled_field(box, "Select File:", OYK_FIXTURE_YAPP_UP_PATH);
     } else if (app->screen == OYK_SYSV_SCR_YAPP_DOWNLOAD) {
         Widget lbl;
@@ -732,6 +748,7 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         targs[3].name = XmNeditMode; targs[3].value = XmMULTI_LINE_EDIT;
         targs[4].name = XmNvalue; targs[4].value = (XtArgVal)"*** Connected to " OYK_FIXTURE_LOCAL_BBS " Packet BBS\nType H for BBS commands.";
         txt = XmCreateText(box, "term_out", targs, 5);
+        XtVaSetValues(txt, XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
         XtManageChild(txt);
         bar = XtVaCreateManagedWidget("hbar", xmLabelWidgetClass, box,
                                       XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
@@ -837,8 +854,12 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
             XtManageChild(b);
         }
     } else {
+        const char *ok_lbl;
+        ok_lbl = (app->screen == OYK_SYSV_SCR_YAPP_UPLOAD)
+               ? "Upload"
+               : ((app->screen == OYK_SYSV_SCR_ADD_IFACE && app->wiz.step < 3) ? "Next" : "OK");
         b = XmCreatePushButton(btn_row, "okb", NULL, 0);
-        set_label_text(b, (app->screen == OYK_SYSV_SCR_ADD_IFACE && app->wiz.step < 3) ? "Next" : "OK");
+        set_label_text(b, ok_lbl);
         XtAddCallback(b, XmNactivateCallback, on_close_modal_cb, ctx);
         XtManageChild(b);
         b = XmCreatePushButton(btn_row, "clb", NULL, 0);
@@ -851,11 +872,20 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
     XtRealizeWidget(ctx->modal_shell);
     {
         Dimension dw, dh;
+        int cx, cy;
+        int max_x, max_y;
         XtVaGetValues(ctx->modal_shell, XmNwidth, &dw, XmNheight, &dh, NULL);
-        XtVaSetValues(ctx->modal_shell,
-                      XmNx, (Position)(mx + ((int)mw - (int)dw) / 2),
-                      XmNy, (Position)(my + ((int)mh - (int)dh) / 2),
-                      NULL);
+        cx = (int)mx + ((int)mw - (int)dw) / 2;
+        cy = (int)my + ((int)mh - (int)dh) / 2;
+        max_x = 1220 - (int)dw;
+        max_y = 900 - (int)dh;
+        if (max_x < 16) max_x = 16;
+        if (max_y < 16) max_y = 16;
+        if (cx > max_x) cx = max_x;
+        if (cy > max_y) cy = max_y;
+        if (cx < 24) cx = 24;
+        if (cy < 24) cy = 24;
+        XtVaSetValues(ctx->modal_shell, XmNx, (Position)cx, XmNy, (Position)cy, NULL);
     }
     XtPopup(ctx->modal_shell, XtGrabNone);
 }
@@ -875,26 +905,37 @@ static void on_menu_item_cb(Widget w, XtPointer client, XtPointer call) {
 }
 
 static void drain_x_events(MotifUiCtx *ctx, int rounds) {
-    XEvent ev;
     int loops;
     for (loops = 0; loops < rounds; ++loops) {
+        int cap;
+        cap = 0;
         XSync(ctx->dpy, False);
-        while (XtAppPending(ctx->xt_app) & XtIMXEvent) {
-            XtAppNextEvent(ctx->xt_app, &ev);
+        while (XPending(ctx->dpy) > 0 && cap < 128) {
+            XEvent ev;
+            XNextEvent(ctx->dpy, &ev);
             XtDispatchEvent(&ev);
+            ++cap;
         }
+        XFlush(ctx->dpy);
     }
+    XSync(ctx->dpy, False);
 }
 
 static void flush_events_and_wait_ack(MotifUiCtx *ctx, const char *screen_name) {
     char ack[32];
-    drain_x_events(ctx, 10);
+    drain_x_events(ctx, 12);
     printf("OYK_CAPTURE_PAINT %s\n", screen_name);
     fflush(stdout);
     if (!fgets(ack, sizeof(ack), stdin)) {
         /* Ignore EOF if non-interactive */
     }
-    drain_x_events(ctx, 15);
+    drain_x_events(ctx, 20);
+    printf("OYK_CAPTURE_PAINT %s\n", screen_name);
+    fflush(stdout);
+    if (!fgets(ack, sizeof(ack), stdin)) {
+        /* Ignore EOF if non-interactive */
+    }
+    drain_x_events(ctx, 20);
     printf("OYK_CAPTURE_READY %s\n", screen_name);
     fflush(stdout);
     if (!fgets(ack, sizeof(ack), stdin)) {

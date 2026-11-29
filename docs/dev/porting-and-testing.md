@@ -8,7 +8,7 @@
 To support constrained 16-bit and vintage targets (640 KB MS-DOS, Windows 3.1, 68k Classic Mac, `65C816` Apple IIGS GS/OS, `m68k` Amiga & Atari ST) as well as Teensy 4.1 and Raspberry Pi Pico, a self-contained C++98 engine and shared UI middleware layer lives in [ports/compat/](../../ports/compat/):
 
 - `oyk_portable.{hpp,cpp}` — AX.25, KISS, sessions, BBS, CHAT, banlist, config EOL I/O
-- `oyk_gui.{hpp,cpp}` & `oyk_gui_theme.cpp` — Cross-port 7-tab Settings schemas, wizards, table columns, OS-native themes, live whole-screen preview
+- `oyk_gui.{hpp,cpp}` & `oyk_gui_theme.cpp` — Cross-port Settings schemas, wizards, table columns, OS-native themes, live whole-screen preview
 - `oyk_tui.{hpp,cpp}` — Shared 80x25..132x50 TUI geometry & hit-testing (`[X]` close button, modal centering)
 - `oyk_term.{hpp,cpp}` — Shared EOL auto-detection, flush-left word-wrap, and `Ctrl+A` escape-hotkey table
 - `oyk_yapp.{hpp,cpp}`, `oyk_rig.{hpp,cpp}`, `oyk_printer.{hpp,cpp}` — YAPP/YAPP-C transfers, Hamlib `rigctld`/RadioFoundry CAT, direct ESC/P/MX-80 formatting
