@@ -11,12 +11,10 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 
 - **Text / Embedded**
   - [POSIX ncurses](#ncurses)
+  - [Monochrome VT100 / VT220 (80x24 P31 Phosphor)](#vt100)
   - [MS-DOS (80x25 Text)](#dos)
   - [MS-DOS 386+ Graphical (VBE/VGA/EGA)](#dos_gfx)
-  - [Teensy 4.1 / TinyTMUX (VT340/xterm-256color)](#tinytmux)
-  - [Raspberry Pi Pico (RP2040/RP2350 VT340/xterm-256color)](#pico)
   - [ClockworkPi PicoCalc (320x320 IPS via oyk-vt100)](#picocalc)
-  - [ESP32-C6 (M5Stack Unit C6L VT340/xterm-256color)](#esp32c6)
 - **Modern GUI**
   - [X11 GTK+ 2.0](#gtk)
   - [OpenVMS DECwindows Motif 1.2](#openvms_motif)
@@ -47,6 +45,20 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 | [![21. Terminal](images/ui-gallery/thumbs/ncurses_terminal.png)](images/ui-gallery/ncurses_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/ncurses_terminal_help.png)](images/ui-gallery/ncurses_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/ncurses_files.png)](images/ui-gallery/ncurses_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/ncurses_yapp_upload.png)](images/ui-gallery/ncurses_yapp_upload.png)<br>**24. YAPP Upload** |
 | [![25. YAPP Download](images/ui-gallery/thumbs/ncurses_yapp_download.png)](images/ui-gallery/ncurses_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/ncurses_about.png)](images/ui-gallery/ncurses_about.png)<br>**26. About** |  |  |
 
+<a id="vt100"></a>
+
+### Monochrome VT100 / VT220 (80x24 P31 Phosphor)
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| [![1. Console](images/ui-gallery/thumbs/vt100_main.png)](images/ui-gallery/vt100_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/vt100_menu.png)](images/ui-gallery/vt100_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/vt100_settings.png)](images/ui-gallery/vt100_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/vt100_settings_bbs.png)](images/ui-gallery/vt100_settings_bbs.png)<br>**4. Set: BBS** |
+| [![5. Set: CHAT](images/ui-gallery/thumbs/vt100_settings_chat.png)](images/ui-gallery/vt100_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/vt100_settings_ifaces.png)](images/ui-gallery/vt100_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/vt100_peers.png)](images/ui-gallery/vt100_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/vt100_settings_rig.png)](images/ui-gallery/vt100_settings_rig.png)<br>**8. Set: Rig** |
+| [![9. Set: Printer](images/ui-gallery/thumbs/vt100_settings_printer.png)](images/ui-gallery/vt100_settings_printer.png)<br>**9. Set: Printer** | [![10. Wiz 1: Driver](images/ui-gallery/thumbs/vt100_add_iface_1.png)](images/ui-gallery/vt100_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/vt100_add_iface_2.png)](images/ui-gallery/vt100_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/vt100_add_iface_3.png)](images/ui-gallery/vt100_add_iface_3.png)<br>**12. Wiz 3: Policy** |
+| [![13. Wiz 4: Review](images/ui-gallery/thumbs/vt100_add_iface_4.png)](images/ui-gallery/vt100_add_iface_4.png)<br>**13. Wiz 4: Review** | [![14. Edit Iface](images/ui-gallery/thumbs/vt100_edit_iface.png)](images/ui-gallery/vt100_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/vt100_edit_peer.png)](images/ui-gallery/vt100_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/vt100_bans.png)](images/ui-gallery/vt100_bans.png)<br>**16. Existing Bans** |
+| [![17. Kick User](images/ui-gallery/thumbs/vt100_kick.png)](images/ui-gallery/vt100_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/vt100_ban.png)](images/ui-gallery/vt100_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/vt100_exit.png)](images/ui-gallery/vt100_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/vt100_settings_theme.png)](images/ui-gallery/vt100_settings_theme.png)<br>**20. Set: Theme** |
+| [![21. Terminal](images/ui-gallery/thumbs/vt100_terminal.png)](images/ui-gallery/vt100_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/vt100_terminal_help.png)](images/ui-gallery/vt100_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/vt100_files.png)](images/ui-gallery/vt100_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/vt100_yapp_upload.png)](images/ui-gallery/vt100_yapp_upload.png)<br>**24. YAPP Upload** |
+| [![25. YAPP Download](images/ui-gallery/thumbs/vt100_yapp_download.png)](images/ui-gallery/vt100_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/vt100_about.png)](images/ui-gallery/vt100_about.png)<br>**26. About** |  |  |
+
 <a id="dos"></a>
 
 ### MS-DOS (80x25 Text)
@@ -75,34 +87,6 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 | [![21. Terminal](images/ui-gallery/thumbs/dos_gfx_terminal.png)](images/ui-gallery/dos_gfx_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/dos_gfx_terminal_help.png)](images/ui-gallery/dos_gfx_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/dos_gfx_files.png)](images/ui-gallery/dos_gfx_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/dos_gfx_yapp_upload.png)](images/ui-gallery/dos_gfx_yapp_upload.png)<br>**24. YAPP Upload** |
 | [![25. YAPP Download](images/ui-gallery/thumbs/dos_gfx_yapp_download.png)](images/ui-gallery/dos_gfx_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/dos_gfx_about.png)](images/ui-gallery/dos_gfx_about.png)<br>**26. About** |  |  |
 
-<a id="tinytmux"></a>
-
-### Teensy 4.1 / TinyTMUX (VT340/xterm-256color)
-
-| | | | |
-| :---: | :---: | :---: | :---: |
-| [![1. Console](images/ui-gallery/thumbs/tinytmux_main.png)](images/ui-gallery/tinytmux_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/tinytmux_menu.png)](images/ui-gallery/tinytmux_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/tinytmux_settings.png)](images/ui-gallery/tinytmux_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/tinytmux_settings_bbs.png)](images/ui-gallery/tinytmux_settings_bbs.png)<br>**4. Set: BBS** |
-| [![5. Set: CHAT](images/ui-gallery/thumbs/tinytmux_settings_chat.png)](images/ui-gallery/tinytmux_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/tinytmux_settings_ifaces.png)](images/ui-gallery/tinytmux_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/tinytmux_peers.png)](images/ui-gallery/tinytmux_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/tinytmux_settings_rig.png)](images/ui-gallery/tinytmux_settings_rig.png)<br>**8. Set: Rig** |
-| [![9. Set: Printer](images/ui-gallery/thumbs/tinytmux_settings_printer.png)](images/ui-gallery/tinytmux_settings_printer.png)<br>**9. Set: Printer** | [![10. Wiz 1: Driver](images/ui-gallery/thumbs/tinytmux_add_iface_1.png)](images/ui-gallery/tinytmux_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/tinytmux_add_iface_2.png)](images/ui-gallery/tinytmux_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/tinytmux_add_iface_3.png)](images/ui-gallery/tinytmux_add_iface_3.png)<br>**12. Wiz 3: Policy** |
-| [![13. Wiz 4: Review](images/ui-gallery/thumbs/tinytmux_add_iface_4.png)](images/ui-gallery/tinytmux_add_iface_4.png)<br>**13. Wiz 4: Review** | [![14. Edit Iface](images/ui-gallery/thumbs/tinytmux_edit_iface.png)](images/ui-gallery/tinytmux_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/tinytmux_edit_peer.png)](images/ui-gallery/tinytmux_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/tinytmux_bans.png)](images/ui-gallery/tinytmux_bans.png)<br>**16. Existing Bans** |
-| [![17. Kick User](images/ui-gallery/thumbs/tinytmux_kick.png)](images/ui-gallery/tinytmux_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/tinytmux_ban.png)](images/ui-gallery/tinytmux_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/tinytmux_exit.png)](images/ui-gallery/tinytmux_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/tinytmux_settings_theme.png)](images/ui-gallery/tinytmux_settings_theme.png)<br>**20. Set: Theme** |
-| [![21. Terminal](images/ui-gallery/thumbs/tinytmux_terminal.png)](images/ui-gallery/tinytmux_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/tinytmux_terminal_help.png)](images/ui-gallery/tinytmux_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/tinytmux_files.png)](images/ui-gallery/tinytmux_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/tinytmux_yapp_upload.png)](images/ui-gallery/tinytmux_yapp_upload.png)<br>**24. YAPP Upload** |
-| [![25. YAPP Download](images/ui-gallery/thumbs/tinytmux_yapp_download.png)](images/ui-gallery/tinytmux_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/tinytmux_about.png)](images/ui-gallery/tinytmux_about.png)<br>**26. About** |  |  |
-
-<a id="pico"></a>
-
-### Raspberry Pi Pico (RP2040/RP2350 VT340/xterm-256color)
-
-| | | | |
-| :---: | :---: | :---: | :---: |
-| [![1. Console](images/ui-gallery/thumbs/pico_main.png)](images/ui-gallery/pico_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/pico_menu.png)](images/ui-gallery/pico_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/pico_settings.png)](images/ui-gallery/pico_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/pico_settings_bbs.png)](images/ui-gallery/pico_settings_bbs.png)<br>**4. Set: BBS** |
-| [![5. Set: CHAT](images/ui-gallery/thumbs/pico_settings_chat.png)](images/ui-gallery/pico_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/pico_settings_ifaces.png)](images/ui-gallery/pico_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/pico_peers.png)](images/ui-gallery/pico_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/pico_settings_rig.png)](images/ui-gallery/pico_settings_rig.png)<br>**8. Set: Rig** |
-| [![9. Set: Printer](images/ui-gallery/thumbs/pico_settings_printer.png)](images/ui-gallery/pico_settings_printer.png)<br>**9. Set: Printer** | [![10. Wiz 1: Driver](images/ui-gallery/thumbs/pico_add_iface_1.png)](images/ui-gallery/pico_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/pico_add_iface_2.png)](images/ui-gallery/pico_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/pico_add_iface_3.png)](images/ui-gallery/pico_add_iface_3.png)<br>**12. Wiz 3: Policy** |
-| [![13. Wiz 4: Review](images/ui-gallery/thumbs/pico_add_iface_4.png)](images/ui-gallery/pico_add_iface_4.png)<br>**13. Wiz 4: Review** | [![14. Edit Iface](images/ui-gallery/thumbs/pico_edit_iface.png)](images/ui-gallery/pico_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/pico_edit_peer.png)](images/ui-gallery/pico_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/pico_bans.png)](images/ui-gallery/pico_bans.png)<br>**16. Existing Bans** |
-| [![17. Kick User](images/ui-gallery/thumbs/pico_kick.png)](images/ui-gallery/pico_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/pico_ban.png)](images/ui-gallery/pico_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/pico_exit.png)](images/ui-gallery/pico_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/pico_settings_theme.png)](images/ui-gallery/pico_settings_theme.png)<br>**20. Set: Theme** |
-| [![21. Terminal](images/ui-gallery/thumbs/pico_terminal.png)](images/ui-gallery/pico_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/pico_terminal_help.png)](images/ui-gallery/pico_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/pico_files.png)](images/ui-gallery/pico_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/pico_yapp_upload.png)](images/ui-gallery/pico_yapp_upload.png)<br>**24. YAPP Upload** |
-| [![25. YAPP Download](images/ui-gallery/thumbs/pico_yapp_download.png)](images/ui-gallery/pico_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/pico_about.png)](images/ui-gallery/pico_about.png)<br>**26. About** |  |  |
-
 <a id="picocalc"></a>
 
 ### ClockworkPi PicoCalc (320x320 IPS via oyk-vt100)
@@ -116,20 +100,6 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 | [![18. Ban Callsign](images/ui-gallery/thumbs/picocalc_ban.png)](images/ui-gallery/picocalc_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/picocalc_exit.png)](images/ui-gallery/picocalc_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/picocalc_settings_theme.png)](images/ui-gallery/picocalc_settings_theme.png)<br>**20. Set: Theme** | [![21. Terminal](images/ui-gallery/thumbs/picocalc_terminal.png)](images/ui-gallery/picocalc_terminal.png)<br>**21. Terminal** |
 | [![22. Term Help](images/ui-gallery/thumbs/picocalc_terminal_help.png)](images/ui-gallery/picocalc_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/picocalc_files.png)](images/ui-gallery/picocalc_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/picocalc_yapp_upload.png)](images/ui-gallery/picocalc_yapp_upload.png)<br>**24. YAPP Upload** | [![25. YAPP Download](images/ui-gallery/thumbs/picocalc_yapp_download.png)](images/ui-gallery/picocalc_yapp_download.png)<br>**25. YAPP Download** |
 | [![26. About](images/ui-gallery/thumbs/picocalc_about.png)](images/ui-gallery/picocalc_about.png)<br>**26. About** |  |  |  |
-
-<a id="esp32c6"></a>
-
-### ESP32-C6 (M5Stack Unit C6L VT340/xterm-256color)
-
-| | | | |
-| :---: | :---: | :---: | :---: |
-| [![1. Console](images/ui-gallery/thumbs/esp32c6_main.png)](images/ui-gallery/esp32c6_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/esp32c6_menu.png)](images/ui-gallery/esp32c6_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/esp32c6_settings.png)](images/ui-gallery/esp32c6_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/esp32c6_settings_bbs.png)](images/ui-gallery/esp32c6_settings_bbs.png)<br>**4. Set: BBS** |
-| [![5. Set: CHAT](images/ui-gallery/thumbs/esp32c6_settings_chat.png)](images/ui-gallery/esp32c6_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/esp32c6_settings_ifaces.png)](images/ui-gallery/esp32c6_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/esp32c6_peers.png)](images/ui-gallery/esp32c6_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/esp32c6_settings_rig.png)](images/ui-gallery/esp32c6_settings_rig.png)<br>**8. Set: Rig** |
-| [![9. Set: Printer](images/ui-gallery/thumbs/esp32c6_settings_printer.png)](images/ui-gallery/esp32c6_settings_printer.png)<br>**9. Set: Printer** | [![10. Wiz 1: Driver](images/ui-gallery/thumbs/esp32c6_add_iface_1.png)](images/ui-gallery/esp32c6_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/esp32c6_add_iface_2.png)](images/ui-gallery/esp32c6_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/esp32c6_add_iface_3.png)](images/ui-gallery/esp32c6_add_iface_3.png)<br>**12. Wiz 3: Policy** |
-| [![13. Wiz 4: Review](images/ui-gallery/thumbs/esp32c6_add_iface_4.png)](images/ui-gallery/esp32c6_add_iface_4.png)<br>**13. Wiz 4: Review** | [![14. Edit Iface](images/ui-gallery/thumbs/esp32c6_edit_iface.png)](images/ui-gallery/esp32c6_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/esp32c6_edit_peer.png)](images/ui-gallery/esp32c6_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/esp32c6_bans.png)](images/ui-gallery/esp32c6_bans.png)<br>**16. Existing Bans** |
-| [![17. Kick User](images/ui-gallery/thumbs/esp32c6_kick.png)](images/ui-gallery/esp32c6_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/esp32c6_ban.png)](images/ui-gallery/esp32c6_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/esp32c6_exit.png)](images/ui-gallery/esp32c6_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/esp32c6_settings_theme.png)](images/ui-gallery/esp32c6_settings_theme.png)<br>**20. Set: Theme** |
-| [![21. Terminal](images/ui-gallery/thumbs/esp32c6_terminal.png)](images/ui-gallery/esp32c6_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/esp32c6_terminal_help.png)](images/ui-gallery/esp32c6_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/esp32c6_files.png)](images/ui-gallery/esp32c6_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/esp32c6_yapp_upload.png)](images/ui-gallery/esp32c6_yapp_upload.png)<br>**24. YAPP Upload** |
-| [![25. YAPP Download](images/ui-gallery/thumbs/esp32c6_yapp_download.png)](images/ui-gallery/esp32c6_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/esp32c6_about.png)](images/ui-gallery/esp32c6_about.png)<br>**26. About** |  |  |
 
 ## Modern GUI
 
