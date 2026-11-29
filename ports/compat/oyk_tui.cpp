@@ -418,7 +418,11 @@ static OYK_NOINLINE void tui_draw_wrapped_notices(const OykTuiBackend* b,
     int wrap_w = (width < 62) ? width : 62;
     int line_idx = 0;
     int drawn = 0;
-    const char* p = (notice_line && notice_line[0]) ? notice_line : OYK_NOTICE_NONE;
+    if (!notice_line || !notice_line[0]) {
+        if (total_lines_out) *total_lines_out = 0;
+        return;
+    }
+    const char* p = notice_line;
     if (wrap_w < 8) {
         if (total_lines_out) *total_lines_out = 0;
         return;

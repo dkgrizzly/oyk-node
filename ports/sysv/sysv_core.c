@@ -225,8 +225,7 @@ const char *oyk_sysv_about_summary(void) {
            OYK_ABOUT_DATA_PROTO "\n"
            OYK_ABOUT_GW_NONE "\n\n"
            OYK_ABOUT_COPYRIGHT "\n"
-           OYK_ABOUT_LICENSE "\n\n"
-           OYK_NOTICE_NONE;
+           OYK_ABOUT_LICENSE;
 }
 
 int oyk_sysv_parse_ssid_str(const char *text, sysv_u8 *out_ssid) {

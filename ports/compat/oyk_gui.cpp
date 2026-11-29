@@ -447,8 +447,10 @@ void oyk_gui_format_about_text(const char* std_line, const char* radio_line,
     gui_append_str(dst, cap, OYK_ABOUT_COPYRIGHT);
     gui_append_str(dst, cap, "\n");
     gui_append_str(dst, cap, OYK_ABOUT_LICENSE);
-    gui_append_str(dst, cap, "\n\n");
-    gui_append_str(dst, cap, (notice_line && notice_line[0]) ? notice_line : OYK_NOTICE_NONE);
+    if (notice_line && notice_line[0]) {
+        gui_append_str(dst, cap, "\n\n");
+        gui_append_str(dst, cap, notice_line);
+    }
 }
 
 int oyk_gui_parse_ssid_str(const char* text, oyk_u8* out_ssid) {

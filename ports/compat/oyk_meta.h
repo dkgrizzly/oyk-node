@@ -50,7 +50,7 @@
 #define OYK_ABOUT_LICENSE       "Licensed for redistribution under GPL-3.0 or later."
 
 /* Per-port static third-party library & bundled font notices */
-#define OYK_NOTICE_NONE         "No statically linked third-party libraries or bundled fonts."
+#define OYK_NOTICE_NONE         ""
 #define OYK_NOTICE_VT100 \
     "Contains portions under copyright from Martin K. Schroder and Skip Hansen (oyk-vt100, GPL-3.0-or-later) " \
     "and X11 misc-fixed 6x10 font contributors (Public Domain)."

@@ -646,7 +646,6 @@ static void draw_about_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
     oyk_sysv_canvas_put_text(cv, r.top + 9, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_GW_NONE);
     oyk_sysv_canvas_put_text(cv, r.top + 11, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_COPYRIGHT);
     oyk_sysv_canvas_put_text(cv, r.top + 12, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_ABOUT_LICENSE);
-    oyk_sysv_canvas_put_text(cv, r.top + 13, tx, maxw, OYK_SYSV_ST_DLG_FILL, OYK_NOTICE_NONE);
     oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
     btn.label = "OK";
     btn.enabled = 1;

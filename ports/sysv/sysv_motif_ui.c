@@ -739,16 +739,16 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         oyk_sysv_theme_resolve(&app->theme_ctrl, &pal);
         add_theme_preview_rows(box, ctx, &pal);
     } else if (app->screen == OYK_SYSV_SCR_TERMINAL) {
+        static const char * const trows[2] = {
+            "*** Connected to " OYK_FIXTURE_LOCAL_BBS " Packet BBS",
+            "Type H for BBS commands."
+        };
         Widget txt;
         Widget bar;
-        Arg targs[5];
-        targs[0].name = XmNrows; targs[0].value = 10;
-        targs[1].name = XmNcolumns; targs[1].value = 60;
-        targs[2].name = XmNeditable; targs[2].value = False;
-        targs[3].name = XmNeditMode; targs[3].value = XmMULTI_LINE_EDIT;
-        targs[4].name = XmNvalue; targs[4].value = (XtArgVal)"*** Connected to " OYK_FIXTURE_LOCAL_BBS " Packet BBS\nType H for BBS commands.";
-        txt = XmCreateText(box, "term_out", targs, 5);
-        XtVaSetValues(txt, XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+        txt = XmCreateScrolledList(box, "term_out", NULL, 0);
+        XtVaSetValues(txt, XmNvisibleItemCount, 10, XmNwidth, 520,
+                      XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+        list_set_rows(txt, trows, 2);
         XtManageChild(txt);
         bar = XtVaCreateManagedWidget("hbar", xmLabelWidgetClass, box,
                                       XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);

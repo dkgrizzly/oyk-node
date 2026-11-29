@@ -18,11 +18,12 @@ printf 'Welcome bulletin\n' > "${TMP_WORK}/files/bulletins/welcome.txt"
 printf 'General node info\n' > "${TMP_WORK}/files/readme.txt"
 trap 'rm -rf "${TMP_WORK}"' EXIT
 
-if [[ ! -x "${BUILD_DIR}/oyk-node" || ! -x "${BUILD_DIR}/oyk_portable_tests" || ! -x "${BUILD_DIR}/oyk_tinytmux_tests" || ! -x "${BUILD_DIR}/oyk_pico_tests" || ! -x "${BUILD_DIR}/oyk_esp32c6_tests" || ! -x "${BUILD_DIR}/ports/ti99/oyk_ti99_tests" ]]; then
-    echo "Building host binaries in ${BUILD_DIR}..."
+if [[ ! -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
+    echo "Configuring host build in ${BUILD_DIR}..."
     cmake -G "Unix Makefiles" -S "${ROOT_DIR}" -B "${BUILD_DIR}"
-    cmake --build "${BUILD_DIR}" -j
 fi
+echo "Building host binaries in ${BUILD_DIR}..."
+cmake --build "${BUILD_DIR}" -j
 
 # Pick a free UDP port for GUI demo sessions
 UDP_PORT="$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
