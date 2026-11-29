@@ -316,7 +316,7 @@ rm -rf "${OUT_IMG_DIR}/thumbs"
 mkdir -p "${OUT_IMG_DIR}/thumbs"
 
 FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
-TEXT_EMBEDDED_PORTS=(ncurses vt100 dos dos_gfx picocalc)
+TEXT_EMBEDDED_PORTS=(ncurses vt100 dos dos_gfx picocalc picoterm)
 MODERN_GUI_PORTS=(gtk openvms_motif win macos android)
 RETRO_PORTS=(macclassic_bw macclassic_color gsos amiga atarist_mono atarist_color ti99)
 PORTS=("${TEXT_EMBEDDED_PORTS[@]}" "${MODERN_GUI_PORTS[@]}" "${RETRO_PORTS[@]}")
@@ -371,6 +371,7 @@ port_label() {
         tinytmux)         echo "Teensy 4.1 / TinyTMUX (VT340/xterm-256color)" ;;
         pico)             echo "Raspberry Pi Pico (RP2040/RP2350 VT340/xterm-256color)" ;;
         picocalc)         echo "ClockworkPi PicoCalc (320x320 IPS via oyk-vt100)" ;;
+        picoterm)         echo "picoTerm (pT 640x480 Monochrome VGA via oyk-vt100)" ;;
         esp32c6)          echo "ESP32-C6 (M5Stack Unit C6L VT340/xterm-256color)" ;;
         gtk)              echo "X11 GTK+ 2.0" ;;
         win)              echo "Windows GUI (Wine / Win32/64)" ;;
@@ -458,7 +459,7 @@ flow_short() {
 port_flows_for() {
     local p="$1"
     for f in "${FLOWS[@]}"; do
-        if [[ "${f}" == "settings_printer" && ( "${p}" == "picocalc" || "${p}" == "android" ) ]]; then
+        if [[ "${f}" == "settings_printer" && ( "${p}" == "picocalc" || "${p}" == "picoterm" || "${p}" == "android" ) ]]; then
             continue
         fi
         echo "${f}"

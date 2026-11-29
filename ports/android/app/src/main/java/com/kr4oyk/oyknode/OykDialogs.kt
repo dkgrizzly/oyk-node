@@ -51,6 +51,7 @@ fun AddIfaceWizardCard(
     var allowOutbound by remember { mutableStateOf(true) }
     var allowSameIface by remember { mutableStateOf(true) }
     var learnedPolicy by remember { mutableStateOf("reject") }
+    var flowControl by remember { mutableStateOf("hardware") }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -188,6 +189,25 @@ fun AddIfaceWizardCard(
                         Text("Allow Outbound on Same Interface")
                     }
                     Spacer(Modifier.height(8.dp))
+                    if (selectedType == "kiss-serial" || selectedType == "ppp") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Flow Control", style = MaterialTheme.typography.labelLarge)
+                            OutlinedButton(onClick = {
+                                flowControl = when (flowControl) {
+                                    "hardware" -> "xonxoff"
+                                    "xonxoff" -> "none"
+                                    else -> "hardware"
+                                }
+                            }) {
+                                Text(flowControl.uppercase())
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Text("Learned Peer Policy: $learnedPolicy", style = MaterialTheme.typography.labelLarge)
                 }
                 else -> {
@@ -228,6 +248,7 @@ fun AddIfaceWizardCard(
                                     port = port.toIntOrNull() ?: 10093,
                                     netmask = netmask,
                                     device = device,
+                                    flowControl = flowControl,
                                     allowInbound = allowInbound,
                                     allowOutbound = allowOutbound && selectedType != "telnet",
                                     allowSameInterface = allowSameIface,
@@ -283,6 +304,7 @@ fun EditIfaceCard(
     var allowOutbound by remember { mutableStateOf(initial.allowOutbound) }
     var allowSameIface by remember { mutableStateOf(initial.allowSameInterface) }
     var learnedPolicy by remember { mutableStateOf(initial.learnedPeerPolicy) }
+    var flowControl by remember { mutableStateOf(initial.flowControl) }
 
     Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
         Column(
@@ -333,6 +355,25 @@ fun EditIfaceCard(
                     Text(learnedPolicy.uppercase())
                 }
             }
+            if (initial.type == "kiss-serial" || initial.type == "ppp") {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Flow Control", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = {
+                        flowControl = when (flowControl) {
+                            "hardware" -> "xonxoff"
+                            "xonxoff" -> "none"
+                            else -> "hardware"
+                        }
+                    }) {
+                        Text(flowControl.uppercase())
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -347,7 +388,8 @@ fun EditIfaceCard(
                             allowInbound = allowInbound,
                             allowOutbound = allowOutbound && initial.type != "telnet",
                             allowSameInterface = allowSameIface,
-                            learnedPeerPolicy = learnedPolicy
+                            learnedPeerPolicy = learnedPolicy,
+                            flowControl = flowControl
                         )
                     )
                 }) { Text("Save Interface") }

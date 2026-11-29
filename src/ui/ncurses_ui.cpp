@@ -3920,6 +3920,15 @@ static std::string nc_cycle_learned_policy(const std::string& cur, int dir) {
     return POLS[(idx + dir + 5) % 5];
 }
 
+static std::string nc_cycle_flow_control(const std::string& cur, int dir) {
+    static const char* const FLOWS[3] = {"hardware", "xonxoff", "none"};
+    int idx = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (cur == FLOWS[i]) { idx = i; break; }
+    }
+    return FLOWS[(idx + dir + 3) % 3];
+}
+
 static bool nc_is_valid_ipv4(const std::string& ip) {
     struct in_addr a{};
     return inet_pton(AF_INET, ip.c_str(), &a) == 1;
@@ -3938,6 +3947,7 @@ static void nc_build_iface_config(int drv,
                                   bool f_out,
                                   bool f_same,
                                   const std::string& f_lpol,
+                                  const std::string& f_flow,
                                   const radio::RadioInterfaceConfig* prev,
                                   radio::RadioInterfaceConfig& out_iface) {
     out_iface = radio::RadioInterfaceConfig{};
@@ -3961,6 +3971,7 @@ static void nc_build_iface_config(int drv,
     } else if (drv == 2) {
         out_iface.params["device"] = f_host;
         out_iface.params["baud"] = f_port;
+        out_iface.params["flow"] = f_flow.empty() ? "hardware" : f_flow;
         out_iface.params["kiss_port"] = f_kport.empty() ? "0" : f_kport;
     } else if (drv == 3) {
         out_iface.params["mode"] = f_mode;
@@ -4009,6 +4020,7 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
     int btn = 1; // 0=Back, 1=Next/Finish, 2=Cancel
     std::string f_id, f_desc, f_host, f_port, f_mode = "client", f_kport = "0", f_netmask, f_peer;
     std::string f_lpol = "inherit";
+    std::string f_flow = "hardware";
     bool f_in = true, f_out = true, f_same = false;
     std::string err_msg;
     bool committed = false;
@@ -4016,6 +4028,7 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
     auto apply_driver_defaults = [&]() {
         f_id = node::derive_default_iface_id(existing, NC_IFACE_DRIVERS[drv].type);
         f_desc.clear();
+        f_flow = "hardware";
         nc_apply_driver_defaults(drv, f_host, f_port, f_mode, f_kport, f_netmask, f_peer, f_in, f_out, f_same, f_lpol);
         last_drv = drv;
     };
@@ -4023,8 +4036,8 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
     auto field_count_for_step = [&]() -> int {
         if (step == 1) return 2;
         if (step == 2) {
-            if (drv == 0 || drv == 3) return 8;
-            if (drv == 1 || drv == 2) return 7;
+            if (drv == 0 || drv == 3 || drv == 2) return 8;
+            if (drv == 1) return 7;
             return 3; // telnet: Bind Host, TCP Port, Allow Inbound (outbound & same-iface locked)
         }
         return 0;
@@ -4132,7 +4145,7 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
         }
         if (step == 3) {
             nc_build_iface_config(drv, f_id, f_desc, f_host, f_port, f_mode, f_kport,
-                                  f_netmask, f_peer, f_in, f_out, f_same, f_lpol, nullptr, out_iface);
+                                  f_netmask, f_peer, f_in, f_out, f_same, f_lpol, f_flow, nullptr, out_iface);
             committed = true;
         }
     };
@@ -4229,10 +4242,11 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
                 draw_f(4, 0, "Serial Device", f_host);
                 draw_f(5, 1, "Baud Rate", f_port);
                 draw_f(6, 2, "KISS Port", f_kport);
-                draw_f(7, 3, "Allow Inbound", f_in ? "[ON]" : "[OFF]");
-                draw_f(8, 4, "Allow Outbound", f_out ? "[ON]" : "[OFF]");
-                draw_f(9, 5, "Same-Iface Fwd", f_same ? "[ON]" : "[OFF]");
-                draw_f(10, 6, "Learned Policy", std::string("< ") + f_lpol + " >");
+                draw_f(7, 3, "Flow Control", std::string("< ") + f_flow + " >");
+                draw_f(8, 4, "Allow Inbound", f_in ? "[ON]" : "[OFF]");
+                draw_f(9, 5, "Allow Outbound", f_out ? "[ON]" : "[OFF]");
+                draw_f(10, 6, "Same-Iface Fwd", f_same ? "[ON]" : "[OFF]");
+                draw_f(11, 7, "Learned Policy", std::string("< ") + f_lpol + " >");
             } else if (drv == 3) {
                 draw_f(4, 0, "Mode (Space)", f_mode);
                 draw_f(5, 1, "Host / IP", f_host);
@@ -4255,7 +4269,7 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
             mvwprintw(wiz, 5, 3, "Description  : %s", f_desc.empty() ? "(none)" : clip(f_desc, w - 20).c_str());
             if (drv == 2) {
                 mvwprintw(wiz, 6, 3, "Serial Device: %s", clip(f_host, w - 20).c_str());
-                mvwprintw(wiz, 7, 3, "Baud / KISS  : %s bps (KISS port %s)", f_port.c_str(), f_kport.c_str());
+                mvwprintw(wiz, 7, 3, "Baud / Flow  : %s bps / %s (KISS port %s)", f_port.c_str(), f_flow.c_str(), f_kport.c_str());
             } else if (drv == 3) {
                 mvwprintw(wiz, 6, 3, "Endpoint     : %s %s:%s", f_mode.c_str(), f_host.c_str(), f_port.c_str());
                 mvwprintw(wiz, 7, 3, "KISS Port    : %s", f_kport.c_str());
@@ -4407,9 +4421,17 @@ bool NcursesUI::modal_add_interface_wizard(const std::vector<radio::RadioInterfa
             }
             continue;
         }
+        if (step == 2 && drv == 2 && focus == 3) {
+            if (ch == ' ' || ch == KEY_LEFT || ch == KEY_RIGHT) {
+                f_flow = nc_cycle_flow_control(f_flow, (ch == KEY_LEFT) ? -1 : 1);
+            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+                validate_and_advance();
+            }
+            continue;
+        }
         if (is_toggle_field(focus)) {
             if (ch == ' ' || ch == KEY_LEFT || ch == KEY_RIGHT) {
-                int rel = focus - ((drv == 0 || drv == 3) ? 4 : ((drv == 1 || drv == 2) ? 3 : 2));
+                int rel = focus - ((drv == 0 || drv == 3 || drv == 2) ? 4 : ((drv == 1) ? 3 : 2));
                 if (rel == 0) f_in = !f_in;
                 else if (rel == 1 && drv != 4) f_out = !f_out;
                 else if (rel == 2 && drv != 4) f_same = !f_same;
@@ -4476,6 +4498,7 @@ bool NcursesUI::modal_edit_interface(const std::vector<radio::RadioInterfaceConf
     std::string f_kport = "0";
     std::string f_netmask = get_p("netmask", "");
     std::string f_lpol = get_p("learned_peer_policy", "inherit");
+    std::string f_flow = get_p("flow", "hardware");
     bool f_in = src.allow_inbound;
     bool f_out = (drv == 4) ? false : src.allow_outbound;
     bool f_same = (drv == 4) ? false : src.allow_same_interface;
@@ -4503,8 +4526,8 @@ bool NcursesUI::modal_edit_interface(const std::vector<radio::RadioInterfaceConf
     bool committed = false;
 
     auto field_count = [&]() -> int {
-        if (drv == 0 || drv == 3) return 11;
-        if (drv == 1 || drv == 2) return 10;
+        if (drv == 0 || drv == 3 || drv == 2) return 11;
+        if (drv == 1) return 10;
         return 6; // telnet: 0..4 + Allow Inbound(5)
     };
 
@@ -4581,7 +4604,7 @@ bool NcursesUI::modal_edit_interface(const std::vector<radio::RadioInterfaceConf
             return;
         }
         nc_build_iface_config(drv, f_id, f_desc, f_host, f_port, f_mode, f_kport,
-                              f_netmask, f_peer, f_in, f_out, f_same, f_lpol, &src, out_iface);
+                              f_netmask, f_peer, f_in, f_out, f_same, f_lpol, f_flow, &src, out_iface);
         committed = true;
     };
 
@@ -4631,10 +4654,11 @@ bool NcursesUI::modal_edit_interface(const std::vector<radio::RadioInterfaceConf
             draw_row(6, 3, "Serial Device", f_host);
             draw_row(7, 4, "Baud Rate", f_port);
             draw_row(8, 5, "KISS Port", f_kport);
-            draw_row(9, 6, "Allow Inbound", f_in ? "[ON]" : "[OFF]");
-            draw_row(10, 7, "Allow Outbound", f_out ? "[ON]" : "[OFF]");
-            draw_row(11, 8, "Same-Iface Fwd", f_same ? "[ON]" : "[OFF]");
-            draw_row(12, 9, "Learned Policy", std::string("< ") + f_lpol + " >");
+            draw_row(9, 6, "Flow Control", std::string("< ") + f_flow + " >");
+            draw_row(10, 7, "Allow Inbound", f_in ? "[ON]" : "[OFF]");
+            draw_row(11, 8, "Allow Outbound", f_out ? "[ON]" : "[OFF]");
+            draw_row(12, 9, "Same-Iface Fwd", f_same ? "[ON]" : "[OFF]");
+            draw_row(13, 10, "Learned Policy", std::string("< ") + f_lpol + " >");
         } else if (drv == 3) {
             draw_row(6, 3, "Mode (Lt/Rt/Sp)", std::string("< ") + f_mode + " >");
             draw_row(7, 4, "Host / IP", f_host);
@@ -4735,8 +4759,16 @@ bool NcursesUI::modal_edit_interface(const std::vector<radio::RadioInterfaceConf
             }
             continue;
         }
+        if (drv == 2 && focus == 6) {
+            if (ch == KEY_LEFT || ch == KEY_RIGHT || ch == ' ') {
+                f_flow = nc_cycle_flow_control(f_flow, (ch == KEY_LEFT) ? -1 : 1);
+            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+                validate_and_save();
+            }
+            continue;
+        }
         {
-            int toggle_base = (drv == 0 || drv == 3) ? 7 : ((drv == 1 || drv == 2) ? 6 : 5);
+            int toggle_base = (drv == 0 || drv == 3 || drv == 2) ? 7 : ((drv == 1) ? 6 : 5);
             if (focus >= toggle_base && focus < fcnt) {
                 if (ch == ' ' || ch == KEY_LEFT || ch == KEY_RIGHT) {
                     int rel = focus - toggle_base;

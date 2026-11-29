@@ -3700,9 +3700,80 @@ void test_dual_pane_jailed_file_manager() {
     std::cout << "[PASS] test_dual_pane_jailed_file_manager\n";
 }
 
+void test_passthru_and_serial_flow_control() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path base = fs::temp_directory_path() / "oyk_test_passthru_flow";
+    fs::remove_all(base, ec);
+    fs::create_directories(base, ec);
+    fs::path cfg_path = base / "node.cfg";
+    {
+        std::ofstream out(cfg_path);
+        out << "[node]\ncallsign = KR4OYK-7\n\n"
+            << "[passthru]\n"
+            << "autostart = true\n"
+            << "standalone = true\n"
+            << "port = ser1\n"
+            << "baud = 38400\n"
+            << "flow = xonxoff\n"
+            << "echo = true\n"
+            << "eol = CR\n\n"
+            << "[interface kiss_hw]\n"
+            << "type = kiss-serial\n"
+            << "device = /dev/null\n"
+            << "baud = 9600\n"
+            << "flow = hardware\n\n"
+            << "[interface kiss_sw]\n"
+            << "type = kiss-serial\n"
+            << "device = /dev/null\n"
+            << "baud = 9600\n"
+            << "flow = xonxoff\n\n"
+            << "[interface kiss_no]\n"
+            << "type = kiss-serial\n"
+            << "device = /dev/null\n"
+            << "baud = 9600\n"
+            << "flow = none\n";
+    }
+
+    node::NodeConfig cfg;
+    std::string err;
+    assert(node::NodeConfig::load_from_file(cfg_path.string(), cfg, err));
+    assert(cfg.passthru.present);
+    assert(cfg.passthru.autostart && cfg.passthru.standalone);
+    assert(cfg.passthru.port == "ser1" && cfg.passthru.baud == 38400);
+    assert(cfg.passthru.flow == "xonxoff" && cfg.passthru.echo);
+    assert(cfg.passthru.eol == core::LineEnding::CR);
+    assert(cfg.interfaces.size() == 3);
+    assert(cfg.interfaces[0].params.at("flow") == "hardware");
+    assert(cfg.interfaces[1].params.at("flow") == "xonxoff");
+    assert(cfg.interfaces[2].params.at("flow") == "none");
+
+    fs::path saved = base / "saved.cfg";
+    assert(cfg.save_to_file(saved.string()));
+    {
+        std::ifstream in(saved);
+        std::string txt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        assert(txt.find("[passthru]") != std::string::npos);
+        assert(txt.find("passthru_") == std::string::npos);
+        assert(txt.find("flow = xonxoff") != std::string::npos);
+        assert(txt.find("flow = none") != std::string::npos);
+    }
+
+    radio::KissSerialInterface kiss_hw(cfg.interfaces[0]);
+    radio::KissSerialInterface kiss_sw(cfg.interfaces[1]);
+    radio::KissSerialInterface kiss_no(cfg.interfaces[2]);
+    assert(kiss_hw.flow_control() == "hardware" && kiss_hw.flow_warning().empty());
+    assert(kiss_sw.flow_control() == "xonxoff" && !kiss_sw.flow_warning().empty());
+    assert(kiss_no.flow_control() == "none" && !kiss_no.flow_warning().empty());
+
+    fs::remove_all(base, ec);
+    std::cout << "[PASS] test_passthru_and_serial_flow_control\n";
+}
+
 } // namespace
 
 int main() {
+    test_passthru_and_serial_flow_control();
     test_callsign_and_crc();
     test_frame_codec();
     test_config_loader();

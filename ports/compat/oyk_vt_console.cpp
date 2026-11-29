@@ -109,6 +109,7 @@ static void vt_init_default_ops(OykVtPlatformOps* ops) {
     ops->menu_storage_label = " [G] Storage Manager...            ";
     ops->menu_lora_label = NULL;
     ops->menu_reboot_label = " [U] Reboot / Bootloader...        ";
+    ops->menu_passthru_label = " [V] VT100 Pass-Thru...           ";
     ops->reboot_modal_title = "Reboot / Bootloader";
     ops->reboot_btn_label = "Reboot";
     ops->reboot_warn_line = "System will disconnect active sessions before rebooting.";
@@ -126,7 +127,7 @@ OykVtConsole::OykVtConsole()
       reboot_pending_(0), reboot_poweroff_(0), reboot_ms_(0), now_ms_(0),
       prompt_len_(0), yapp_dl_bytes_(OYK_FIXTURE_YAPP_DN_BYTES), yapp_dl_total_(OYK_FIXTURE_YAPP_DN_TOTAL),
       wiz_edit_idx_(0), wiz_step_(0), wiz_drv_(0), wiz_last_drv_(0),
-      wiz_focus_(0), wiz_btn_(0), wiz_flags_(0),
+      wiz_focus_(0), wiz_btn_(0), wiz_flags_(0), wiz_flow_(0),
       lterm_sid_(0), lterm_is_local_(0), lterm_opening_(0), lterm_scroll_(0),
       lterm_ctrl_a_(0), lterm_help_open_(0),
       lterm_line_count_(0), lterm_curline_len_(0), lterm_input_len_(0),
@@ -702,13 +703,16 @@ OYK_NOINLINE void OykVtConsole::render_console() {
     oyk_tui_draw_status_bar_ex(&b, lay.status_row, ncols, st_lvl, left_txt, node_->accept_incoming(), 0);
 }
 
-void OykVtConsole::build_menu_entries(const char* out_labels[15], int out_keys[15],
-                                      int out_is_sep[15], int* out_total, int* out_act_count) const {
+void OykVtConsole::build_menu_entries(const char* out_labels[16], int out_keys[16],
+                                      int out_is_sep[16], int* out_total, int* out_act_count) const {
     int n = 0;
     out_labels[n] = " [A] Allow Incoming Connections   "; out_keys[n] = 'a'; out_is_sep[n] = 0; ++n;
     out_labels[n] = " [D] Deny Incoming Connections    "; out_keys[n] = 'd'; out_is_sep[n] = 0; ++n;
     out_labels[n] = NULL;                                 out_keys[n] = 0;   out_is_sep[n] = 1; ++n;
     out_labels[n] = " [L] Local Terminal...            "; out_keys[n] = 'l'; out_is_sep[n] = 0; ++n;
+    if (ops_.has_passthru && ops_.menu_passthru_label) {
+        out_labels[n] = ops_.menu_passthru_label;         out_keys[n] = 'v'; out_is_sep[n] = 0; ++n;
+    }
     out_labels[n] = " [F] Manage Files Area...         "; out_keys[n] = 'f'; out_is_sep[n] = 0; ++n;
     out_labels[n] = " [R] Radio Control...             "; out_keys[n] = 'r'; out_is_sep[n] = 0; ++n;
     out_labels[n] = " [S] Settings...                  "; out_keys[n] = 's'; out_is_sep[n] = 0; ++n;
@@ -737,8 +741,8 @@ void OykVtConsole::build_menu_entries(const char* out_labels[15], int out_keys[1
 }
 
 OYK_NOINLINE void OykVtConsole::render_menu() {
-    const char* labels[15];
-    int keys[15], seps[15];
+    const char* labels[16];
+    int keys[16], seps[16];
     int total = 0, acts = 0;
     build_menu_entries(labels, keys, seps, &total, &acts);
     const int box_h = total + 2;
@@ -1336,6 +1340,7 @@ void OykVtConsole::wizard_apply_driver_defaults() {
     vt_str_copy(wiz_ep_, sizeof(wiz_ep_), ops_.driver_def_ep[wiz_drv_] ? ops_.driver_def_ep[wiz_drv_] : "");
     vt_str_copy(wiz_port_, sizeof(wiz_port_), ops_.driver_def_port[wiz_drv_] ? ops_.driver_def_port[wiz_drv_] : "");
     wiz_flags_ = 0x23U;
+    wiz_flow_ = static_cast<oyk_u8>(OYK_FLOW_HARDWARE);
 }
 
 int OykVtConsole::driver_is_serial(int drv_idx) const {
@@ -1361,6 +1366,7 @@ int OykVtConsole::wizard_step_field_count() const {
     if (wiz_step_ == 2) {
         if (driver_is_ip_net(wiz_drv_)) return 8;
         if (driver_is_axip(wiz_drv_)) return 7;
+        if (driver_is_serial(wiz_drv_)) return 7;
         return 6;
     }
     return 0;
@@ -1369,6 +1375,7 @@ int OykVtConsole::wizard_step_field_count() const {
 int OykVtConsole::edit_iface_field_count() const {
     if (driver_is_ip_net(wiz_drv_)) return 11;
     if (driver_is_axip(wiz_drv_)) return 10;
+    if (driver_is_serial(wiz_drv_)) return 10;
     return 9;
 }
 
@@ -1384,6 +1391,7 @@ void OykVtConsole::commit_iface_fields(int slot) {
         vt_str_copy(ic.device, sizeof(ic.device), wiz_ep_);
         ic.baud = static_cast<oyk_u32>(strtoul(wiz_port_, NULL, 10));
         if (ic.baud == 0) ic.baud = (vt_strieq_ci(ic.type, "ppp")) ? 115200UL : 9600UL;
+        ic.flow_control = wiz_flow_;
     } else {
         vt_str_copy(ic.host, sizeof(ic.host), wiz_ep_);
         ic.port = driver_is_axip(wiz_drv_) ? 0U : static_cast<oyk_u16>(strtoul(wiz_port_, NULL, 10));
@@ -1461,6 +1469,7 @@ void OykVtConsole::open_edit_iface_dialog(int idx) {
                                      (ic.block_outbound ? 0U : 2U) |
                                      ((ic.learned_peer_policy & 0x07U) << 2) |
                                      (ic.allow_same_interface ? 0x20U : 0U));
+    wiz_flow_ = ic.flow_control;
     render();
 }
 
@@ -1524,6 +1533,11 @@ OYK_NOINLINE void OykVtConsole::render_wizard_modal() {
             const char* p_lbl = is_ser ? "Baud Rate      " : (vt_strieq_ci(drv, "telnet") ? "TCP Port       " : "UDP Port       ");
             sprintf(render_scratch_, "\033[%d;%dH%s: %s %-36.36s \033[0m",
                     r++, left + 3, p_lbl, (wiz_focus_ == fi) ? sgr_menubar() : "", wiz_port_);
+            write_str(render_scratch_); ++fi;
+        }
+        if (is_ser) {
+            sprintf(render_scratch_, "\033[%d;%dHFlow Control   : %s < %s > \033[0m",
+                    r++, left + 3, (wiz_focus_ == fi) ? sgr_menubar() : "", oyk_gui_format_flow_control(wiz_flow_));
             write_str(render_scratch_); ++fi;
         }
         if (is_ipnet || is_axip) {
@@ -1617,6 +1631,11 @@ OYK_NOINLINE void OykVtConsole::render_edit_iface_modal() {
         sprintf(render_scratch_, "\033[%d;%dH%s: %s %-36.36s \033[0m",
                 r++, left + 3, is_ser ? "Baud Rate      " : (vt_strieq_ci(ops_.driver_names[wiz_drv_], "telnet") ? "TCP Port       " : "UDP Port       "),
                 (wiz_focus_ == fi) ? sgr_menubar() : "", wiz_port_);
+        write_str(render_scratch_); ++fi;
+    }
+    if (is_ser) {
+        sprintf(render_scratch_, "\033[%d;%dHFlow Control   : %s < %s > \033[0m",
+                r++, left + 3, (wiz_focus_ == fi) ? sgr_menubar() : "", oyk_gui_format_flow_control(wiz_flow_));
         write_str(render_scratch_); ++fi;
     }
     if (is_ipnet || is_axip) {
@@ -2509,6 +2528,7 @@ void OykVtConsole::handle_char(oyk_u8 ch, oyk_u32 now_ms) {
         if (ch == 'c' && (esc_buf_[0] == '?' || esc_buf_[0] == '>')) {
             if (esc_buf_[0] == '?') {
                 if (strstr(esc_buf_, ";22") != NULL) term_type_ = OYK_VT_TERM_VT340;
+                else if (strncmp(esc_buf_, "?1;", 3) == 0 || strcmp(esc_buf_, "?1") == 0) term_type_ = OYK_VT_TERM_VT100;
                 else if (term_type_ < OYK_VT_TERM_VT220) term_type_ = OYK_VT_TERM_VT220;
             } else {
                 term_type_ = OYK_VT_TERM_XTERM256;
@@ -2597,6 +2617,10 @@ void OykVtConsole::exec_menu_hotkey(int key) {
         render();
     } else if (key == 'l' || key == 'L') {
         lterm_ctrl_a_ = 0; lterm_help_open_ = 0; view_ = OYK_VT_VIEW_LOCAL_TERM; render();
+    } else if ((key == 'v' || key == 'V') && ops_.has_passthru) {
+        view_ = OYK_VT_VIEW_CONSOLE;
+        if (ops_.on_enter_passthru) ops_.on_enter_passthru(ops_.plat_ctx);
+        else render();
     } else if (key == 'f' || key == 'F') {
         dialog_fb_[0] = '\0'; fm_preview_active_ = 0; files_focus_btn_ = 0; refresh_files_lists();
         view_ = OYK_VT_VIEW_FILES; render();
@@ -2635,12 +2659,12 @@ void OykVtConsole::handle_menu_key(int key) {
     if (key == OYK_VTK_ESC || key == OYK_VTK_F10 || key == 0x0E || key == 'x' || key == 'X') {
         view_ = OYK_VT_VIEW_CONSOLE; render(); return;
     }
-    const char* labels[15];
-    int keys[15], seps[15], total = 0, acts = 0;
+    const char* labels[16];
+    int keys[16], seps[16], total = 0, acts = 0;
     build_menu_entries(labels, keys, seps, &total, &acts);
     if (acts <= 0) return;
 
-    int act_keys[15], ak = 0;
+    int act_keys[16], ak = 0;
     for (int i = 0; i < total; ++i) {
         if (!seps[i]) act_keys[ak++] = keys[i];
     }
@@ -3166,7 +3190,14 @@ void OykVtConsole::handle_wizard_key(int key) {
         render(); return;
     }
     if (wiz_step_ == 2) {
-        int tbase = driver_is_ip_net(wiz_drv_) ? 4 : (driver_is_axip(wiz_drv_) ? 3 : 2);
+        if (driver_is_serial(wiz_drv_) && wiz_focus_ == 2) {
+            if (key == ' ' || key == OYK_VTK_LEFT || key == OYK_VTK_RIGHT) {
+                wiz_flow_ = static_cast<oyk_u8>(oyk_gui_cycle_flow_control(wiz_flow_, (key == OYK_VTK_LEFT) ? -1 : 1));
+                render(); return;
+            }
+            if (key == OYK_VTK_ENTER) { wizard_try_advance(); render(); return; }
+        }
+        int tbase = driver_is_ip_net(wiz_drv_) ? 4 : ((driver_is_axip(wiz_drv_) || driver_is_serial(wiz_drv_)) ? 3 : 2);
         if (wiz_focus_ >= tbase) {
             int rel = wiz_focus_ - tbase;
             if (key == ' ' || key == OYK_VTK_LEFT || key == OYK_VTK_RIGHT) {
@@ -3223,6 +3254,13 @@ void OykVtConsole::handle_edit_iface_key(int key) {
         return;
     }
     int tbase = fcnt - 4;
+    if (driver_is_serial(wiz_drv_) && wiz_focus_ == 5) {
+        if (key == ' ' || key == OYK_VTK_LEFT || key == OYK_VTK_RIGHT) {
+            wiz_flow_ = static_cast<oyk_u8>(oyk_gui_cycle_flow_control(wiz_flow_, (key == OYK_VTK_LEFT) ? -1 : 1));
+            render(); return;
+        }
+        if (key == OYK_VTK_ENTER) { edit_iface_try_save(); render(); return; }
+    }
     if (wiz_focus_ >= tbase) {
         int rel = wiz_focus_ - tbase;
         if (key == ' ' || key == OYK_VTK_LEFT || key == OYK_VTK_RIGHT) {

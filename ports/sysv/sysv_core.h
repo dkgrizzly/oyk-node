@@ -169,6 +169,7 @@ typedef struct {
     int      allow_outbound;
     int      allow_same_interface;
     int      learned_peer_policy; /* 0=inherit, 1=none, 2=inbound, 3=outbound, 4=both */
+    int      flow_control;        /* 0=hardware, 1=xonxoff, 2=none */
 } OykSysvIfaceConfig;
 
 typedef struct {
@@ -419,6 +420,7 @@ void        oyk_sysv_format_console_header(const char *callsign, const char *ali
                                            char *dst, size_t cap);
 const char *oyk_sysv_format_incoming_pill(int accept_in, int compact);
 const char *oyk_sysv_format_learned_policy(int policy);
+const char *oyk_sysv_format_flow_control(int flow);
 int         oyk_sysv_cycle_learned_policy(int policy, int delta);
 
 /* Config & EOL preservation */

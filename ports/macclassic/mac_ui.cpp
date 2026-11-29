@@ -971,6 +971,8 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
                 mc_draw_field_row(ui, lx, ty + 36, "Device:", ui->wiz.draft.device, 160);
                 sprintf(pbuf, "%lu", static_cast<unsigned long>(ui->wiz.draft.baud));
                 mc_draw_field_row(ui, lx, ty + 54, "Baud Rate:", pbuf, 110);
+                mc_draw_field_row(ui, lx, ty + 72, "Flow Control:",
+                                  oyk_gui_format_flow_control(ui->wiz.draft.flow_control), 120);
             } else {
                 mc_draw_field_row(ui, lx, ty + 36, "Bind Host:", ui->wiz.draft.host, 150);
                 sprintf(pbuf, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
@@ -1013,7 +1015,12 @@ static void mc_draw_modal_content(OykMacUiState* ui) {
         mc_draw_field_row(ui, lx, ty + 44, (ic && ic->device[0]) ? "Serial Dev:" : "Bind / Host:",
                           ic ? (ic->device[0] ? ic->device : ic->host) : "127.0.0.1", 160);
         mc_draw_field_row(ui, lx, ty + 62, (ic && ic->device[0]) ? "Baud Rate:" : "Port:", pbuf, 110);
-        mc_draw_field_row(ui, lx, ty + 80, "Netmask:", (ic && ic->netmask[0]) ? ic->netmask : "255.0.0.0", 160);
+        if (ic && strcmp(ic->type, "kiss-serial") == 0) {
+            mc_draw_field_row(ui, lx, ty + 80, "Flow Control:",
+                              oyk_gui_format_flow_control(ic->flow_control), 160);
+        } else {
+            mc_draw_field_row(ui, lx, ty + 80, "Netmask:", (ic && ic->netmask[0]) ? ic->netmask : "255.0.0.0", 160);
+        }
         mc_draw_checkbox(ui, lx, ty + 100, ic ? !ic->block_inbound : 1, "Allow Inbound", MC_HIT_NONE, 0);
         mc_draw_checkbox(ui, lx + 135, ty + 100, ic ? !ic->block_outbound : 1, "Allow Outbound", MC_HIT_NONE, 0);
         mc_draw_checkbox(ui, lx + 275, ty + 100, ic ? ic->allow_same_interface : 0, "Same-Interface", MC_HIT_NONE, 0);

@@ -21,8 +21,15 @@ static void pico_ops_banner_suffix(void* ctx, int picocalc_hw, int battery_pct,
     if (self && self->bridge()) self->bridge()->format_short_radio_status(rad_s, sizeof(rad_s));
     else strcpy(rad_s, "NONE");
 
-    char tmp[64];
-    if (picocalc_hw) {
+    char tmp[96];
+    if (prof && prof->has_picoterm_hw) {
+        const char* in_lbl = (self && self->input_mode_label()[0]) ? self->input_mode_label() : "AUTO";
+        const char* b_note = (self && self->banner_notice()[0]) ? self->banner_notice() : "";
+        const char* sep = (b_note[0] && b_note[0] != ' ') ? " " : "";
+        sprintf(tmp, "pT(%s) RF:%s IN:%s%s%s",
+                (prof->mcu == PICO_MCU_RP2040) ? "2040" : "2350",
+                rad_s, in_lbl, sep, b_note);
+    } else if (picocalc_hw) {
         if (battery_pct >= 0) {
             sprintf(tmp, "PC(%s) PS:%s RF:%s BAT:%d%%",
                     (prof->mcu == PICO_MCU_RP2040) ? "2040" : "2350",
@@ -137,22 +144,199 @@ static void pico_ops_reboot_commit(void* /*ctx*/, int /*poweroff_req*/) {
     pico_board_enter_bootloader();
 }
 
-PicoConsole::PicoConsole() : bridge_(NULL) {
+static void pico_ops_enter_passthru(void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    if (self) self->enter_passthru();
+}
+
+static size_t pico_pt_tx_display(const char* data, size_t len, void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    return self ? self->pt_write_display(data, len) : 0U;
+}
+
+static int pico_pt_open_serial(const char* port, oyk_u32 baud, oyk_u8 flow, void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    return self ? self->pt_open_serial(port, baud, flow) : 0;
+}
+
+static void pico_pt_close_serial(void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    if (self) self->pt_close_serial();
+}
+
+static size_t pico_pt_write_serial(const oyk_u8* data, size_t len, void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    return self ? self->pt_write_serial(data, len) : 0U;
+}
+
+static size_t pico_pt_read_serial(oyk_u8* out, size_t cap, void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    return self ? self->pt_read_serial(out, cap) : 0U;
+}
+
+static int pico_pt_save_config(const OykPassThruConfig* pt, void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    return self ? self->pt_save_config(pt) : 0;
+}
+
+static void pico_pt_exit_to_node(void* ctx) {
+    PicoConsole* self = static_cast<PicoConsole*>(ctx);
+    if (self) self->pt_exit_to_node();
+}
+
+PicoConsole::PicoConsole()
+    : node_(NULL),
+      bridge_(NULL),
+      tx_fn_(NULL),
+      tx_ctx_(NULL),
+      passthru_uart_port_(-1),
+      resume_cb_(NULL),
+      resume_ctx_(NULL),
+      standalone_deferred_(0) {
     memset(&ops_, 0, sizeof(ops_));
+    strcpy(input_mode_lbl_, "AUTO");
+    banner_notice_[0] = '\0';
+}
+
+void PicoConsole::set_input_mode_label(const char* lbl) {
+    if (!lbl || !lbl[0]) {
+        strcpy(input_mode_lbl_, "AUTO");
+        return;
+    }
+    strncpy(input_mode_lbl_, lbl, sizeof(input_mode_lbl_) - 1U);
+    input_mode_lbl_[sizeof(input_mode_lbl_) - 1U] = '\0';
+}
+
+void PicoConsole::set_banner_notice(const char* msg) {
+    if (!msg) {
+        banner_notice_[0] = '\0';
+        return;
+    }
+    strncpy(banner_notice_, msg, sizeof(banner_notice_) - 1U);
+    banner_notice_[sizeof(banner_notice_) - 1U] = '\0';
+}
+
+void PicoConsole::set_standalone_resume_cb(void (*cb)(void*), void* ctx, int deferred) {
+    resume_cb_ = cb;
+    resume_ctx_ = ctx;
+    standalone_deferred_ = deferred ? 1 : 0;
+}
+
+size_t PicoConsole::pt_write_display(const char* data, size_t len) {
+    if (!tx_fn_ || !data || len == 0) return 0U;
+    return tx_fn_(data, len, tx_ctx_);
+}
+
+int PicoConsole::pt_open_serial(const char* port, oyk_u32 baud, oyk_u8 flow) {
+    int u_idx = (port && (strcmp(port, "ser1") == 0 || strcmp(port, "uart1") == 0)) ? 1 : 0;
+    if (!pico_uart_info(u_idx)) {
+        passthru_uart_port_ = -1;
+        return 0;
+    }
+    PicoUartConfig ucfg;
+    ucfg.baudrate = baud ? baud : 9600UL;
+    ucfg.flow_control = (flow <= 2U) ? flow : static_cast<oyk_u8>(OYK_FLOW_HARDWARE);
+    ucfg.role = PICO_ROLE_PASSTHRU;
+    if (!pico_uart_init(u_idx, &ucfg)) {
+        passthru_uart_port_ = -1;
+        return 0;
+    }
+    passthru_uart_port_ = u_idx;
+    return 1;
+}
+
+void PicoConsole::pt_close_serial() {
+    passthru_uart_port_ = -1;
+}
+
+size_t PicoConsole::pt_write_serial(const oyk_u8* data, size_t len) {
+    if (passthru_uart_port_ < 0 || !data || len == 0) return 0U;
+    return pico_uart_write(passthru_uart_port_, data, len);
+}
+
+size_t PicoConsole::pt_read_serial(oyk_u8* out, size_t cap) {
+    if (passthru_uart_port_ < 0 || !out || cap == 0) return 0U;
+    return pico_uart_read(passthru_uart_port_, out, cap);
+}
+
+int PicoConsole::pt_save_config(const OykPassThruConfig* pt) {
+    if (!node_ || !pt) return 0;
+    OykConfig copy = node_->config();
+    copy.passthru = *pt;
+    copy.passthru.present = 1;
+    OykConfigApplyResult res;
+    return node_->apply_config(&copy, 1, &res);
+}
+
+void PicoConsole::pt_exit_to_node() {
+    passthru_uart_port_ = -1;
+    if (standalone_deferred_ && resume_cb_) {
+        standalone_deferred_ = 0;
+        resume_cb_(resume_ctx_);
+    } else if (bridge_) {
+        bridge_->reconfig();
+    }
+    vt_.render();
+}
+
+void PicoConsole::enter_passthru() {
+    if (!ops_.has_passthru) return;
+    const PicoBoardProfile* prof = pico_current_board_profile();
+    OykPassThruConfig ptcfg;
+    if (node_) ptcfg = node_->config().passthru;
+    else memset(&ptcfg, 0, sizeof(ptcfg));
+    OykVtPassThruHooks h;
+    memset(&h, 0, sizeof(h));
+    h.tx_display = pico_pt_tx_display;
+    h.open_serial = pico_pt_open_serial;
+    h.close_serial = pico_pt_close_serial;
+    h.write_serial = pico_pt_write_serial;
+    h.read_serial = pico_pt_read_serial;
+    h.save_config = pico_pt_save_config;
+    h.on_exit_to_node = pico_pt_exit_to_node;
+    h.has_ser1 = (prof && prof->uart_count > 1U) ? 1 : 0;
+    h.default_monochrome = (prof && prof->has_picoterm_hw) ? 1 : 0;
+    passthru_.init(&ptcfg, &h, this);
+    passthru_.enter(vt_.term_rows(), vt_.term_cols());
+}
+
+void PicoConsole::maybe_autostart_passthru() {
+    if (ops_.has_passthru && node_ && node_->config().passthru.autostart && !passthru_.active()) {
+        enter_passthru();
+    }
+}
+
+void PicoConsole::feed_input(const oyk_u8* data, size_t len) {
+    if (passthru_.active()) passthru_.feed_input(data, len);
+    else vt_.feed_input(data, len);
+}
+
+void PicoConsole::tick(oyk_u32 now_ms) {
+    if (passthru_.active()) passthru_.poll();
+    else vt_.tick(now_ms);
+}
+
+void PicoConsole::render() {
+    if (!passthru_.active()) vt_.render();
 }
 
 void PicoConsole::init(OykPortableNode* node, PicoNetBridge* bridge,
                        PicoConsoleTxFn tx_fn, void* tx_ctx) {
+    node_ = node;
     bridge_ = bridge;
+    tx_fn_ = tx_fn;
+    tx_ctx_ = tx_ctx;
+    passthru_uart_port_ = -1;
     const PicoBoardProfile* prof = pico_current_board_profile();
     int pcalc = (prof && prof->has_picocalc_hw) ? 1 : 0;
+    int pterm = (prof && prof->has_picoterm_hw) ? 1 : 0;
 
     memset(&ops_, 0, sizeof(ops_));
     ops_.plat_ctx = this;
 #if defined(OYK_ENABLE_PRINTER) && !OYK_ENABLE_PRINTER
     ops_.enable_printer = 0;
 #else
-    ops_.enable_printer = pcalc ? 0 : 1;
+    ops_.enable_printer = (pcalc || pterm) ? 0 : 1;
 #endif
     ops_.has_picocalc_hw = pcalc;
     ops_.has_flash_logging = 1;
@@ -160,14 +344,16 @@ void PicoConsole::init(OykPortableNode* node, PicoNetBridge* bridge,
     ops_.has_lora_view = 0;
     ops_.has_storage_view = 1;
     ops_.has_reboot_view = 1;
+    ops_.has_passthru = (pcalc || pterm) ? 1 : 0;
     ops_.banner_prefix = OYK_PRODUCT_NAME;
     ops_.lterm_init_banner = "*** " OYK_PRODUCT_NAME " Local Terminal (Ctrl+A Z:Help  Ctrl+A B:BBS  Ctrl+A T:Chat)";
     ops_.about_std_line = OYK_ABOUT_STD_CPP98;
     ops_.about_radio_line = OYK_ABOUT_RADIO_STD;
     ops_.about_gw_line = OYK_ABOUT_GW_ALL;
-    ops_.about_notice_line = pcalc ? (OYK_NOTICE_PICO " " OYK_NOTICE_VT100) : OYK_NOTICE_PICO;
+    ops_.about_notice_line = pterm ? OYK_NOTICE_PICOTERM
+                                   : (pcalc ? (OYK_NOTICE_PICO " " OYK_NOTICE_VT100) : OYK_NOTICE_PICO);
 
-    ops_.driver_count = 5;
+    ops_.driver_count = pterm ? 7 : 5;
     ops_.driver_names[0] = "axudp";
     ops_.driver_names[1] = "axip";
     ops_.driver_names[2] = "ppp";
@@ -188,10 +374,21 @@ void PicoConsole::init(OykPortableNode* node, PicoNetBridge* bridge,
     ops_.driver_def_port[2] = "115200";
     ops_.driver_def_port[3] = "9600";
     ops_.driver_def_port[4] = "9600";
+    if (pterm) {
+        ops_.driver_names[5] = "usb-cdc-serial";
+        ops_.driver_names[6] = "usb-cdc-net";
+        ops_.driver_descs[5] = "USB CDC-ACM serial (PPP or KISS) on MicroUSB host";
+        ops_.driver_descs[6] = "USB CDC-NCM / ECM Ethernet AXUDP on MicroUSB host";
+        ops_.driver_def_ep[5] = "usb0";
+        ops_.driver_def_ep[6] = "0.0.0.0";
+        ops_.driver_def_port[5] = "115200";
+        ops_.driver_def_port[6] = "10093";
+    }
 
     ops_.menu_hw_label = " [P] PSRAM Diagnostics...         ";
     ops_.menu_storage_label = " [G] Storage Manager...           ";
     ops_.menu_reboot_label = " [U] Enter BOOTSEL (UF2)...       ";
+    ops_.menu_passthru_label = " [V] VT100 Pass-Thru...           ";
 
     ops_.reboot_modal_title = "BOOTSEL / Firmware Upgrade";
     ops_.reboot_btn_label = "BOOTSEL";
@@ -207,6 +404,7 @@ void PicoConsole::init(OykPortableNode* node, PicoNetBridge* bridge,
     ops_.handle_storage_key = pico_ops_storage_key;
     ops_.do_format_storage = pico_ops_do_format;
     ops_.on_reboot_commit = pico_ops_reboot_commit;
+    ops_.on_enter_passthru = pico_ops_enter_passthru;
 
     vt_.set_ops(&ops_);
     vt_.init(node, tx_fn, tx_ctx);

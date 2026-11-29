@@ -19,6 +19,16 @@
 static OykPortableNode* g_lyra_node = NULL;
 static LyraNetBridge* g_lyra_net = NULL;
 static LyraConsole* g_lyra_console = NULL;
+static volatile int g_lyra_net_deferred = 0;
+
+static void lyra_resume_node_net(void* /*ctx*/) {
+    if (g_lyra_net && g_lyra_node && g_lyra_net_deferred) {
+        LyraRadioConfig rcfg;
+        lyra_radio_default_config(&rcfg);
+        g_lyra_net->init(g_lyra_node, &rcfg, 1);
+        g_lyra_net_deferred = 0;
+    }
+}
 
 static void lyra_local_term_trampoline(oyk_u32 sid, int event_type,
                                        const oyk_u8* data, size_t len,
@@ -112,8 +122,10 @@ static size_t rt_uart_console_tx(const char* data, size_t len, void* /*ctx*/) {
 static void oyk_lyra_net_thread_entry(void* /*parameter*/) {
     while (g_lyra_running) {
         const oyk_u32 now = lyra_uptime_ms();
-        if (g_lyra_net) g_lyra_net->poll(now);
-        if (g_lyra_node) g_lyra_node->tick();
+        if (!g_lyra_net_deferred && g_lyra_net && (!g_lyra_console || !g_lyra_console->passthru_active())) {
+            g_lyra_net->poll(now);
+        }
+        if (!g_lyra_net_deferred && g_lyra_node) g_lyra_node->tick();
         rt_thread_mdelay(2);
     }
 }
@@ -121,9 +133,12 @@ static void oyk_lyra_net_thread_entry(void* /*parameter*/) {
 static void oyk_lyra_ui_thread_entry(void* /*parameter*/) {
 #if defined(OYK_LYRA_IS_PICOCALC) && OYK_LYRA_IS_PICOCALC
     static LyraPicoCalcConsole s_pcalc_console;
+    g_lyra_console->set_standalone_resume_cb(lyra_resume_node_net, NULL, g_lyra_net_deferred);
     g_lyra_console->init(g_lyra_node, g_lyra_net, LyraPicoCalcConsole::tx_trampoline, &s_pcalc_console);
     s_pcalc_console.init(g_lyra_console);
     s_pcalc_console.connect_and_probe();
+    g_lyra_console->maybe_autostart_passthru();
+    s_pcalc_console.flush();
     while (g_lyra_running) {
         const oyk_u32 now = lyra_uptime_ms();
         g_lyra_console->tick(now);
@@ -172,14 +187,18 @@ extern "C" int oyk_lyra_start(void) {
     g_lyra_net = &s_net_storage;
     g_lyra_console = &s_console_storage;
 
+    const int defer_net = (cfg->passthru.autostart && cfg->passthru.standalone) ? 1 : 0;
     char err[96];
     g_lyra_node->init(cfg, LyraNetBridge::tx_callback_trampoline, g_lyra_net, err, sizeof(err));
     delete cfg;
     g_lyra_node->set_local_event_callback(lyra_local_term_trampoline, NULL);
 
-    LyraRadioConfig rcfg;
-    lyra_radio_default_config(&rcfg);
-    g_lyra_net->init(g_lyra_node, &rcfg, 1);
+    g_lyra_net_deferred = defer_net;
+    if (!g_lyra_net_deferred) {
+        LyraRadioConfig rcfg;
+        lyra_radio_default_config(&rcfg);
+        g_lyra_net->init(g_lyra_node, &rcfg, 1);
+    }
 
     g_lyra_running = 1;
     rt_thread_t t_net = rt_thread_create("oyk_net", oyk_lyra_net_thread_entry, RT_NULL, 4096U, 15U, 10U);

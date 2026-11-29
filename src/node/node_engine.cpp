@@ -3,6 +3,7 @@
 
 #include "oyk/node/node_engine.hpp"
 #include "oyk/radio/interface_registry.hpp"
+#include "oyk/radio/kiss_serial_interface.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -224,6 +225,10 @@ bool NodeEngine::start(std::string& error_out) {
             started.push_back(iface.get());
             log_msg(LOG_INFO, "Interface " + iface->id() + " (" + iface->type() + ") started: " +
                               iface->status_summary());
+            if (auto* ks = dynamic_cast<radio::KissSerialInterface*>(iface.get())) {
+                std::string fw = ks->flow_warning();
+                if (!fw.empty()) log_msg(LOG_WARNING, fw);
+            }
         }
         started_at_ = std::chrono::steady_clock::now();
         last_beacon_at_ = started_at_;
@@ -2511,6 +2516,10 @@ ConfigApplyResult NodeEngine::apply_config(NodeConfig new_cfg, bool save_to_disk
             }
             log_msg(LOG_INFO, "Interface " + iface->id() + " (" + iface->type() + ") started: " +
                               iface->status_summary());
+            if (auto* ks = dynamic_cast<radio::KissSerialInterface*>(iface.get())) {
+                std::string fw = ks->flow_warning();
+                if (!fw.empty()) log_msg(LOG_WARNING, fw);
+            }
             new_ifaces.push_back(std::move(iface));
         }
     }

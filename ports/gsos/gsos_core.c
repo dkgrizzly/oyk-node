@@ -826,6 +826,7 @@ void oyk_gsos_wiz_select_driver(OykGsosAddIfaceWiz *wiz, const OykGsosConfig *cf
     wiz->draft.allow_outbound = (idx == 4) ? 0 : 1;
     wiz->draft.allow_same_interface = 0;
     wiz->draft.learned_peer_policy = 0;
+    wiz->draft.flow_control = 0;
     wiz->error[0] = '\0';
 }
 
@@ -844,6 +845,21 @@ int oyk_gsos_cycle_learned_policy(int policy, int delta) {
     int step = (delta < 0) ? -1 : 1;
     if (cur < 0 || cur > 4) cur = 0;
     return (cur + 5 + step) % 5;
+}
+
+const char *oyk_gsos_format_flow_control(int flow) {
+    switch (flow) {
+        case 1: return "xonxoff";
+        case 2: return "none";
+        default: return "hardware";
+    }
+}
+
+int oyk_gsos_cycle_flow_control(int flow, int delta) {
+    int cur = flow;
+    int step = (delta < 0) ? -1 : 1;
+    if (cur < 0 || cur > 2) cur = 0;
+    return (cur + 3 + step) % 3;
 }
 
 int oyk_gsos_wiz_advance(OykGsosAddIfaceWiz *wiz, const OykGsosConfig *cfg) {
@@ -909,9 +925,10 @@ void oyk_gsos_wiz_format_summary(const OykGsosAddIfaceWiz *wiz, char *dst, size_
     lp = oyk_gsos_format_learned_policy(d->learned_peer_policy);
     if (g_strieq(d->type, "kiss-serial")) {
         sprintf(buf,
-                "Driver:        %s\nInterface ID:  %s\nDevice / Baud: %s @ %lu\n"
+                "Driver:        %s\nInterface ID:  %s\nDevice / Baud: %s @ %lu (Flow: %s)\n"
                 "Allow In/Out:  %s / %s\nSame-Iface:    %s\nLearned Pol:   %s",
                 d->type, d->id, d->device, (unsigned long)d->baud,
+                oyk_gsos_format_flow_control(d->flow_control),
                 d->allow_inbound ? "true" : "false",
                 d->allow_outbound ? "true" : "false",
                 d->allow_same_interface ? "true" : "false",

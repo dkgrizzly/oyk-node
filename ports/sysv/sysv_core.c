@@ -1199,7 +1199,16 @@ void oyk_sysv_wiz_select_driver(OykSysvAddIfaceWiz *wiz, const OykSysvConfig *cf
     wiz->draft.baud = 9600UL;
     wiz->draft.allow_inbound = 1;
     wiz->draft.allow_outbound = 1;
+    wiz->draft.flow_control = 0;
     wiz->error[0] = '\0';
+}
+
+const char *oyk_sysv_format_flow_control(int flow) {
+    switch (flow) {
+        case 1: return "xonxoff";
+        case 2: return "none";
+        default: return "hardware";
+    }
 }
 
 int oyk_sysv_wiz_advance(OykSysvAddIfaceWiz *wiz, const OykSysvConfig *cfg) {
@@ -1234,18 +1243,32 @@ const char *oyk_sysv_wiz_step_prompt(const OykSysvAddIfaceWiz *wiz) {
 }
 
 void oyk_sysv_wiz_format_summary(const OykSysvAddIfaceWiz *wiz, char *dst, size_t cap) {
-    char buf[240];
+    char buf[280];
     if (!wiz || !dst || cap == 0U) return;
-    sprintf(buf,
-            "ID: %s | Driver: %s | Host/Dev: %s:%u | In:%s Out:%s | Same-If:%s | Learned:%s",
-            wiz->draft.id,
-            wiz->draft.type,
-            (strcmp(wiz->draft.type, "kiss-serial") == 0) ? wiz->draft.device : wiz->draft.host,
-            (unsigned int)wiz->draft.port,
-            wiz->draft.allow_inbound ? "Y" : "N",
-            wiz->draft.allow_outbound ? "Y" : "N",
-            wiz->draft.allow_same_interface ? "Y" : "N",
-            oyk_sysv_format_learned_policy(wiz->draft.learned_peer_policy));
+    if (strcmp(wiz->draft.type, "kiss-serial") == 0) {
+        sprintf(buf,
+                "ID: %s | Driver: %s | Dev: %s @%lu | Flow:%s | In:%s Out:%s | Same-If:%s | Learned:%s",
+                wiz->draft.id,
+                wiz->draft.type,
+                wiz->draft.device,
+                (unsigned long)wiz->draft.baud,
+                oyk_sysv_format_flow_control(wiz->draft.flow_control),
+                wiz->draft.allow_inbound ? "Y" : "N",
+                wiz->draft.allow_outbound ? "Y" : "N",
+                wiz->draft.allow_same_interface ? "Y" : "N",
+                oyk_sysv_format_learned_policy(wiz->draft.learned_peer_policy));
+    } else {
+        sprintf(buf,
+                "ID: %s | Driver: %s | Host/Dev: %s:%u | In:%s Out:%s | Same-If:%s | Learned:%s",
+                wiz->draft.id,
+                wiz->draft.type,
+                wiz->draft.host,
+                (unsigned int)wiz->draft.port,
+                wiz->draft.allow_inbound ? "Y" : "N",
+                wiz->draft.allow_outbound ? "Y" : "N",
+                wiz->draft.allow_same_interface ? "Y" : "N",
+                oyk_sysv_format_learned_policy(wiz->draft.learned_peer_policy));
+    }
     oyk_sysv_copy_str(dst, cap, buf);
 }
 

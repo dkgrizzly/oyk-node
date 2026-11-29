@@ -3059,6 +3059,15 @@ static void win_fill_lpol_combo(HWND hcb, int sel) {
     SendMessage(hcb, CB_SETCURSEL, static_cast<WPARAM>(sel), 0);
 }
 
+static void win_fill_flow_combo(HWND hcb, int sel) {
+    static const char* const FLOWS[3] = {"hardware", "xonxoff", "none"};
+    for (int i = 0; i < 3; ++i) {
+        SendMessage(hcb, CB_ADDSTRING, 0, OYK_LPARAM_STR(FLOWS[i]));
+    }
+    if (sel < 0 || sel > 2) sel = 0;
+    SendMessage(hcb, CB_SETCURSEL, static_cast<WPARAM>(sel), 0);
+}
+
 static void win_build_iface_config(int drv,
                                    const char* id_b,
                                    const char* desc_b,
@@ -3070,6 +3079,7 @@ static void win_build_iface_config(int drv,
                                    int allow_out,
                                    int allow_same,
                                    int lpol_idx,
+                                   int flow_idx,
                                    const OykIfaceConfig* prev_ic,
                                    OykIfaceConfig* out_ic) {
     memset(out_ic, 0, sizeof(*out_ic));
@@ -3082,6 +3092,9 @@ static void win_build_iface_config(int drv,
     out_ic->learned_peer_policy = (drv == 4 || lpol_idx < 0 || lpol_idx > 4)
                                       ? OYK_LEARN_INHERIT
                                       : static_cast<oyk_u8>(lpol_idx);
+    out_ic->flow_control = (win_strieq(out_ic->type, "kiss-serial") && flow_idx >= 0 && flow_idx <= 2)
+                               ? static_cast<oyk_u8>(flow_idx)
+                               : static_cast<oyk_u8>(OYK_FLOW_HARDWARE);
 
     if (win_strieq(out_ic->type, "kiss-serial")) {
         strncpy(out_ic->device, host_b[0] ? host_b : "COM1", sizeof(out_ic->device) - 1);
@@ -3172,9 +3185,11 @@ static void sync_win_wiz_ui(HWND hdlg) {
         int lpol = static_cast<int>(SendDlgItemMessage(hdlg, IDC_AIF_LPOL, CB_GETCURSEL, 0, 0));
         const char* lp_s = oyk_format_learned_policy(static_cast<oyk_u8>(lpol >= 0 ? lpol : 0));
         if (g_wiz_drv == 2) {
+            int fidx = static_cast<int>(SendDlgItemMessage(hdlg, IDC_AIF_FLOW, CB_GETCURSEL, 0, 0));
+            const char* fl_s = oyk_format_serial_flow(static_cast<oyk_u8>(fidx >= 0 ? fidx : 0));
             sprintf(sum,
-                    "Driver:        %s\r\nInterface ID:  %s\r\nDescription:   %s\r\nSerial Device: %s\r\nBaud Rate:     %s\r\nAllow In/Out:  %s / %s\r\nSame-Iface:    %s\r\nLearned Pol:   %s",
-                    drv, id_b, desc_b[0] ? desc_b : "(none)", host_b, port_b,
+                    "Driver:        %s\r\nInterface ID:  %s\r\nDescription:   %s\r\nSerial Device: %s\r\nBaud Rate:     %s\r\nFlow Control:  %s\r\nAllow In/Out:  %s / %s\r\nSame-Iface:    %s\r\nLearned Pol:   %s",
+                    drv, id_b, desc_b[0] ? desc_b : "(none)", host_b, port_b, fl_s,
                     ain ? "true" : "false", aout ? "true" : "false", asame ? "true" : "false", lp_s);
         } else if (g_wiz_drv == 1) {
             sprintf(sum,
@@ -3207,6 +3222,7 @@ static void sync_win_wiz_ui(HWND hdlg) {
     int show_s2 = (g_wiz_step == 2) ? 1 : 0;
     int show_port = (show_s2 && g_wiz_drv != 1) ? 1 : 0;
     int show_peer = (show_s2 && (g_wiz_drv == 0 || g_wiz_drv == 1)) ? 1 : 0;
+    int show_flow = (show_s2 && g_wiz_drv == 2) ? 1 : 0;
     int show_lpol = (show_s2 && g_wiz_drv != 4) ? 1 : 0;
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_L_HOST), show_s2 ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_HOST),   show_s2 ? SW_SHOW : SW_HIDE);
@@ -3214,6 +3230,8 @@ static void sync_win_wiz_ui(HWND hdlg) {
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_PORT),   show_port ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_L_MASK), show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_MASK),   show_peer ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hdlg, IDC_AIF_L_FLOW), show_flow ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hdlg, IDC_AIF_FLOW),   show_flow ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_L_PEER), show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_PEER),   show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_AIF_IN),     show_s2 ? SW_SHOW : SW_HIDE);
@@ -3245,6 +3263,7 @@ OYK_DLG_RET AddIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessage(hlist, LB_ADDSTRING, 0, OYK_LPARAM_STR(row));
             }
             win_fill_lpol_combo(GetDlgItem(hdlg, IDC_AIF_LPOL), 0);
+            win_fill_flow_combo(GetDlgItem(hdlg, IDC_AIF_FLOW), 0);
             CheckDlgButton(hdlg, IDC_AIF_IN, BST_CHECKED);
             CheckDlgButton(hdlg, IDC_AIF_OUT, BST_CHECKED);
             CheckDlgButton(hdlg, IDC_AIF_SAME, 0);
@@ -3313,6 +3332,7 @@ OYK_DLG_RET AddIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                         CheckDlgButton(hdlg, IDC_AIF_IN, BST_CHECKED);
                         CheckDlgButton(hdlg, IDC_AIF_OUT, (g_wiz_drv != 4) ? BST_CHECKED : 0);
                         SendDlgItemMessage(hdlg, IDC_AIF_LPOL, CB_SETCURSEL, 0, 0);
+                        SendDlgItemMessage(hdlg, IDC_AIF_FLOW, CB_SETCURSEL, 0, 0);
                         g_wiz_last_drv = g_wiz_drv;
                     }
                     g_wiz_step = 1;
@@ -3384,8 +3404,9 @@ OYK_DLG_RET AddIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 int aout = IsDlgButtonChecked(hdlg, IDC_AIF_OUT) ? 1 : 0;
                 int asame = IsDlgButtonChecked(hdlg, IDC_AIF_SAME) ? 1 : 0;
                 int lpol = static_cast<int>(SendDlgItemMessage(hdlg, IDC_AIF_LPOL, CB_GETCURSEL, 0, 0));
+                int flow = static_cast<int>(SendDlgItemMessage(hdlg, IDC_AIF_FLOW, CB_GETCURSEL, 0, 0));
                 win_build_iface_config(g_wiz_drv, id_b, desc_b, host_b, port_b, mask_b, peer_b,
-                                       ain, aout, asame, lpol, NULL, &g_add_if_out);
+                                       ain, aout, asame, lpol, flow, NULL, &g_add_if_out);
                 g_add_if_ok = 1;
                 EndDialog(hdlg, IDOK);
                 return TRUE;
@@ -3404,11 +3425,14 @@ static void sync_win_edit_iface_ui(HWND hdlg, int drv) {
     SetDlgItemText(hdlg, IDC_EIF_L_PORT, (drv == 2) ? "Baud Rate:" : ((drv == 0) ? "UDP Port:" : "TCP Port:"));
     int show_port = (drv != 1) ? 1 : 0;
     int show_peer = (drv == 0 || drv == 1) ? 1 : 0;
+    int show_flow = (drv == 2) ? 1 : 0;
     int show_lpol = (drv != 4) ? 1 : 0;
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_L_PORT), show_port ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_PORT),   show_port ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_L_MASK), show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_MASK),   show_peer ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hdlg, IDC_EIF_L_FLOW), show_flow ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hdlg, IDC_EIF_FLOW),   show_flow ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_L_PEER), show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_PEER),   show_peer ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(hdlg, IDC_EIF_L_LPOL), show_lpol ? SW_SHOW : SW_HIDE);
@@ -3452,6 +3476,7 @@ OYK_DLG_RET EditIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             CheckDlgButton(hdlg, IDC_EIF_OUT, (g_edit_if_drv == 4 || ic.block_outbound) ? 0 : BST_CHECKED);
             CheckDlgButton(hdlg, IDC_EIF_SAME, (g_edit_if_drv != 4 && ic.allow_same_interface) ? BST_CHECKED : 0);
             win_fill_lpol_combo(GetDlgItem(hdlg, IDC_EIF_LPOL), static_cast<int>(ic.learned_peer_policy));
+            win_fill_flow_combo(GetDlgItem(hdlg, IDC_EIF_FLOW), static_cast<int>(ic.flow_control));
             if (g_edit_if_drv == 2) {
                 char bb[16];
                 SetDlgItemText(hdlg, IDC_EIF_HOST, ic.device[0] ? ic.device : "COM1");
@@ -3499,6 +3524,7 @@ OYK_DLG_RET EditIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                     SetDlgItemText(hdlg, IDC_EIF_PORT, WIN_DRIVERS[g_edit_if_drv].def_port);
                     SetDlgItemText(hdlg, IDC_EIF_MASK, "");
                     SetDlgItemText(hdlg, IDC_EIF_PEER, "");
+                    SendDlgItemMessage(hdlg, IDC_EIF_FLOW, CB_SETCURSEL, 0, 0);
                     CheckDlgButton(hdlg, IDC_EIF_OUT, (g_edit_if_drv != 4) ? BST_CHECKED : 0);
                     CheckDlgButton(hdlg, IDC_EIF_SAME, 0);
                     SetDlgItemText(hdlg, IDC_EIF_ERR, "");
@@ -3561,8 +3587,9 @@ OYK_DLG_RET EditIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 int aout = IsDlgButtonChecked(hdlg, IDC_EIF_OUT) ? 1 : 0;
                 int asame = IsDlgButtonChecked(hdlg, IDC_EIF_SAME) ? 1 : 0;
                 int lpol = static_cast<int>(SendDlgItemMessage(hdlg, IDC_EIF_LPOL, CB_GETCURSEL, 0, 0));
+                int flow = static_cast<int>(SendDlgItemMessage(hdlg, IDC_EIF_FLOW, CB_GETCURSEL, 0, 0));
                 win_build_iface_config(g_edit_if_drv, id_b, desc_b, host_b, port_b, mask_b, peer_b,
-                                       ain, aout, asame, lpol, prev, &g_add_if_out);
+                                       ain, aout, asame, lpol, flow, prev, &g_add_if_out);
                 g_add_if_ok = 1;
                 EndDialog(hdlg, IDOK);
                 return TRUE;
@@ -4865,6 +4892,12 @@ static void init_win_interfaces() {
                 g_node.set_iface_status(i, 0, "BIND ERR");
             }
         } else {
+            if (win_strieq(ic.type, "kiss-serial") && ic.flow_control != OYK_FLOW_HARDWARE) {
+                char wmsg[128];
+                sprintf(wmsg, "kiss-serial interface %s configured with flow=%s (no hardware flow control)",
+                        ic.id, oyk_format_serial_flow(ic.flow_control));
+                g_node.log_message(OYK_LOG_WARNING, wmsg);
+            }
             g_node.set_iface_status(i, 0, "UNSUPPORTED");
         }
     }

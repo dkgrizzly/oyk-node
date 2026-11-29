@@ -133,6 +133,7 @@ data class InterfaceConfigState(
     val netmask: String = "255.255.255.0",
     val device: String = "",
     val baud: Int = 115200,
+    val flowControl: String = "hardware",
     val allowInbound: Boolean = true,
     val allowOutbound: Boolean = true,
     val allowSameInterface: Boolean = true,

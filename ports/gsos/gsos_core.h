@@ -142,6 +142,7 @@ typedef struct {
     int      allow_outbound;
     int      allow_same_interface;
     int      learned_peer_policy; /* 0=inherit, 1=none, 2=inbound, 3=outbound, 4=both */
+    int      flow_control;        /* 0=hardware, 1=xonxoff, 2=none */
 } OykGsosIfaceConfig;
 
 typedef struct {
@@ -328,6 +329,9 @@ void oyk_gsos_wiz_back(OykGsosAddIfaceWiz *wiz);
 const char *oyk_gsos_wiz_step_prompt(const OykGsosAddIfaceWiz *wiz);
 void oyk_gsos_wiz_format_summary(const OykGsosAddIfaceWiz *wiz, char *dst, size_t cap);
 const char *oyk_gsos_format_learned_policy(int policy);
+int         oyk_gsos_cycle_learned_policy(int policy, int delta);
+const char *oyk_gsos_format_flow_control(int flow);
+int         oyk_gsos_cycle_flow_control(int flow, int delta);
 int  oyk_gsos_cycle_learned_policy(int policy, int delta);
 
 /* Theme controller */

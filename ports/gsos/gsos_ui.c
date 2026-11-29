@@ -730,6 +730,8 @@ static void gs_draw_modal(OykGsosUiState *ui) {
                 gs_draw_field_row(lx, ty + 18, "Device:", ui->wiz.draft.device, 104, 140);
                 sprintf(nbuf, "%lu", (unsigned long)ui->wiz.draft.baud);
                 gs_draw_field_row(lx, ty + 33, "Baud Rate:", nbuf, 104, 100);
+                gs_draw_field_row(lx + 220, ty + 33, "Flow Control:",
+                                  oyk_gsos_format_flow_control(ui->wiz.draft.flow_control), 104, 110);
             } else {
                 gs_draw_field_row(lx, ty + 18, "Bind Host:", ui->wiz.draft.host, 104, 150);
                 sprintf(nbuf, "%u", (unsigned int)ui->wiz.draft.port);
@@ -775,6 +777,11 @@ static void gs_draw_modal(OykGsosUiState *ui) {
         sprintf(nbuf, "%u", (unsigned int)ifc->port);
         gs_draw_field_row(lx + 260, ty + 18, "Port:", nbuf, 48, 80);
         gs_draw_field_row(lx, ty + 32, "Netmask:", ifc->netmask, 104, 140);
+        if (strcmp(ifc->type, "kiss-serial") == 0) {
+            gs_draw_field_row(lx + 260, ty + 32, "Flow:",
+                              oyk_gsos_format_flow_control(ifc->flow_control), 48, 96);
+            gs_add_hit(ui, lx + 308, ty + 32, 96, 11, 303);
+        }
         gs_draw_checkbox(lx, ty + 48, ifc->allow_inbound, "Allow Inbound", 16);
         gs_draw_checkbox(lx + 150, ty + 48, ifc->allow_outbound, "Allow Outbound", 16);
         gs_draw_checkbox(lx + 306, ty + 48, ifc->allow_same_interface, "Same-Interface", 16);
@@ -1250,6 +1257,13 @@ static void gs_dispatch_hit(OykGsosUiState *ui, int mx, int my) {
             int idx = (ui->sel_iface < ui->node->cfg.iface_count) ? ui->sel_iface : 0;
             ui->node->cfg.ifaces[idx].learned_peer_policy =
                 oyk_gsos_cycle_learned_policy(ui->node->cfg.ifaces[idx].learned_peer_policy, 1);
+            gs_redraw(ui);
+        }
+    } else if (act == 303) {
+        if (ui->node->cfg.iface_count > 0) {
+            int idx = (ui->sel_iface < ui->node->cfg.iface_count) ? ui->sel_iface : 0;
+            ui->node->cfg.ifaces[idx].flow_control =
+                oyk_gsos_cycle_flow_control(ui->node->cfg.ifaces[idx].flow_control, 1);
             gs_redraw(ui);
         }
     } else if (act == 401) {

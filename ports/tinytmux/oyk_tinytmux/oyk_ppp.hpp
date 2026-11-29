@@ -80,6 +80,8 @@ public:
     void set_udp_rx_callback(OykPppUdpRxFn cb, void* ctx);
 
     /* Bring link up (begins LCP Configure-Request handshake) or cleanly terminate. */
+    void set_xonxoff_accm(int enable);
+    int xonxoff_accm() const { return xonxoff_accm_; }
     void open(oyk_u32 now_ms);
     void close();
 
@@ -130,6 +132,7 @@ private:
     oyk_u16 axudp_port_;
     oyk_u32 magic_;
     oyk_u32 tx_accm_;
+    int xonxoff_accm_;
     oyk_u16 ip_ident_;
 
     int lcp_local_acked_;

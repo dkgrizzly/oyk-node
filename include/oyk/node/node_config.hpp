@@ -39,6 +39,17 @@ struct ChatConfig {
     std::string welcome = "Welcome to OYK Packet Chat! Type /h for help, /q to leave.";
 };
 
+struct PassThruConfig {
+    bool present = false;
+    bool autostart = false;
+    bool standalone = false;
+    std::string port = "ser0";
+    uint32_t baud = 115200;
+    std::string flow = "hardware";
+    bool echo = false;
+    core::LineEnding eol = core::LineEnding::CRLF;
+};
+
 struct NodeConfig {
     static constexpr uint8_t DEFAULT_NODE_SSID = 7;
     static constexpr uint8_t DEFAULT_TERMINAL_SSID = 1;
@@ -56,6 +67,7 @@ struct NodeConfig {
     BbsConfig bbs;
     ChatConfig chat;
     radio::RigConfig rig;
+    PassThruConfig passthru;
     std::string banlist_path;     // Optional override from banlist= in [node]
     std::string interfaces_file;  // Optional interfaces= include path in [node] (empty = inline in node.cfg)
     std::string peers_file;       // Optional peers= include path in [node] (empty = inline in node.cfg)

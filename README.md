@@ -85,8 +85,9 @@ See the full [Feature Matrix](docs/user/feature-matrix.md) (`●` / `◐` / `○
 | **Desktop** | OS/2 2.0 / Warp 3.0 / Warp 4.0 (32-bit) | VIO/KBD/MOU Console + Presentation Manager (`SO32DLL` / `COM1`-`COM4`) | [ports/os2/README.md](ports/os2/README.md) |
 | **Desktop** | macOS (`arm64` / `x86_64` / `ppc`) | Cocoa AppKit (`C++20` + OS X 10.4–10.6 `ppc` `C++98`) | [ports/macos/README.md](ports/macos/README.md) |
 | **Embedded** | Teensy 4.1 (`IMXRT1062` / TinyTMUX) | VT100/VT220 USB Serial, 8 UARTs, `QNEthernet`, USBHost RadioFoundry PPP | [ports/tinytmux/README.md](ports/tinytmux/README.md) |
-| **Embedded** | Raspberry Pi Pico (`RP2040` / `RP2350`) | VT100/VT220 USB CDC, 2 UARTs, `CYW43439`/`RM2` Wi-Fi + BTstack | [ports/pico/README.md](ports/pico/README.md) |
-| **Embedded** | ClockworkPi PicoCalc (`Pico`/`Pico 2`) | 320x320 SPI1 IPS (`oyk-vt100` 4x8 80x40 / 6x10 53x32), I2C KBD, 8 MB PSRAM, `ser0` | [ports/pico/README.md](ports/pico/README.md) |
+| **Embedded** | Raspberry Pi Pico (`RP2040` / `RP2350`) | VT100/VT220 USB CDC, 2 UARTs (`hardware`/`xonxoff`/`none`), `CYW43439`/`RM2` Wi-Fi + BTstack | [ports/pico/README.md](ports/pico/README.md) |
+| **Embedded** | ClockworkPi PicoCalc (`Pico`/`Pico 2`) | 320x320 SPI1 IPS (`oyk-vt100` 4x8 80x40 / 6x10 53x32), I2C KBD, 8 MB PSRAM, `ser0`, Pass-Thru | [ports/pico/README.md](ports/pico/README.md) |
+| **Embedded** | picoTerm (`pT` / `Pico` & `Pico 2`) | 640x480@60Hz Mono VGA (`8x19` 80x25), PS/2 + ADB + USB-A (`PIO1`), MicroUSB Host (`CDC` / `NCM`), `ser0`/`ser1` | [ports/pico/README.md](ports/pico/README.md) |
 | **Embedded** | Luckfox Lyra (`RK3506` + `PicoCalc`) | RT-Thread SMP + `rk-hal`, 7 profiles (`lyra*` / `picocalc_lyra*`), `oyk-vt100` 320x320 LCD, RMII/Wi-Fi 6/RNDIS, DFS SD/NAND | [ports/lyra/README.md](ports/lyra/README.md) |
 | **Embedded** | ESP32-C6 (`M5Stack Unit C6L`) | SX1262 LoRa KISS, 64x48 SPI OLED, Wi-Fi 6 + BLE 5, VT340 USB JTAG | [ports/esp32c6/README.md](ports/esp32c6/README.md) |
 | **Mobile** | Android | Jetpack Compose + Material 3 + C++20 NDK `NodeEngine` | [ports/android/README.md](ports/android/README.md) |

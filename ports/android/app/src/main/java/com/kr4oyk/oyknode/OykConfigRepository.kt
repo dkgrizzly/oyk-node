@@ -140,6 +140,9 @@ class OykConfigRepository(private val context: Context) {
             if (ic.device.isNotBlank()) {
                 sb.append("device = ${ic.device}\n")
                 sb.append("baud = ${ic.baud}\n")
+                sb.append("flow = ${ic.flowControl}\n")
+            } else if (ic.flowControl != "hardware") {
+                sb.append("flow = ${ic.flowControl}\n")
             }
             if (ic.host.isNotBlank()) sb.append("bind_host = ${ic.host}\n")
             if (ic.port > 0) sb.append("bind_port = ${ic.port}\n")
@@ -320,6 +323,7 @@ class OykConfigRepository(private val context: Context) {
                             "netmask" -> ic.copy(netmask = valRaw)
                             "device" -> ic.copy(device = valRaw)
                             "baud" -> ic.copy(baud = valRaw.toIntOrNull() ?: ic.baud)
+                            "flow" -> ic.copy(flowControl = valRaw.lowercase())
                             "allow_inbound" -> ic.copy(allowInbound = valRaw.equals("true", true))
                             "allow_outbound" -> ic.copy(allowOutbound = valRaw.equals("true", true))
                             "allow_same_interface" -> ic.copy(allowSameInterface = valRaw.equals("true", true))

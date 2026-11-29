@@ -980,6 +980,40 @@ int oyk_parse_lift_spec(const char* text, time_t now, char* out, size_t out_sz) 
     return valid_timestamp_15(out);
 }
 
+int oyk_parse_serial_flow(const char* text, oyk_u8* out_flow) {
+    if (!text || !text[0] || !out_flow) return 0;
+    if (stricmp_ascii(text, "hardware") == 0 || stricmp_ascii(text, "hw") == 0 ||
+        stricmp_ascii(text, "rtscts") == 0 || stricmp_ascii(text, "cts_rts") == 0) {
+        *out_flow = OYK_FLOW_HARDWARE;
+        return 1;
+    }
+    if (stricmp_ascii(text, "xonxoff") == 0 || stricmp_ascii(text, "xon/xoff") == 0 ||
+        stricmp_ascii(text, "software") == 0 || stricmp_ascii(text, "sw") == 0) {
+        *out_flow = OYK_FLOW_XONXOFF;
+        return 1;
+    }
+    if (stricmp_ascii(text, "none") == 0 || stricmp_ascii(text, "off") == 0 ||
+        strcmp(text, "0") == 0) {
+        *out_flow = OYK_FLOW_NONE;
+        return 1;
+    }
+    return 0;
+}
+
+const char* oyk_format_serial_flow(oyk_u8 flow) {
+    if (flow == OYK_FLOW_XONXOFF) return "xonxoff";
+    if (flow == OYK_FLOW_NONE) return "none";
+    return "hardware";
+}
+
+int oyk_is_serial_iface_type(const char* type_name) {
+    if (!type_name || !type_name[0]) return 0;
+    if (stricmp_ascii(type_name, "kiss-serial") == 0) return 1;
+    if (stricmp_ascii(type_name, "ppp") == 0) return 1;
+    if (stricmp_ascii(type_name, "usb-cdc-serial") == 0) return 1;
+    return 0;
+}
+
 void oyk_config_init_default(OykConfig* cfg) {
     memset(cfg, 0, sizeof(*cfg));
     oyk_parse_callsign("N0CALL-7", &cfg->callsign);
@@ -1032,12 +1066,22 @@ void oyk_config_init_default(OykConfig* cfg) {
     cfg->printer_level = OYK_DEFAULT_CONSOLE_MASK;
     cfg->printer_condensed = 0;
 
+    cfg->passthru.present = 0;
+    cfg->passthru.autostart = 0;
+    cfg->passthru.standalone = 0;
+    safe_copy(cfg->passthru.port, sizeof(cfg->passthru.port), "ser0");
+    cfg->passthru.baud = 115200UL;
+    cfg->passthru.flow = OYK_FLOW_HARDWARE;
+    cfg->passthru.echo = 0;
+    cfg->passthru.eol = OYK_EOL_CRLF;
+
     cfg->iface_count = 1;
     safe_copy(cfg->ifaces[0].id, sizeof(cfg->ifaces[0].id), "axudp0");
     safe_copy(cfg->ifaces[0].type, sizeof(cfg->ifaces[0].type), "axudp");
     safe_copy(cfg->ifaces[0].description, sizeof(cfg->ifaces[0].description), "Primary AXUDP Link");
     safe_copy(cfg->ifaces[0].host, sizeof(cfg->ifaces[0].host), "0.0.0.0");
     cfg->ifaces[0].port = 10093;
+    cfg->ifaces[0].flow_control = OYK_FLOW_HARDWARE;
     cfg->ifaces[0].block_inbound = 0;
     cfg->ifaces[0].block_outbound = 0;
     cfg->ifaces[0].allow_same_interface = 0;
@@ -1650,11 +1694,36 @@ struct PortableParseState {
     int bbs_call_explicit_ssid;
 };
 
+static void parse_passthru_kv(OykConfig* cfg, const char* k, const char* v) {
+    if (stricmp_ascii(k, "autostart") == 0) {
+        cfg->passthru.autostart = (stricmp_ascii(v, "true") == 0 || strcmp(v, "1") == 0 ||
+                                    stricmp_ascii(v, "yes") == 0 || stricmp_ascii(v, "on") == 0) ? 1 : 0;
+    } else if (stricmp_ascii(k, "standalone") == 0) {
+        cfg->passthru.standalone = (stricmp_ascii(v, "true") == 0 || strcmp(v, "1") == 0 ||
+                                     stricmp_ascii(v, "yes") == 0 || stricmp_ascii(v, "on") == 0) ? 1 : 0;
+    } else if (stricmp_ascii(k, "port") == 0 || stricmp_ascii(k, "device") == 0) {
+        if (v[0]) safe_copy(cfg->passthru.port, sizeof(cfg->passthru.port), v);
+    } else if (stricmp_ascii(k, "baud") == 0) {
+        long bv = atol(v);
+        if (bv >= 300L) cfg->passthru.baud = static_cast<oyk_u32>(bv);
+    } else if (stricmp_ascii(k, "flow") == 0 || stricmp_ascii(k, "flow_control") == 0) {
+        oyk_u8 fl = OYK_FLOW_HARDWARE;
+        if (oyk_parse_serial_flow(v, &fl)) cfg->passthru.flow = fl;
+    } else if (stricmp_ascii(k, "echo") == 0 || stricmp_ascii(k, "local_echo") == 0) {
+        cfg->passthru.echo = (stricmp_ascii(v, "true") == 0 || strcmp(v, "1") == 0 ||
+                               stricmp_ascii(v, "yes") == 0 || stricmp_ascii(v, "on") == 0) ? 1 : 0;
+    } else if (stricmp_ascii(k, "eol") == 0) {
+        if (stricmp_ascii(v, "cr") == 0) cfg->passthru.eol = OYK_EOL_CR;
+        else if (stricmp_ascii(v, "lf") == 0) cfg->passthru.eol = OYK_EOL_LF;
+        else cfg->passthru.eol = OYK_EOL_CRLF;
+    }
+}
+
 static void parse_config_bytes(const char* raw, size_t raw_len,
                                OykConfig* cfg, PortableParseState* st,
                                int allow_node, int allow_iface, int allow_peer,
                                int allow_theme) {
-    int section = 0; /* 0=node, 1=logfiles, 2=interface, 3=chat, 4=bbs, 5=rig, 6=printer, 7=peer, 8=theme, -1=skip */
+    int section = 0; /* 0=node, 1=logfiles, 2=interface, 3=chat, 4=bbs, 5=rig, 6=printer, 7=peer, 8=theme, 9=passthru, -1=skip */
     OykIfaceConfig* cur_if = NULL;
     OykPeerConfig* cur_peer = NULL;
     OykThemeConfig* cur_theme = NULL;
@@ -1717,6 +1786,10 @@ static void parse_config_bytes(const char* raw, size_t raw_len,
             } else if (stricmp_ascii(sec, "printer") == 0) {
                 section = allow_node ? 6 : -1;
                 cur_if = NULL; cur_peer = NULL; cur_theme = NULL;
+            } else if (stricmp_ascii(sec, "passthru") == 0) {
+                section = allow_node ? 9 : -1;
+                if (allow_node) cfg->passthru.present = 1;
+                cur_if = NULL; cur_peer = NULL; cur_theme = NULL;
             } else if (strlen(sec) > 9 &&
                        (sec[0] == 'i' || sec[0] == 'I') &&
                        (sec[8] == 'e' || sec[8] == 'E')) {
@@ -1743,6 +1816,7 @@ static void parse_config_bytes(const char* raw, size_t raw_len,
                     safe_copy(cur_if->host, sizeof(cur_if->host), "0.0.0.0");
                     cur_if->port = 0;
                     cur_if->baud = 9600;
+                    cur_if->flow_control = OYK_FLOW_HARDWARE;
                     cur_if->block_inbound = 0;
                     cur_if->block_outbound = 0;
                     cur_if->allow_same_interface = 0;
@@ -1915,6 +1989,9 @@ static void parse_config_bytes(const char* raw, size_t raw_len,
                 safe_copy(cur_if->device, sizeof(cur_if->device), v);
             } else if (stricmp_ascii(k, "baud") == 0) {
                 cur_if->baud = static_cast<oyk_u32>(atol(v));
+            } else if (stricmp_ascii(k, "flow") == 0 || stricmp_ascii(k, "flow_control") == 0) {
+                oyk_u8 fl = OYK_FLOW_HARDWARE;
+                if (oyk_parse_serial_flow(v, &fl)) cur_if->flow_control = fl;
             } else if (stricmp_ascii(k, "kiss_port") == 0) {
                 cur_if->kiss_port = static_cast<oyk_u8>(atoi(v) & 0x0F);
             } else if (stricmp_ascii(k, "mode") == 0) {
@@ -2093,6 +2170,8 @@ static void parse_config_bytes(const char* raw, size_t raw_len,
                     }
                 }
             }
+        } else if (section == 9) {
+            parse_passthru_kv(cfg, k, v);
         }
     }
 }
@@ -2234,10 +2313,18 @@ static void write_portable_iface_section(FILE* fp, const OykIfaceConfig* ic, con
         if (ic->host[0]) fprintf(fp, "host = %s%s", ic->host, nl);
         if (ic->port > 0) fprintf(fp, "port = %u%s", static_cast<unsigned int>(ic->port), nl);
         fprintf(fp, "kiss_port = %u%s", static_cast<unsigned int>(ic->kiss_port), nl);
-    } else if (stricmp_ascii(ic->type, "kiss-serial") == 0) {
+    } else if (oyk_is_serial_iface_type(ic->type)) {
         if (ic->device[0]) fprintf(fp, "device = %s%s", ic->device, nl);
         if (ic->baud > 0) fprintf(fp, "baud = %lu%s", static_cast<unsigned long>(ic->baud), nl);
-        fprintf(fp, "kiss_port = %u%s", static_cast<unsigned int>(ic->kiss_port), nl);
+        fprintf(fp, "flow = %s%s", oyk_format_serial_flow(ic->flow_control), nl);
+        if (stricmp_ascii(ic->type, "kiss-serial") == 0) {
+            fprintf(fp, "kiss_port = %u%s", static_cast<unsigned int>(ic->kiss_port), nl);
+        } else if (ic->host[0] && strcmp(ic->host, "0.0.0.0") != 0) {
+            fprintf(fp, "host = %s%s", ic->host, nl);
+        }
+        if (stricmp_ascii(ic->type, "kiss-serial") != 0 && ic->port > 0) {
+            fprintf(fp, "port = %u%s", static_cast<unsigned int>(ic->port), nl);
+        }
     } else {
         if (ic->host[0]) fprintf(fp, "bind_host = %s%s", ic->host, nl);
         if (ic->port > 0) fprintf(fp, "bind_port = %u%s", static_cast<unsigned int>(ic->port), nl);
@@ -2382,6 +2469,19 @@ int oyk_config_save(const OykConfig* cfg, const char* path) {
     fprintf(fp, "baud = %lu%s", static_cast<unsigned long>(cfg->printer_baud ? cfg->printer_baud : 9600UL), nl);
     fprintf(fp, "level = 0x%lx%s", static_cast<unsigned long>(cfg->printer_level), nl);
     fprintf(fp, "condensed = %s%s", cfg->printer_condensed ? "true" : "false", nl);
+
+    if (cfg->passthru.present || cfg->passthru.autostart || cfg->passthru.standalone) {
+        const char* pt_eol = (cfg->passthru.eol == OYK_EOL_CR) ? "cr" :
+                             ((cfg->passthru.eol == OYK_EOL_LF) ? "lf" : "crlf");
+        fprintf(fp, "%s[passthru]%s", nl, nl);
+        fprintf(fp, "autostart = %s%s", cfg->passthru.autostart ? "true" : "false", nl);
+        fprintf(fp, "standalone = %s%s", cfg->passthru.standalone ? "true" : "false", nl);
+        fprintf(fp, "port = %s%s", cfg->passthru.port[0] ? cfg->passthru.port : "ser0", nl);
+        fprintf(fp, "baud = %lu%s", static_cast<unsigned long>(cfg->passthru.baud ? cfg->passthru.baud : 115200UL), nl);
+        fprintf(fp, "flow = %s%s", oyk_format_serial_flow(cfg->passthru.flow), nl);
+        fprintf(fp, "echo = %s%s", cfg->passthru.echo ? "true" : "false", nl);
+        fprintf(fp, "eol = %s%s", pt_eol, nl);
+    }
 
     if (if_inline) {
         for (int i = 0; i < cfg->iface_count; ++i) {
@@ -6168,6 +6268,7 @@ static int portable_iface_eq(const OykIfaceConfig* a, const OykIfaceConfig* b) {
     if (a->port != b->port) return 0;
     if (strcmp(a->device, b->device) != 0) return 0;
     if (a->baud != b->baud) return 0;
+    if (a->flow_control != b->flow_control) return 0;
     if (a->kiss_port != b->kiss_port) return 0;
     if (a->server_mode != b->server_mode) return 0;
     if (a->block_inbound != b->block_inbound) return 0;

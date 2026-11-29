@@ -15,6 +15,7 @@ GALLERY_PREFIXES = (
     "dos",
     "dos_gfx",
     "picocalc",
+    "picoterm",
     "gtk",
     "openvms_motif",
     "win",
@@ -104,9 +105,9 @@ def check_gallery_completeness(errors):
             errors.append(f"Stale legacy terminate screenshot still present: {os.path.relpath(stale_term, ROOT)}")
         suffixes = [
             s for s in GALLERY_SUFFIXES
-            if not (s == "settings_printer" and prefix in ("picocalc", "android"))
+            if not (s == "settings_printer" and prefix in ("picocalc", "picoterm", "android"))
         ]
-        if prefix in ("picocalc", "android"):
+        if prefix in ("picocalc", "picoterm", "android"):
             stale_prn = os.path.join(img_dir, f"{prefix}_settings_printer.png")
             if os.path.exists(stale_prn):
                 errors.append(f"Disabled printer screenshot still present: {os.path.relpath(stale_prn, ROOT)}")

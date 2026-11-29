@@ -1,0 +1,23 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Copyright (C) 2026 KR4OYK - David Kuder
+;
+; picoTerm 640x480 Monochrome VGA Pixel Shifter (PIO0, 10 instructions)
+; Synced to Hardware PWM HSync on GP21 (2 PIO cycles per 25MHz pixel clock).
+
+.program picoterm_vga
+
+.wrap_target
+    set pins, 0          ; Blank video during front porch & sync
+    wait 0 gpio 21       ; Wait for HSync pulse start (LOW)
+    wait 1 gpio 21       ; Wait for HSync pulse end (entering 48-px back porch)
+    set x, 23            ; 24 iterations * 4 PIO cycles = 96 PIO cycles = 48 pixels
+bp:
+    jmp x-- bp      [3]
+    set y, 19            ; 20 words * 32 pixels = 640 active pixels
+wordloop:
+    set x, 31            ; 32 bits per pulled word
+bitloop:
+    out pins, 1          ; 1 PIO cycle
+    jmp x-- bitloop      ; 1 PIO cycle (total 2 PIO cycles/pixel)
+    jmp y-- wordloop
+.wrap

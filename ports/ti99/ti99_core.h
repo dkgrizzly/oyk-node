@@ -88,6 +88,7 @@ typedef struct Ti99IfaceConfig {
     uint8_t enabled;
     uint8_t allow_same_iface;
     uint8_t learned_policy;
+    uint8_t flow_control;
     uint32_t rx_packets;
     uint32_t tx_packets;
 } Ti99IfaceConfig;

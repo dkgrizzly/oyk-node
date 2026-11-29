@@ -1048,6 +1048,8 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                                   ui->wiz.draft.device[0] ? ui->wiz.draft.device : "serial.device", 104, 150);
                 sprintf(nbuf, "%lu", static_cast<unsigned long>(ui->wiz.draft.baud ? ui->wiz.draft.baud : 9600UL));
                 am_draw_field_row(ui, lx, ty + 34, "Baud Rate:", nbuf, 104, 100);
+                am_draw_field_row(ui, lx + 230, ty + 34, "Flow Control:",
+                                  oyk_gui_format_flow_control(ui->wiz.draft.flow_control), 104, 110);
             } else {
                 am_draw_field_row(ui, lx, ty + 18, "Bind Host:", ui->wiz.draft.host, 104, 150);
                 sprintf(nbuf, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
@@ -1090,6 +1092,11 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         sprintf(nbuf, "%u", static_cast<unsigned int>(ifc.port));
         am_draw_field_row(ui, lx + 280, ty + 22, "Port:", nbuf, 48, 80);
         am_draw_field_row(ui, lx, ty + 38, "Netmask:", ifc.netmask, 112, 150);
+        if (strcmp(ifc.type, "kiss-serial") == 0) {
+            am_draw_field_row(ui, lx + 280, ty + 38, "Flow:",
+                              oyk_gui_format_flow_control(ifc.flow_control), 48, 100);
+            am_add_hit(ui, lx + 328, ty + 38, 100, 13, 303);
+        }
         am_draw_checkbox(ui, lx, ty + 55, !ifc.block_inbound, "Allow Inbound", ui->pen_fg, 16);
         am_draw_checkbox(ui, lx + 150, ty + 55, !ifc.block_outbound, "Allow Outbound", ui->pen_fg, 16);
         am_draw_checkbox(ui, lx + 310, ty + 55, ifc.allow_same_interface, "Same-Interface", ui->pen_fg, 16);
@@ -1765,6 +1772,16 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                             int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
                             cpy.ifaces[idx].learned_peer_policy = static_cast<oyk_u8>(
                                 oyk_gui_cycle_learned_policy(cpy.ifaces[idx].learned_peer_policy, 1));
+                            OykConfigApplyResult r;
+                            ui->node->apply_config(&cpy, 0, &r);
+                            am_redraw(ui);
+                        }
+                    } else if (act == 303) {
+                        OykConfig cpy = ui->node->config();
+                        if (cpy.iface_count > 0) {
+                            int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
+                            cpy.ifaces[idx].flow_control = static_cast<oyk_u8>(
+                                oyk_gui_cycle_flow_control(cpy.ifaces[idx].flow_control, 1));
                             OykConfigApplyResult r;
                             ui->node->apply_config(&cpy, 0, &r);
                             am_redraw(ui);

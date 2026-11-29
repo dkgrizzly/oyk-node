@@ -15,9 +15,9 @@ Click any thumbnail in the port tables below to open the full-resolution native 
   - [MS-DOS (80x25 Text)](#dos)
   - [MS-DOS 386+ Graphical (VBE/VGA/EGA)](#dos_gfx)
   - [ClockworkPi PicoCalc (320x320 IPS via oyk-vt100)](#picocalc)
+  - [picoTerm (pT 640x480 Monochrome VGA via oyk-vt100)](#picoterm)
 - **Modern GUI**
   - [X11 GTK+ 2.0](#gtk)
-  - [OpenVMS DECwindows Motif 1.2](#openvms_motif)
   - [Windows GUI (Wine / Win32/64)](#win)
   - [Android (Material 3 / Jetpack Compose)](#android)
 - **Retro**
@@ -101,6 +101,20 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 | [![22. Term Help](images/ui-gallery/thumbs/picocalc_terminal_help.png)](images/ui-gallery/picocalc_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/picocalc_files.png)](images/ui-gallery/picocalc_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/picocalc_yapp_upload.png)](images/ui-gallery/picocalc_yapp_upload.png)<br>**24. YAPP Upload** | [![25. YAPP Download](images/ui-gallery/thumbs/picocalc_yapp_download.png)](images/ui-gallery/picocalc_yapp_download.png)<br>**25. YAPP Download** |
 | [![26. About](images/ui-gallery/thumbs/picocalc_about.png)](images/ui-gallery/picocalc_about.png)<br>**26. About** |  |  |  |
 
+<a id="picoterm"></a>
+
+### picoTerm (pT 640x480 Monochrome VGA via oyk-vt100)
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| [![1. Console](images/ui-gallery/thumbs/picoterm_main.png)](images/ui-gallery/picoterm_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/picoterm_menu.png)](images/ui-gallery/picoterm_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/picoterm_settings.png)](images/ui-gallery/picoterm_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/picoterm_settings_bbs.png)](images/ui-gallery/picoterm_settings_bbs.png)<br>**4. Set: BBS** |
+| [![5. Set: CHAT](images/ui-gallery/thumbs/picoterm_settings_chat.png)](images/ui-gallery/picoterm_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/picoterm_settings_ifaces.png)](images/ui-gallery/picoterm_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/picoterm_peers.png)](images/ui-gallery/picoterm_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/picoterm_settings_rig.png)](images/ui-gallery/picoterm_settings_rig.png)<br>**8. Set: Rig** |
+| [![10. Wiz 1: Driver](images/ui-gallery/thumbs/picoterm_add_iface_1.png)](images/ui-gallery/picoterm_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/picoterm_add_iface_2.png)](images/ui-gallery/picoterm_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/picoterm_add_iface_3.png)](images/ui-gallery/picoterm_add_iface_3.png)<br>**12. Wiz 3: Policy** | [![13. Wiz 4: Review](images/ui-gallery/thumbs/picoterm_add_iface_4.png)](images/ui-gallery/picoterm_add_iface_4.png)<br>**13. Wiz 4: Review** |
+| [![14. Edit Iface](images/ui-gallery/thumbs/picoterm_edit_iface.png)](images/ui-gallery/picoterm_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/picoterm_edit_peer.png)](images/ui-gallery/picoterm_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/picoterm_bans.png)](images/ui-gallery/picoterm_bans.png)<br>**16. Existing Bans** | [![17. Kick User](images/ui-gallery/thumbs/picoterm_kick.png)](images/ui-gallery/picoterm_kick.png)<br>**17. Kick User** |
+| [![18. Ban Callsign](images/ui-gallery/thumbs/picoterm_ban.png)](images/ui-gallery/picoterm_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/picoterm_exit.png)](images/ui-gallery/picoterm_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/picoterm_settings_theme.png)](images/ui-gallery/picoterm_settings_theme.png)<br>**20. Set: Theme** | [![21. Terminal](images/ui-gallery/thumbs/picoterm_terminal.png)](images/ui-gallery/picoterm_terminal.png)<br>**21. Terminal** |
+| [![22. Term Help](images/ui-gallery/thumbs/picoterm_terminal_help.png)](images/ui-gallery/picoterm_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/picoterm_files.png)](images/ui-gallery/picoterm_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/picoterm_yapp_upload.png)](images/ui-gallery/picoterm_yapp_upload.png)<br>**24. YAPP Upload** | [![25. YAPP Download](images/ui-gallery/thumbs/picoterm_yapp_download.png)](images/ui-gallery/picoterm_yapp_download.png)<br>**25. YAPP Download** |
+| [![26. About](images/ui-gallery/thumbs/picoterm_about.png)](images/ui-gallery/picoterm_about.png)<br>**26. About** |  |  |  |
+
 ## Modern GUI
 
 <a id="gtk"></a>
@@ -116,20 +130,6 @@ Click any thumbnail in the port tables below to open the full-resolution native 
 | [![17. Kick User](images/ui-gallery/thumbs/gtk_kick.png)](images/ui-gallery/gtk_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/gtk_ban.png)](images/ui-gallery/gtk_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/gtk_exit.png)](images/ui-gallery/gtk_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/gtk_settings_theme.png)](images/ui-gallery/gtk_settings_theme.png)<br>**20. Set: Theme** |
 | [![21. Terminal](images/ui-gallery/thumbs/gtk_terminal.png)](images/ui-gallery/gtk_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/gtk_terminal_help.png)](images/ui-gallery/gtk_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/gtk_files.png)](images/ui-gallery/gtk_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/gtk_yapp_upload.png)](images/ui-gallery/gtk_yapp_upload.png)<br>**24. YAPP Upload** |
 | [![25. YAPP Download](images/ui-gallery/thumbs/gtk_yapp_download.png)](images/ui-gallery/gtk_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/gtk_about.png)](images/ui-gallery/gtk_about.png)<br>**26. About** |  |  |
-
-<a id="openvms_motif"></a>
-
-### OpenVMS DECwindows Motif 1.2
-
-| | | | |
-| :---: | :---: | :---: | :---: |
-| [![1. Console](images/ui-gallery/thumbs/openvms_motif_main.png)](images/ui-gallery/openvms_motif_main.png)<br>**1. Console** | [![2. Node Menu](images/ui-gallery/thumbs/openvms_motif_menu.png)](images/ui-gallery/openvms_motif_menu.png)<br>**2. Node Menu** | [![3. Set: Node](images/ui-gallery/thumbs/openvms_motif_settings.png)](images/ui-gallery/openvms_motif_settings.png)<br>**3. Set: Node** | [![4. Set: BBS](images/ui-gallery/thumbs/openvms_motif_settings_bbs.png)](images/ui-gallery/openvms_motif_settings_bbs.png)<br>**4. Set: BBS** |
-| [![5. Set: CHAT](images/ui-gallery/thumbs/openvms_motif_settings_chat.png)](images/ui-gallery/openvms_motif_settings_chat.png)<br>**5. Set: CHAT** | [![6. Set: Ifaces](images/ui-gallery/thumbs/openvms_motif_settings_ifaces.png)](images/ui-gallery/openvms_motif_settings_ifaces.png)<br>**6. Set: Ifaces** | [![7. Set: Peers](images/ui-gallery/thumbs/openvms_motif_peers.png)](images/ui-gallery/openvms_motif_peers.png)<br>**7. Set: Peers** | [![8. Set: Rig](images/ui-gallery/thumbs/openvms_motif_settings_rig.png)](images/ui-gallery/openvms_motif_settings_rig.png)<br>**8. Set: Rig** |
-| [![9. Set: Printer](images/ui-gallery/thumbs/openvms_motif_settings_printer.png)](images/ui-gallery/openvms_motif_settings_printer.png)<br>**9. Set: Printer** | [![10. Wiz 1: Driver](images/ui-gallery/thumbs/openvms_motif_add_iface_1.png)](images/ui-gallery/openvms_motif_add_iface_1.png)<br>**10. Wiz 1: Driver** | [![11. Wiz 2: Identity](images/ui-gallery/thumbs/openvms_motif_add_iface_2.png)](images/ui-gallery/openvms_motif_add_iface_2.png)<br>**11. Wiz 2: Identity** | [![12. Wiz 3: Policy](images/ui-gallery/thumbs/openvms_motif_add_iface_3.png)](images/ui-gallery/openvms_motif_add_iface_3.png)<br>**12. Wiz 3: Policy** |
-| [![13. Wiz 4: Review](images/ui-gallery/thumbs/openvms_motif_add_iface_4.png)](images/ui-gallery/openvms_motif_add_iface_4.png)<br>**13. Wiz 4: Review** | [![14. Edit Iface](images/ui-gallery/thumbs/openvms_motif_edit_iface.png)](images/ui-gallery/openvms_motif_edit_iface.png)<br>**14. Edit Iface** | [![15. Edit Peer](images/ui-gallery/thumbs/openvms_motif_edit_peer.png)](images/ui-gallery/openvms_motif_edit_peer.png)<br>**15. Edit Peer** | [![16. Existing Bans](images/ui-gallery/thumbs/openvms_motif_bans.png)](images/ui-gallery/openvms_motif_bans.png)<br>**16. Existing Bans** |
-| [![17. Kick User](images/ui-gallery/thumbs/openvms_motif_kick.png)](images/ui-gallery/openvms_motif_kick.png)<br>**17. Kick User** | [![18. Ban Callsign](images/ui-gallery/thumbs/openvms_motif_ban.png)](images/ui-gallery/openvms_motif_ban.png)<br>**18. Ban Callsign** | [![19. Exit/Boot](images/ui-gallery/thumbs/openvms_motif_exit.png)](images/ui-gallery/openvms_motif_exit.png)<br>**19. Exit/Boot** | [![20. Set: Theme](images/ui-gallery/thumbs/openvms_motif_settings_theme.png)](images/ui-gallery/openvms_motif_settings_theme.png)<br>**20. Set: Theme** |
-| [![21. Terminal](images/ui-gallery/thumbs/openvms_motif_terminal.png)](images/ui-gallery/openvms_motif_terminal.png)<br>**21. Terminal** | [![22. Term Help](images/ui-gallery/thumbs/openvms_motif_terminal_help.png)](images/ui-gallery/openvms_motif_terminal_help.png)<br>**22. Term Help** | [![23. Files](images/ui-gallery/thumbs/openvms_motif_files.png)](images/ui-gallery/openvms_motif_files.png)<br>**23. Files** | [![24. YAPP Upload](images/ui-gallery/thumbs/openvms_motif_yapp_upload.png)](images/ui-gallery/openvms_motif_yapp_upload.png)<br>**24. YAPP Upload** |
-| [![25. YAPP Download](images/ui-gallery/thumbs/openvms_motif_yapp_download.png)](images/ui-gallery/openvms_motif_yapp_download.png)<br>**25. YAPP Download** | [![26. About](images/ui-gallery/thumbs/openvms_motif_about.png)](images/ui-gallery/openvms_motif_about.png)<br>**26. About** |  |  |
 
 <a id="win"></a>
 

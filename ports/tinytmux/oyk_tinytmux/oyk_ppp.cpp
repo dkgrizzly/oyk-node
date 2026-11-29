@@ -148,7 +148,7 @@ OykPppLink::OykPppLink()
     : state_(OYK_PPP_DOWN),
       local_ip_(0), desired_peer_ip_(0), remote_ip_(0),
       axudp_port_(10093), magic_(0x4F594B01UL),
-      tx_accm_(0xFFFFFFFFUL), ip_ident_(1),
+      tx_accm_(0xFFFFFFFFUL), xonxoff_accm_(0), ip_ident_(1),
       lcp_local_acked_(0), lcp_peer_acked_(0),
       ipcp_local_acked_(0), ipcp_peer_acked_(0),
       next_id_(1), last_req_ms_(0),
@@ -158,6 +158,13 @@ OykPppLink::OykPppLink()
       udp_rx_cb_(NULL), udp_rx_ctx_(NULL),
       rx_in_frame_(0), rx_escaped_(0), rx_overflow_(0), rx_len_(0),
       rx_frames_(0), tx_frames_(0), rx_fcs_errors_(0) {
+}
+
+void OykPppLink::set_xonxoff_accm(int enable) {
+    xonxoff_accm_ = enable ? 1 : 0;
+    if (xonxoff_accm_) {
+        tx_accm_ |= 0x000A0000UL;
+    }
 }
 
 void OykPppLink::init(oyk_u32 local_ip_net,
@@ -171,7 +178,7 @@ void OykPppLink::init(oyk_u32 local_ip_net,
     remote_ip_ = peer_ip_net;
     axudp_port_ = axudp_listen_port ? axudp_listen_port : static_cast<oyk_u16>(10093);
     magic_ = magic_number ? magic_number : 0x4F594B01UL;
-    tx_accm_ = 0xFFFFFFFFUL;
+    tx_accm_ = xonxoff_accm_ ? 0xFFFFFFFFUL : 0xFFFFFFFFUL;
     ip_ident_ = 1;
     lcp_local_acked_ = 0;
     lcp_peer_acked_ = 0;
@@ -241,15 +248,15 @@ void OykPppLink::send_ppp_frame(oyk_u16 protocol, const oyk_u8* payload, size_t 
 }
 
 void OykPppLink::send_lcp_conf_req(oyk_u32 now_ms) {
-    /* LCP Configure-Request: ACCM=0x00000000 + Magic Number */
+    /* LCP Configure-Request: ACCM (0x000A0000 when XON/XOFF enabled, else 0) + Magic Number */
     oyk_u8 pkt[16];
     pkt[0] = PPP_CONF_REQ;
     pkt[1] = next_id_++;
     write_be16(pkt + 2, 16);
-    /* Option 2: ACCM (length 6) = 0x00000000 */
+    /* Option 2: ACCM (length 6) */
     pkt[4] = LCP_OPT_ACCM;
     pkt[5] = 6;
-    write_be32(pkt + 6, 0x00000000UL);
+    write_be32(pkt + 6, xonxoff_accm_ ? 0x000A0000UL : 0x00000000UL);
     /* Option 5: Magic Number (length 6) */
     pkt[10] = LCP_OPT_MAGIC;
     pkt[11] = 6;
@@ -415,7 +422,9 @@ void OykPppLink::handle_lcp(const oyk_u8* buf, size_t len, oyk_u32 now_ms) {
             ack[0] = PPP_CONF_ACK;
             write_be16(ack + 2, static_cast<oyk_u16>(alen));
             send_ppp_frame(OYK_PPP_PROTO_LCP, ack, alen);
-            if (has_accm) tx_accm_ = peer_accm;
+            if (has_accm) {
+                tx_accm_ = peer_accm | (xonxoff_accm_ ? 0x000A0000UL : 0UL);
+            }
             lcp_peer_acked_ = 1;
             check_lcp_opened(now_ms);
         }

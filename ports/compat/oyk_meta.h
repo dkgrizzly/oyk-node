@@ -65,6 +65,11 @@
 #define OYK_NOTICE_PICO \
     "Contains portions under copyright from Raspberry Pi Ltd (Pico SDK, BSD-3-Clause), " \
     "Swedish Institute of Computer Science (lwIP, BSD-3-Clause), and ARM Limited (LittleFS, BSD-3-Clause)."
+#define OYK_NOTICE_PICOTERM \
+    "Contains portions under copyright from Raspberry Pi Ltd (Pico SDK, BSD-3-Clause), " \
+    "Martin K. Schroder and Skip Hansen (oyk-vt100, GPL-3.0-or-later), " \
+    "Swedish Institute of Computer Science (lwIP, BSD-3-Clause), ARM Limited (LittleFS, BSD-3-Clause), " \
+    "and sekigon-gonnoc (Pico-PIO-USB, MIT)."
 #define OYK_NOTICE_LYRA \
     "Contains portions under copyright from RT-Thread Development Team & Rockchip Electronics " \
     "(RT-Thread / rk-hal, Apache-2.0), ChaN (FatFS, BSD), Swedish Institute of Computer Science " \

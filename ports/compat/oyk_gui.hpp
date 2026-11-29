@@ -163,6 +163,8 @@ int         oyk_gui_vertical_text_offset(int box_h, int char_h);
 int         oyk_gui_control_height(int char_h, int pad_y);
 const char* oyk_gui_format_learned_policy(int policy);
 int         oyk_gui_cycle_learned_policy(int policy, int delta);
+const char* oyk_gui_format_flow_control(int flow);
+int         oyk_gui_cycle_flow_control(int flow, int delta);
 const char* oyk_gui_about_summary();
 void        oyk_gui_format_about_text(const char* std_line, const char* radio_line,
                                       const char* gw_line, const char* notice_line,

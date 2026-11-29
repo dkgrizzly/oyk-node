@@ -95,6 +95,7 @@ struct OykVtPlatformOps {
     int has_lora_view;
     int has_storage_view;
     int has_reboot_view;
+    int has_passthru;
 
     const char* banner_prefix;
     const char* lterm_init_banner;
@@ -111,8 +112,9 @@ struct OykVtPlatformOps {
 
     const char* menu_hw_label;      /* e.g. "[P] PSRAM Diagnostics..." */
     const char* menu_storage_label; /* e.g. "[G] Storage Manager..." */
-    const char* menu_lora_label;    /* e.g. "[K] LoRa SX1262 Radio..." or NULL */
-    const char* menu_reboot_label;  /* e.g. "[U] Enter BOOTSEL (UF2)..." */
+    const char* menu_lora_label;     /* e.g. "[K] LoRa SX1262 Radio..." or NULL */
+    const char* menu_reboot_label;   /* e.g. "[U] Enter BOOTSEL (UF2)..." */
+    const char* menu_passthru_label; /* e.g. "[V] VT100 Pass-Thru..." */
 
     const char* reboot_modal_title;
     const char* reboot_btn_label;
@@ -143,6 +145,7 @@ struct OykVtPlatformOps {
     int  (*get_reboot_extra_lines)(void* ctx, OykVtConsole* con, char* l1, size_t s1, char* l2, size_t s2);
     int  (*handle_reboot_extra_key)(void* ctx, OykVtConsole* con, int key);
     void (*on_reboot_commit)(void* ctx, int poweroff_req);
+    void (*on_enter_passthru)(void* ctx);
 };
 
 class OykVtConsole {
@@ -302,8 +305,8 @@ private:
     void commit_iface_fields(int slot);
     void commit_peer_fields(int slot);
 
-    void build_menu_entries(const char* out_labels[15], int out_keys[15],
-                            int out_is_sep[15], int* out_total, int* out_act_count) const;
+    void build_menu_entries(const char* out_labels[16], int out_keys[16],
+                            int out_is_sep[16], int* out_total, int* out_act_count) const;
 
     OykPortableNode* node_;
     OykVtTxFn tx_fn_;
@@ -361,6 +364,7 @@ private:
     char wiz_mask_[20];
     char wiz_peer_[32];
     oyk_u8 wiz_flags_;
+    oyk_u8 wiz_flow_;
     char wiz_err_[64];
 
     oyk_u32 lterm_sid_;

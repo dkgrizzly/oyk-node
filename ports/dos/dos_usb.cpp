@@ -626,6 +626,12 @@ int oyk_dos_serial_open(OykDosSerial* ser, const char* device, oyk_u32 baud) {
     return 1;
 }
 
+void oyk_dos_serial_set_flow(OykDosSerial* ser, oyk_u8 flow) {
+    if (!ser) return;
+    ser->flow_control = (flow <= 2U) ? flow : 0U;
+    ser->tx_paused = 0U;
+}
+
 void oyk_dos_serial_close(OykDosSerial* ser) {
     if (!ser) return;
     if (ser->active && !ser->use_int14 && ser->io_base != 0) {
@@ -634,28 +640,7 @@ void oyk_dos_serial_close(OykDosSerial* ser) {
     memset(ser, 0, sizeof(*ser));
 }
 
-int oyk_dos_serial_write_byte(OykDosSerial* ser, oyk_u8 b) {
-    if (!ser || !ser->active) return 0;
-    if (ser->use_int14) {
-        union REGS r;
-        memset(&r, 0, sizeof(r));
-        r.h.ah = 0x01U;
-        r.h.al = b;
-        r.x.dx = ser->com_index;
-        int86(0x14, &r, &r);
-        return (r.h.ah & 0x80U) ? 0 : 1;
-    }
-    for (int tries = 0; tries < 2000; ++tries) {
-        if (inp(ser->io_base + 5) & 0x20) {
-            outp(ser->io_base, b);
-            return 1;
-        }
-    }
-    return 0;
-}
-
-int oyk_dos_serial_read_byte(OykDosSerial* ser, oyk_u8* out_b) {
-    if (!ser || !ser->active || !out_b) return 0;
+static int dos_serial_read_raw(OykDosSerial* ser, oyk_u8* out_b) {
     if (ser->use_int14) {
         union REGS r;
         memset(&r, 0, sizeof(r));
@@ -673,6 +658,57 @@ int oyk_dos_serial_read_byte(OykDosSerial* ser, oyk_u8* out_b) {
     }
     if (inp(ser->io_base + 5) & 0x01) {
         *out_b = static_cast<oyk_u8>(inp(ser->io_base));
+        return 1;
+    }
+    return 0;
+}
+
+int oyk_dos_serial_write_byte(OykDosSerial* ser, oyk_u8 b) {
+    if (!ser || !ser->active) return 0;
+    if (ser->flow_control == 1U && ser->tx_paused) {
+        return 0;
+    }
+    if (ser->use_int14) {
+        union REGS r;
+        memset(&r, 0, sizeof(r));
+        r.h.ah = 0x01U;
+        r.h.al = b;
+        r.x.dx = ser->com_index;
+        int86(0x14, &r, &r);
+        return (r.h.ah & 0x80U) ? 0 : 1;
+    }
+    if (ser->flow_control == 0U) {
+        /* Respect CTS (MSR bit 4) briefly when hardware flow control is enabled */
+        int waits = 0;
+        while (!(inp(ser->io_base + 6) & 0x10) && waits < 500) {
+            ++waits;
+        }
+    }
+    for (int tries = 0; tries < 2000; ++tries) {
+        if (inp(ser->io_base + 5) & 0x20) {
+            outp(ser->io_base, b);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int oyk_dos_serial_read_byte(OykDosSerial* ser, oyk_u8* out_b) {
+    if (!ser || !ser->active || !out_b) return 0;
+    for (int iter = 0; iter < 8; ++iter) {
+        oyk_u8 ch = 0U;
+        if (!dos_serial_read_raw(ser, &ch)) return 0;
+        if (ser->flow_control == 1U) {
+            if (ch == 0x13U) {
+                ser->tx_paused = 1U;
+                continue;
+            }
+            if (ch == 0x11U) {
+                ser->tx_paused = 0U;
+                continue;
+            }
+        }
+        *out_b = ch;
         return 1;
     }
     return 0;
@@ -710,6 +746,13 @@ int oyk_dos_pktdrv_poll_rx(OykDosPktDrv*, oyk_u8*, size_t) {
 int oyk_dos_serial_open(OykDosSerial* ser, const char*, oyk_u32) {
     if (ser) memset(ser, 0, sizeof(*ser));
     return 0;
+}
+
+void oyk_dos_serial_set_flow(OykDosSerial* ser, oyk_u8 flow) {
+    if (ser) {
+        ser->flow_control = (flow <= 2U) ? flow : 0U;
+        ser->tx_paused = 0U;
+    }
 }
 
 void oyk_dos_serial_close(OykDosSerial* ser) {

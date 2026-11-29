@@ -96,6 +96,7 @@ int  oyk_mac_tx_callback(int iface_idx,
 
 /* Serial port helpers (mapping "Modem" / "COM1" / ".AIn" -> A, "Printer" / "COM2" / ".BIn" -> B) */
 int  oyk_mac_serial_open(OykMacNetState* st, const char* dev_name, oyk_u32 baud);
+void oyk_mac_serial_set_flow(OykMacNetState* st, const char* dev_name, oyk_u8 flow);
 void oyk_mac_serial_close_all(OykMacNetState* st);
 int  oyk_mac_serial_write(OykMacNetState* st, const char* dev_name,
                           const oyk_u8* data, size_t len);

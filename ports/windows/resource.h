@@ -301,5 +301,9 @@
 #define IDD_YAPP_DL         686
 #define IDC_YDN_FILE        687
 #define IDC_YDN_STATUS      688
+#define IDC_AIF_L_FLOW      690
+#define IDC_AIF_FLOW        691
+#define IDC_EIF_L_FLOW      692
+#define IDC_EIF_FLOW        693
 
 #endif /* OYK_WIN_RESOURCE_H */

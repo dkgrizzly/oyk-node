@@ -404,13 +404,16 @@ bool NodeConfig::load_from_file(const std::string& path, NodeConfig& out, std::s
                 std::string lower_sec = to_lower(sec);
                 if (lower_sec == "node" || lower_sec == "logfiles" || lower_sec == "bbs" ||
                     lower_sec == "chat" || lower_sec == "rig" || lower_sec == "radio" ||
-                    lower_sec == "printer") {
+                    lower_sec == "printer" || lower_sec == "passthru") {
                     if (!allow_node_sections) {
                         error_out = file_tag + " line " + std::to_string(line_num) +
                                     ": section [" + sec + "] belongs in main node.cfg";
                         return false;
                     }
                     current_section = (lower_sec == "radio") ? "rig" : lower_sec;
+                    if (current_section == "passthru") {
+                        cfg.passthru.present = true;
+                    }
                     current_iface = nullptr;
                     current_peer = nullptr;
                     current_theme = nullptr;
@@ -756,6 +759,32 @@ bool NodeConfig::load_from_file(const std::string& path, NodeConfig& out, std::s
             } else if (key == "condensed") {
                 cfg.logging.printer.condensed = parse_bool(val, false);
             }
+        } else if (current_section == "passthru") {
+            if (key == "autostart") {
+                cfg.passthru.autostart = parse_bool(val, false);
+            } else if (key == "standalone") {
+                cfg.passthru.standalone = parse_bool(val, false);
+            } else if (key == "port" || key == "device") {
+                if (!val.empty()) cfg.passthru.port = val;
+            } else if (key == "baud") {
+                cfg.passthru.baud = static_cast<uint32_t>(std::max(300, parse_int_safe(val, static_cast<int>(cfg.passthru.baud))));
+            } else if (key == "flow" || key == "flow_control") {
+                const std::string lv = to_lower(val);
+                if (lv == "xonxoff" || lv == "xon/xoff" || lv == "software" || lv == "sw") {
+                    cfg.passthru.flow = "xonxoff";
+                } else if (lv == "none" || lv == "off" || lv == "0") {
+                    cfg.passthru.flow = "none";
+                } else {
+                    cfg.passthru.flow = "hardware";
+                }
+            } else if (key == "echo" || key == "local_echo") {
+                cfg.passthru.echo = parse_bool(val, false);
+            } else if (key == "eol") {
+                const std::string lv = to_lower(val);
+                if (lv == "cr") cfg.passthru.eol = core::LineEnding::CR;
+                else if (lv == "lf") cfg.passthru.eol = core::LineEnding::LF;
+                else cfg.passthru.eol = core::LineEnding::CRLF;
+            }
         } else if (current_section == "interface" && current_iface != nullptr) {
             if (key == "type") {
                 current_iface->type = to_lower(val);
@@ -1034,6 +1063,21 @@ bool NodeConfig::save_to_file(const std::string& path) const {
         lines.push_back(oss.str());
     }
     lines.push_back("condensed = " + std::string(logging.printer.condensed ? "true" : "false"));
+
+    if (passthru.present || passthru.autostart || passthru.standalone) {
+        const std::string pt_eol =
+            (passthru.eol == core::LineEnding::CR) ? "cr" :
+            ((passthru.eol == core::LineEnding::LF) ? "lf" : "crlf");
+        lines.push_back("");
+        lines.push_back("[passthru]");
+        lines.push_back("autostart = " + std::string(passthru.autostart ? "true" : "false"));
+        lines.push_back("standalone = " + std::string(passthru.standalone ? "true" : "false"));
+        lines.push_back("port = " + (passthru.port.empty() ? std::string("ser0") : passthru.port));
+        lines.push_back("baud = " + std::to_string(passthru.baud ? passthru.baud : 115200u));
+        lines.push_back("flow = " + (passthru.flow.empty() ? std::string("hardware") : passthru.flow));
+        lines.push_back("echo = " + std::string(passthru.echo ? "true" : "false"));
+        lines.push_back("eol = " + pt_eol);
+    }
 
     const std::string if_target = resolve_cfg_subpath(target, interfaces_file);
     const std::string pr_target = resolve_cfg_subpath(target, peers_file);

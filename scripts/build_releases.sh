@@ -751,10 +751,10 @@ done
 
 if target_requested "pico"; then
     if [[ "${HAS_PICO}" -eq 1 && -n "${PICO_CMAKE_BIN}" ]]; then
-        st="$(stage_binary_tree "pico" "picocalc")"
+        st="$(stage_binary_tree "pico" "picocalc,picoterm")"
         cp "${ROOT_DIR}/ports/pico/node_pico.cfg" "${st}/configs/"
         cp "${ROOT_DIR}/ports/pico/README.md" "${st}/PICO-README.md"
-        for pico_board in pico_w pico2_w waveshare_core2350b pimoroni_pga2350 picocalc_pico picocalc_pico_w picocalc_pico2 picocalc_pico2_w; do
+        for pico_board in pico_w pico2_w waveshare_core2350b pimoroni_pga2350 picocalc_pico picocalc_pico_w picocalc_pico2 picocalc_pico2_w picoterm_pico picoterm_pico_w picoterm_pico2 picoterm_pico2_w; do
             echo "Building Raspberry Pi Pico / PicoCalc firmware (${pico_board})..."
             BUILD_PICO="${TMP_WORK}/build-${pico_board}"
             "${PICO_CMAKE_BIN}" -S "${ROOT_DIR}/ports/pico" -B "${BUILD_PICO}" \

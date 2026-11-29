@@ -218,7 +218,25 @@ struct OykMacOsEngine::Impl {
                                       (ic.baud >= 19200UL) ? B19200 : B9600;
                         cfsetispeed(&tio, spd);
                         cfsetospeed(&tio, spd);
+#ifdef CRTSCTS
+                        tio.c_cflag &= ~CRTSCTS;
+#endif
+                        tio.c_iflag &= ~(IXON | IXOFF | IXANY);
+                        if (ic.flow_control == OYK_FLOW_HARDWARE) {
+#ifdef CRTSCTS
+                            tio.c_cflag |= CRTSCTS;
+#endif
+                        } else if (ic.flow_control == OYK_FLOW_XONXOFF) {
+                            tio.c_iflag |= (IXON | IXOFF);
+                        }
                         tcsetattr(fd, TCSANOW, &tio);
+                    }
+                    if (ic.flow_control != OYK_FLOW_HARDWARE) {
+                        char wmsg[128];
+                        snprintf(wmsg, sizeof(wmsg),
+                                 "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                                 ic.id, oyk_format_serial_flow(ic.flow_control));
+                        node.log_message(OYK_LOG_WARNING, wmsg);
                     }
                     xports[i].fd = fd;
                     xports[i].is_serial = 1;

@@ -3,6 +3,8 @@
 
 #include "oyk/radio/kiss_serial_interface.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -59,6 +61,20 @@ KissSerialInterface::KissSerialInterface(const RadioInterfaceConfig& config)
     if (auto p = parse_u8_param(config.params, "kiss_port"); p && *p <= 15) {
         kiss_port_ = *p;
     }
+    for (const char* fk : {"flow", "flow_control"}) {
+        if (auto it = config.params.find(fk); it != config.params.end() && !it->second.empty()) {
+            std::string fl;
+            for (unsigned char ch : it->second) fl.push_back(static_cast<char>(std::tolower(ch)));
+            if (fl == "xonxoff" || fl == "xon/xoff" || fl == "software" || fl == "sw") {
+                flow_ = "xonxoff";
+            } else if (fl == "none" || fl == "off" || fl == "0") {
+                flow_ = "none";
+            } else {
+                flow_ = "hardware";
+            }
+            break;
+        }
+    }
     txdelay_ = parse_u8_param(config.params, "txdelay");
     persistence_ = parse_u8_param(config.params, "persistence");
     slottime_ = parse_u8_param(config.params, "slottime");
@@ -70,11 +86,19 @@ KissSerialInterface::~KissSerialInterface() {
     stop();
 }
 
+std::string KissSerialInterface::flow_warning() const {
+    if (flow_ == "none" || flow_ == "xonxoff") {
+        return "Interface " + id_ + " (kiss-serial): serial flow=" + flow_ +
+               " selected; hardware RTS/CTS flow control is recommended for binary KISS frames.";
+    }
+    return {};
+}
+
 std::string KissSerialInterface::status_summary() const {
     std::ostringstream oss;
     oss << (running_.load() ? "UP " : "DOWN ")
         << (device_.empty() ? "(unset)" : device_)
-        << "@" << baud_;
+        << "@" << baud_ << " [" << flow_ << "]";
     return oss.str();
 }
 
@@ -93,6 +117,13 @@ bool KissSerialInterface::configure_serial(int fd, std::string& error_out) const
     tio.c_cflag &= ~static_cast<tcflag_t>(PARENB | CSTOPB | CSIZE | CRTSCTS);
     tio.c_cflag |= CS8;
     tio.c_iflag &= ~static_cast<tcflag_t>(IXON | IXOFF | IXANY);
+    if (flow_ == "hardware") {
+#ifdef CRTSCTS
+        tio.c_cflag |= CRTSCTS;
+#endif
+    } else if (flow_ == "xonxoff") {
+        tio.c_iflag |= (IXON | IXOFF);
+    }
     tio.c_cc[VMIN] = 0;
     tio.c_cc[VTIME] = 0;
 

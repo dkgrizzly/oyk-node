@@ -530,7 +530,13 @@ static void draw_wizard_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         sprintf(buf, "Description:  %s", w->draft.description);
         oyk_sysv_canvas_put_text(cv, r.top + 8, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_FILL, buf);
     } else if (w->step == 2) {
-        sprintf(buf, "Endpoint: %s:%u  (Dev: %s)", w->draft.host, (unsigned int)w->draft.port, w->draft.device);
+        if (strcmp(w->draft.type, "kiss-serial") == 0) {
+            sprintf(buf, "Dev: %s @ %lu  Flow: <%s>",
+                    w->draft.device, (unsigned long)w->draft.baud,
+                    oyk_sysv_format_flow_control(w->draft.flow_control));
+        } else {
+            sprintf(buf, "Endpoint: %s:%u  (Dev: %s)", w->draft.host, (unsigned int)w->draft.port, w->draft.device);
+        }
         oyk_sysv_canvas_put_text(cv, r.top + 4, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_INPUT, buf);
         sprintf(buf, "Allow Same-Interface: [%c]  Learned Policy: <%s>",
                 w->draft.allow_same_interface ? 'X' : ' ',
@@ -731,7 +737,13 @@ static void draw_simple_modal(OykSysvCanvas *cv, const OykSysvApp *app) {
         sprintf(buf, "Host: %s:%u  Allow Same-Interface: [%c]",
                 ifc->host, (unsigned int)ifc->port, ifc->allow_same_interface ? 'X' : ' ');
         oyk_sysv_canvas_put_text(cv, r.top + 4, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_FILL, buf);
-        sprintf(buf, "Learned Peer Policy: <%s>", oyk_sysv_format_learned_policy(ifc->learned_peer_policy));
+        if (strcmp(ifc->type, "kiss-serial") == 0) {
+            sprintf(buf, "Flow: <%s>  Learned Policy: <%s>",
+                    oyk_sysv_format_flow_control(ifc->flow_control),
+                    oyk_sysv_format_learned_policy(ifc->learned_peer_policy));
+        } else {
+            sprintf(buf, "Learned Peer Policy: <%s>", oyk_sysv_format_learned_policy(ifc->learned_peer_policy));
+        }
         oyk_sysv_canvas_put_text(cv, r.top + 6, r.left + 3, r.w - 6, OYK_SYSV_ST_DLG_FILL, buf);
         oyk_sysv_canvas_put_hdiv(cv, r.top + r.h - 3, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
         btns[0].label = "Save"; btns[0].enabled = 1;

@@ -606,8 +606,9 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         }
         ti99_vdp_puts(vdp, mr + 2, mc + 2, "Step 3: Endpoint & Policy", TI99_ATTR_DLG_TITLE);
         ti99_vdp_puts(vdp, mr + 4, mc + 3, "Bind Endpoint        : 0.0.0.0:10093", TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, mr + 5, mc + 3, "Same-Iface Fwd       : OFF", TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, mr + 6, mc + 3, "Learned Peer Policy  : < inherit >", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 5, mc + 3, "Flow (kiss-serial)   : < hardware >", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 6, mc + 3, "Same-Iface Fwd       : OFF", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 7, mc + 3, "Learned Peer Policy  : < inherit >", TI99_ATTR_DLG);
         draw_hsep(vdp, mr + mh - 3, mc, mw, TI99_ATTR_DLG);
         draw_button_row(vdp, mr + mh - 2, mc + 2, mw - 4, btns, 3, 1);
         break;
@@ -633,8 +634,9 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         const char *const btns[2] = { "Save", "Cancel" };
         ti99_vdp_puts(vdp, mr + 2, mc + 2, "Interface            : tipi0 (axudp)", TI99_ATTR_DLG);
         ti99_vdp_puts(vdp, mr + 4, mc + 2, "Bind Endpoint        : 0.0.0.0:10093", TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, mr + 5, mc + 2, "Same-Iface Fwd       : OFF", TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, mr + 6, mc + 2, "Learned Peer Policy  : < inherit >", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 5, mc + 2, "Flow (kiss-serial)   : < hardware >", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 6, mc + 2, "Same-Iface Fwd       : OFF", TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, mr + 7, mc + 2, "Learned Peer Policy  : < inherit >", TI99_ATTR_DLG);
         draw_hsep(vdp, mr + mh - 3, mc, mw, TI99_ATTR_DLG);
         draw_button_row(vdp, mr + mh - 2, mc + 2, mw - 4, btns, 2, 0);
         break;

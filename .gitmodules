@@ -4,3 +4,6 @@
 [submodule "third_party/oyk-vt100"]
 	path = third_party/oyk-vt100
 	url = https://github.com/dkgrizzly/oyk-vt100.git
+[submodule "third_party/Pico-PIO-USB"]
+	path = third_party/Pico-PIO-USB
+	url = https://github.com/sekigon-gonnoc/Pico-PIO-USB.git

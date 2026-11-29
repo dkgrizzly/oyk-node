@@ -2307,6 +2307,13 @@ static void rebind_dos_transports() {
             oyk_kiss_decoder_init(&g_kiss_dec);
             if (oyk_dos_serial_open(&g_serial, ic.device[0] ? ic.device : "COM1",
                                     ic.baud ? ic.baud : 9600UL)) {
+                oyk_dos_serial_set_flow(&g_serial, ic.flow_control);
+                if (ic.flow_control != OYK_FLOW_HARDWARE) {
+                    char wmsg[128];
+                    sprintf(wmsg, "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                            ic.id, oyk_format_serial_flow(ic.flow_control));
+                    g_node.log_message(OYK_LOG_WARNING, wmsg);
+                }
                 g_serial_iface_idx = i;
                 g_serial_is_ppp = 0;
                 char st[32];
@@ -2318,6 +2325,7 @@ static void rebind_dos_transports() {
         } else if (strcmp(ic.type, "usb-cdc-serial") == 0 && !g_serial.active) {
             if (oyk_dos_serial_open(&g_serial, ic.device[0] ? ic.device : "USBCOM1",
                                     ic.baud ? ic.baud : 115200UL)) {
+                oyk_dos_serial_set_flow(&g_serial, OYK_FLOW_HARDWARE);
                 g_serial_iface_idx = i;
                 g_serial_is_ppp = 1;
                 g_mininet.tx_byte = mininet_tx_serial_cb;
@@ -2566,6 +2574,7 @@ struct DosAddWizState {
     int allow_out;
     int allow_same;
     oyk_u8 lpol;
+    oyk_u8 flow;
     char err[64];
 };
 
@@ -2592,7 +2601,8 @@ static void dos_iface_apply_driver_defaults(int drv,
                                             int* allow_in,
                                             int* allow_out,
                                             int* allow_same,
-                                            oyk_u8* lpol) {
+                                            oyk_u8* lpol,
+                                            oyk_u8* flow) {
     const char* t = DOS_IFACE_TYPES[drv];
     mask[0] = '\0';
     peer[0] = '\0';
@@ -2600,6 +2610,7 @@ static void dos_iface_apply_driver_defaults(int drv,
     *allow_out = (drv == 4) ? 0 : 1;
     *allow_same = 0;
     *lpol = OYK_LEARN_INHERIT;
+    if (flow) *flow = static_cast<oyk_u8>(OYK_FLOW_HARDWARE);
     if (strcmp(t, "kiss-serial") == 0) {
         strcpy(ep, "COM1");
         strcpy(port, "9600");
@@ -2620,6 +2631,11 @@ static oyk_u8 dos_cycle_lpol(oyk_u8 cur, int dir) {
     return static_cast<oyk_u8>(v);
 }
 
+static oyk_u8 dos_cycle_flow(oyk_u8 cur, int dir) {
+    int v = (static_cast<int>(cur) + dir + 3) % 3;
+    return static_cast<oyk_u8>(v);
+}
+
 static void dos_build_iface_config(int drv,
                                    const char* id,
                                    const char* desc,
@@ -2631,6 +2647,7 @@ static void dos_build_iface_config(int drv,
                                    int allow_out,
                                    int allow_same,
                                    oyk_u8 lpol,
+                                   oyk_u8 flow,
                                    const OykIfaceConfig* prev_ic,
                                    OykIfaceConfig* out_ic) {
     memset(out_ic, 0, sizeof(*out_ic));
@@ -2641,6 +2658,7 @@ static void dos_build_iface_config(int drv,
     out_ic->block_outbound = (drv == 4 || !allow_out) ? 1 : 0;
     out_ic->allow_same_interface = (drv != 4 && allow_same) ? 1 : 0;
     out_ic->learned_peer_policy = (drv == 4) ? OYK_LEARN_INHERIT : lpol;
+    out_ic->flow_control = (drv == 1 && flow <= 2U) ? flow : static_cast<oyk_u8>(OYK_FLOW_HARDWARE);
     if (drv == 1 || drv == 2) {
         strncpy(out_ic->device, ep, sizeof(out_ic->device) - 1);
         long bv = atol(port);
@@ -2685,7 +2703,7 @@ static int dos_wiz_field_count(const DosAddWizState* st) {
     if (st->step == 1) return 2;
     if (st->step == 2) {
         if (st->drv == 0) return 8;
-        if (st->drv == 3) return 7;
+        if (st->drv == 3 || st->drv == 1) return 7;
         if (st->drv == 4) return 3;
         return 6;
     }
@@ -2696,7 +2714,8 @@ static void dos_wiz_apply_defaults(const OykConfig* draft, DosAddWizState* st) {
     oyk_derive_default_iface_id(draft, DOS_IFACE_TYPES[st->drv], st->id, sizeof(st->id));
     st->desc[0] = '\0';
     dos_iface_apply_driver_defaults(st->drv, st->ep, st->port, st->mask, st->peer,
-                                    &st->allow_in, &st->allow_out, &st->allow_same, &st->lpol);
+                                    &st->allow_in, &st->allow_out, &st->allow_same, &st->lpol,
+                                    &st->flow);
     st->last_drv = st->drv;
 }
 
@@ -2763,7 +2782,7 @@ static int dos_wiz_try_advance(const OykConfig* draft, DosAddWizState* st, OykIf
     }
     if (st->step == 3) {
         dos_build_iface_config(st->drv, st->id, st->desc, st->ep, st->port, st->mask, st->peer,
-                               st->allow_in, st->allow_out, st->allow_same, st->lpol, NULL, out_ic);
+                               st->allow_in, st->allow_out, st->allow_same, st->lpol, st->flow, NULL, out_ic);
         return 1;
     }
     return 0;
@@ -2861,6 +2880,13 @@ static int run_dos_add_iface_wizard(const OykConfig* draft, OykIfaceConfig* out_
                 vid_puts(r, left + 20, (st.focus == 1) ? sel_at : inp_at, st.port, 36);
                 ++r;
                 int fi = 2;
+                if (st.drv == 1) {
+                    char fllbl[24];
+                    sprintf(fllbl, "< %s >", oyk_format_serial_flow(st.flow));
+                    vid_puts(r, left + 3, fill_at, "Flow Control   : ", 17);
+                    vid_puts(r, left + 20, (st.focus == fi) ? sel_at : inp_at, fllbl, 24);
+                    ++r; ++fi;
+                }
                 if (st.drv == 0 || st.drv == 3) {
                     vid_puts(r, left + 3, fill_at, "Netmask (opt)  : ", 17);
                     vid_puts(r, left + 20, (st.focus == fi) ? sel_at : inp_at, st.mask, 36);
@@ -2902,6 +2928,10 @@ static int run_dos_add_iface_wizard(const OykConfig* draft, OykIfaceConfig* out_
                 sprintf(row, "%s: %-46.46s",
                         (st.drv == 1 || st.drv == 2) ? "Baud Rate    " : "Port         ", st.port);
                 vid_puts(top + 7, left + 3, fill_at, row, w - 6);
+                if (st.drv == 1) {
+                    sprintf(row, "Flow Control : %-46.46s", oyk_format_serial_flow(st.flow));
+                    vid_puts(top + 8, left + 3, fill_at, row, w - 6);
+                }
                 if (st.drv == 0 || st.drv == 3) {
                     sprintf(row, "Netmask      : %-46.46s", st.mask[0] ? st.mask : "(any)");
                     vid_puts(top + 8, left + 3, fill_at, row, w - 6);
@@ -2981,9 +3011,11 @@ static int run_dos_add_iface_wizard(const OykConfig* draft, OykIfaceConfig* out_
                         if (ext == 75) st.btn = (st.btn + 2) % 3;
                         else st.btn = (st.btn + 1) % 3;
                     } else if (st.step == 2) {
-                        int tbase = (st.drv == 0) ? 4 : ((st.drv == 3) ? 3 : 2);
+                        int tbase = (st.drv == 0) ? 4 : ((st.drv == 3 || st.drv == 1) ? 3 : 2);
                         int rel = st.focus - tbase;
-                        if (rel == 0) st.allow_in = !st.allow_in;
+                        if (st.drv == 1 && st.focus == 2) {
+                            st.flow = dos_cycle_flow(st.flow, (ext == 75) ? -1 : 1);
+                        } else if (rel == 0) st.allow_in = !st.allow_in;
                         else if (rel == 1 && st.drv != 4) st.allow_out = !st.allow_out;
                         else if (rel == 2 && st.drv != 4) st.allow_same = !st.allow_same;
                         else if (rel == 3 && st.drv != 4) st.lpol = dos_cycle_lpol(st.lpol, (ext == 75) ? -1 : 1);
@@ -3036,7 +3068,14 @@ static int run_dos_add_iface_wizard(const OykConfig* draft, OykIfaceConfig* out_
         }
 
         if (st.step == 2) {
-            int tbase = (st.drv == 0) ? 4 : ((st.drv == 3) ? 3 : 2);
+            int tbase = (st.drv == 0) ? 4 : ((st.drv == 3 || st.drv == 1) ? 3 : 2);
+            if (st.drv == 1 && st.focus == 2) {
+                if (ch == ' ') st.flow = dos_cycle_flow(st.flow, 1);
+                else if (ch == '\r' || ch == '\n') {
+                    if (dos_wiz_try_advance(draft, &st, out_ic)) return 1;
+                }
+                continue;
+            }
             if (st.focus >= tbase) {
                 if (ch == ' ') {
                     int rel = st.focus - tbase;
@@ -3095,12 +3134,13 @@ struct DosEditIfaceState {
     int allow_out;
     int allow_same;
     oyk_u8 lpol;
+    oyk_u8 flow;
     char err[64];
 };
 
 static int dos_edit_field_count(int drv) {
     if (drv == 0) return 10;
-    if (drv == 3) return 9;
+    if (drv == 3 || drv == 1) return 9;
     if (drv == 4) return 6;
     return 8;
 }
@@ -3150,7 +3190,7 @@ static int dos_edit_try_save(const OykConfig* draft,
         }
     }
     dos_build_iface_config(st->drv, st->id, st->desc, st->ep, st->port, st->mask, st->peer,
-                           st->allow_in, st->allow_out, st->allow_same, st->lpol, &draft->ifaces[edit_idx], out_ic);
+                           st->allow_in, st->allow_out, st->allow_same, st->lpol, st->flow, &draft->ifaces[edit_idx], out_ic);
     return 1;
 }
 
@@ -3186,6 +3226,7 @@ static int run_dos_edit_iface_dialog(const OykConfig* draft, int edit_idx, OykIf
     st.allow_out = (st.drv == 4 || ic.block_outbound) ? 0 : 1;
     st.allow_same = (st.drv != 4 && ic.allow_same_interface) ? 1 : 0;
     st.lpol = ic.learned_peer_policy;
+    st.flow = ic.flow_control;
     if (st.drv == 1 || st.drv == 2) {
         strncpy(st.ep, ic.device[0] ? ic.device : ((st.drv == 2) ? "USBCOM1" : "COM1"), sizeof(st.ep) - 1);
         sprintf(st.port, "%lu", static_cast<unsigned long>(ic.baud ? ic.baud : ((st.drv == 2) ? 115200UL : 9600UL)));
@@ -3228,6 +3269,13 @@ static int run_dos_edit_iface_dialog(const OykConfig* draft, int edit_idx, OykIf
             vid_puts(top + 7, left + 20, (st.focus == 4) ? sel_at : inp_at, st.port, 36);
             int r = top + 8;
             int fi = 5;
+            if (st.drv == 1) {
+                char fl_lbl[24];
+                sprintf(fl_lbl, "< %s >", oyk_format_serial_flow(st.flow));
+                vid_puts(r, left + 3, fill_at, "Flow Control   : ", 17);
+                vid_puts(r, left + 20, (st.focus == fi) ? sel_at : inp_at, fl_lbl, 24);
+                ++r; ++fi;
+            }
             if (st.drv == 0 || st.drv == 3) {
                 vid_puts(r, left + 3, fill_at, "Netmask (opt)  : ", 17);
                 vid_puts(r, left + 20, (st.focus == fi) ? sel_at : inp_at, st.mask, 36);
@@ -3273,7 +3321,7 @@ static int run_dos_edit_iface_dialog(const OykConfig* draft, int edit_idx, OykIf
         int inp = dos_poll_input(&ch, &mev);
         if (inp == 0) continue;
         dirty = 1;
-        int tbase = (st.drv == 0) ? 7 : ((st.drv == 3) ? 6 : 5);
+        int tbase = (st.drv == 0) ? 7 : ((st.drv == 3 || st.drv == 1) ? 6 : 5);
         if (inp == 2) {
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) return 0;
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_LEFT)) {
@@ -3293,10 +3341,12 @@ static int run_dos_edit_iface_dialog(const OykConfig* draft, int edit_idx, OykIf
                 if (st.focus == 0) {
                     st.drv = (ext == 75) ? ((st.drv + 4) % 5) : ((st.drv + 1) % 5);
                     dos_iface_apply_driver_defaults(st.drv, st.ep, st.port, st.mask, st.peer,
-                                                    &st.allow_in, &st.allow_out, &st.allow_same, &st.lpol);
+                                                    &st.allow_in, &st.allow_out, &st.allow_same, &st.lpol, &st.flow);
                     st.err[0] = '\0';
                 } else if (st.focus == fcnt) {
                     st.btn = (st.btn == 0) ? 1 : 0;
+                } else if (st.drv == 1 && st.focus == 5) {
+                    st.flow = dos_cycle_flow(st.flow, (ext == 75) ? -1 : 1);
                 } else if (st.focus >= tbase) {
                     int rel = st.focus - tbase;
                     if (rel == 0) st.allow_in = !st.allow_in;
@@ -3324,9 +3374,16 @@ static int run_dos_edit_iface_dialog(const OykConfig* draft, int edit_idx, OykIf
             if (ch == ' ') {
                 st.drv = (st.drv + 1) % 5;
                 dos_iface_apply_driver_defaults(st.drv, st.ep, st.port, st.mask, st.peer,
-                                                &st.allow_in, &st.allow_out, &st.allow_same, &st.lpol);
+                                                &st.allow_in, &st.allow_out, &st.allow_same, &st.lpol, &st.flow);
                 st.err[0] = '\0';
             } else if (ch == '\r' || ch == '\n') {
+                if (dos_edit_try_save(draft, edit_idx, &st, out_ic)) return 1;
+            }
+            continue;
+        }
+        if (st.drv == 1 && st.focus == 5) {
+            if (ch == ' ') st.flow = dos_cycle_flow(st.flow, 1);
+            else if (ch == '\r' || ch == '\n') {
                 if (dos_edit_try_save(draft, edit_idx, &st, out_ic)) return 1;
             }
             continue;

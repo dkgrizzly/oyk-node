@@ -152,13 +152,14 @@ peer = W1AW-7@198.51.100.10
 ```
 
 #### KISS Serial (`type = kiss-serial`)
-KISS TNC over raw 8N1 serial TTY/PTY (`baud` supports 1200–230400; `kiss_port` 0–15; optional TNC init parameters `txdelay`, `persistence`, `slottime`, `txtail`, `fullduplex`):
+KISS TNC over raw 8N1 serial TTY/PTY (`baud` supports 1200–230400; `flow` supports `hardware` [default RTS/CTS], `xonxoff` [DC1/DC3], or `none` — note `kiss-serial` logs an advisory warning whenever `flow != hardware`; `kiss_port` 0–15; optional TNC init parameters `txdelay`, `persistence`, `slottime`, `txtail`, `fullduplex`):
 ```ini
 [interface kiss0]
 type = kiss-serial
 description = VHF 1200bps TNC
 device = /dev/ttyUSB0
 baud = 9600
+flow = hardware
 kiss_port = 0
 txdelay = 30
 persistence = 63
@@ -166,6 +167,30 @@ slottime = 10
 # txtail = 5
 # fullduplex = 0
 ```
+
+#### Embedded USB Host Interfaces (`type = usb-cdc-serial`, `type = usb-cdc-net`)
+Available on `picoTerm (pT)` (MicroUSB `rhport 0` Host) alongside desktop/embedded PPP/Ethernet drivers:
+- `type = usb-cdc-serial`: CDC-ACM / FTDI / CP210x / CH34x USB serial adapter (`device = usb0` or `usb1`; assumes USB hardware flow control; runs `OykPppLink` when `host` is set, otherwise KISS TNC).
+- `type = usb-cdc-net`: CDC-NCM / CDC-ECM USB Ethernet adapter for AXUDP over Ethernet (`host` local IPv4, `port` UDP port defaulting to `10093`).
+
+---
+
+## `[passthru]` VT100 Pass-Thru Mode (`picoTerm` & `PicoCalc`)
+
+Optional standalone or on-demand direct VT100 serial bridge configured under `[passthru]`:
+
+```ini
+[passthru]
+autostart = false      # Launch Pass-Thru automatically at boot (default: false)
+standalone = false     # Defer node radio/network bringup until exiting Pass-Thru via Ctrl+A X
+port = ser0            # Serial port: ser0 or ser1
+baud = 115200          # Baud rate (1200..230400)
+flow = xonxoff         # Flow control: hardware, xonxoff, or none
+echo = false           # Local character echo in Pass-Thru terminal
+eol = CRLF             # Transmit line ending: CR, LF, or CRLF
+```
+
+Operators can toggle `[V] VT100 Pass-Thru...` from the `Node` menu, open Pass-Thru serial settings with `Ctrl+A S`, view hotkeys with `Ctrl+A Z`, save `[passthru]` settings with `Ctrl+A A`, or return to the node console with `Ctrl+A X`.
 
 #### KISS TCP/IP (`type = kiss-tcp`)
 KISS over TCP/IP in `client` mode (e.g. Direwolf port 8001, with auto-reconnect) or `server` mode (supports the same optional KISS TNC init parameters as `kiss-serial`):

@@ -19,3 +19,9 @@ path = ["ports/android/gradle/**", "ports/android/gradlew", "ports/android/gradl
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Gradle Authors"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["third_party/Pico-PIO-USB/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2021 sekigon-gonnoc"
+SPDX-License-Identifier = "MIT"

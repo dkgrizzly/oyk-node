@@ -183,15 +183,22 @@ struct OykPeerConfig {
     oyk_u8 auto_learned;
 };
 
+enum OykSerialFlow {
+    OYK_FLOW_HARDWARE = 0,
+    OYK_FLOW_XONXOFF  = 1,
+    OYK_FLOW_NONE     = 2
+};
+
 struct OykIfaceConfig {
     char id[16];
-    char type[16];       /* "axudp", "axip", "kiss-serial", "kiss-tcp", "telnet" */
+    char type[16];       /* "axudp", "axip", "kiss-serial", "kiss-tcp", "telnet", "ppp", "usb-cdc-net", "usb-cdc-serial" */
     char description[40];
     char host[32];
     char netmask[16];    /* Optional IPv4 netmask for axudp/axip (e.g. "255.0.0.0") */
     oyk_u16 port;
-    char device[24];     /* e.g. "COM1" or "/dev/ttyS0" */
+    char device[24];     /* e.g. "COM1", "ser0", or "/dev/ttyS0" */
     oyk_u32 baud;
+    oyk_u8 flow_control; /* OykSerialFlow (default OYK_FLOW_HARDWARE) */
     oyk_u8 kiss_port;
     int server_mode;
     oyk_u8 block_inbound;        /* 0 = allow (default), 1 = deny */
@@ -201,6 +208,17 @@ struct OykIfaceConfig {
     oyk_u8 learned_peer_policy; /* OYK_LEARN_INHERIT .. OYK_LEARN_BOTH */
     int peer_count;
     OykPeerEntry peers[OYK_MAX_PEERS];
+};
+
+struct OykPassThruConfig {
+    oyk_u8 present;
+    oyk_u8 autostart;
+    oyk_u8 standalone;
+    char port[12];
+    oyk_u32 baud;
+    oyk_u8 flow;
+    oyk_u8 echo;
+    oyk_u8 eol;
 };
 
 struct OykLogFileEntry {
@@ -292,6 +310,8 @@ struct OykConfig {
     oyk_u32 printer_baud;      /* Serial baud rate for serial printers (e.g. 9600) */
     oyk_u32 printer_level;     /* Severity bitmask (default 0x77) */
     int printer_condensed;     /* 1 = 132-col condensed mode on MX-80 / ESC/P2 */
+
+    OykPassThruConfig passthru;
 
     int log_file_count;
     OykLogFileEntry log_files[OYK_MAX_LOG_FILES];
@@ -541,6 +561,9 @@ void oyk_derive_default_peer_id(const OykConfig* cfg, const char* callsign,
                                 char* out, size_t out_sz);
 oyk_u8 oyk_parse_learned_policy(const char* text, oyk_u8 fallback);
 const char* oyk_format_learned_policy(oyk_u8 policy);
+int oyk_parse_serial_flow(const char* text, oyk_u8* out_flow);
+const char* oyk_format_serial_flow(oyk_u8 flow);
+int oyk_is_serial_iface_type(const char* type_name);
 int oyk_first_peer_for_iface(const OykConfig* cfg, const char* iface_id,
                              oyk_u32* ip_out, oyk_u16* port_out);
 

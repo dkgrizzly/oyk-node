@@ -92,7 +92,7 @@ void LyraNetBridge::reconfig() {
             uart_iface_[u_idx] = i;
             LyraUartConfig ucfg;
             ucfg.baudrate = ic.baud ? ic.baud : 115200UL;
-            ucfg.cts_rts = 0U;
+            ucfg.cts_rts = (ic.flow_control == OYK_FLOW_HARDWARE) ? 1U : 0U;
             if (strcmp(ic.type, "ppp") == 0) {
                 uart_role_[u_idx] = LYRA_ROLE_PPP_RADIO;
                 ucfg.role = LYRA_ROLE_PPP_RADIO;
@@ -101,6 +101,7 @@ void LyraNetBridge::reconfig() {
                 ppp_[u_idx].init(lip, 0UL, sl.listen_port,
                                  0x4C595230UL + static_cast<oyk_u32>(u_idx),
                                  (u_idx == 0) ? ppp_serial_tx0 : ppp_serial_tx1, this);
+                ppp_[u_idx].set_xonxoff_accm((ic.flow_control == OYK_FLOW_XONXOFF) ? 1 : 0);
                 ppp_[u_idx].set_ax25_rx_callback(
                     (u_idx == 0) ? ppp_ax25_rx_trampoline0 : ppp_ax25_rx_trampoline1, this);
                 ppp_[u_idx].open(lyra_uptime_ms());
@@ -108,6 +109,12 @@ void LyraNetBridge::reconfig() {
             } else {
                 uart_role_[u_idx] = LYRA_ROLE_KISS_TNC;
                 ucfg.role = LYRA_ROLE_KISS_TNC;
+                if (ic.flow_control != OYK_FLOW_HARDWARE) {
+                    char wmsg[128];
+                    sprintf(wmsg, "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                            ic.id, oyk_format_serial_flow(ic.flow_control));
+                    node_->log_message(OYK_LOG_WARNING, wmsg);
+                }
                 sprintf(sl.status, "KISS:%s %lu", (u_idx == 0) ? "ser0" : "ser1",
                         static_cast<unsigned long>(ucfg.baudrate));
             }

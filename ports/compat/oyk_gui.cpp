@@ -406,6 +406,19 @@ int oyk_gui_cycle_learned_policy(int policy, int delta) {
     return next;
 }
 
+const char* oyk_gui_format_flow_control(int flow) {
+    if (flow == static_cast<int>(OYK_FLOW_XONXOFF)) return "XON/XOFF";
+    if (flow == static_cast<int>(OYK_FLOW_NONE)) return "None";
+    return "Hardware";
+}
+
+int oyk_gui_cycle_flow_control(int flow, int delta) {
+    int cur = flow;
+    if (cur < 0 || cur > static_cast<int>(OYK_FLOW_NONE)) cur = 0;
+    int step = (delta < 0) ? -1 : 1;
+    return (cur + 3 + step) % 3;
+}
+
 const char* oyk_gui_about_summary() {
     return OYK_ABOUT_LINE1 "\n"
            OYK_ABOUT_STD_CPP98 "\n\n"
@@ -860,13 +873,15 @@ void oyk_gui_wiz_format_summary(const OykGuiAddIfaceWizard* w,
     const char* lp_s = gui_format_learned_policy(d.learned_peer_policy);
 
     char buf[512];
-    if (gui_strieq(d.type, "kiss-serial")) {
+    if (gui_strieq(d.type, "kiss-serial") || gui_strieq(d.type, "ppp") ||
+        gui_strieq(d.type, "usb-cdc-serial")) {
+        const char* fl_s = oyk_gui_format_flow_control(d.flow_control);
         sprintf(buf,
                 "Driver:        %s%sInterface ID:  %s%sDescription:   %s%s"
-                "Serial Device: %s%sBaud Rate:     %lu%sAllow In/Out:  %s / %s%s"
+                "Serial Device: %s%sBaud Rate:     %lu%sFlow Control:  %s%sAllow In/Out:  %s / %s%s"
                 "Same-Iface:    %s%sLearned Pol:   %s",
                 d.type, nl, d.id, nl, desc, nl, d.device, nl,
-                static_cast<unsigned long>(d.baud), nl, ain, aout, nl, asame, nl, lp_s);
+                static_cast<unsigned long>(d.baud), nl, fl_s, nl, ain, aout, nl, asame, nl, lp_s);
     } else if (gui_strieq(d.type, "axudp")) {
         sprintf(buf,
                 "Driver:        %s%sInterface ID:  %s%sDescription:   %s%s"

@@ -262,6 +262,26 @@ int oyk_mac_serial_open(OykMacNetState* st, const char* dev_name, oyk_u32 baud) 
     return 1;
 }
 
+void oyk_mac_serial_set_flow(OykMacNetState* st, const char* dev_name, oyk_u8 flow) {
+    if (!st) return;
+    int idx = mn_port_index(dev_name);
+    OykMacSerialPort* sp = &st->serial_ports[idx];
+    if (!sp->open) return;
+
+    SerShk shk;
+    memset(&shk, 0, sizeof(shk));
+    if (flow == OYK_FLOW_HARDWARE) {
+        shk.fCTS = 1;
+    } else if (flow == OYK_FLOW_XONXOFF) {
+        shk.fXOn = 1;
+        shk.fInX = 1;
+        shk.xOn = 0x11;
+        shk.xOff = 0x13;
+    }
+    SerHShake(sp->out_ref, &shk);
+    SerHShake(sp->in_ref, &shk);
+}
+
 void oyk_mac_serial_close_all(OykMacNetState* st) {
     if (!st) return;
     for (int i = 0; i < 2; ++i) {
@@ -395,6 +415,15 @@ int oyk_mac_net_sync_ifaces(OykMacNetState* st, const OykConfig* cfg) {
         if (mn_strieq(ic->type, "kiss-serial")) {
             int ok = oyk_mac_serial_open(st, ic->device[0] ? ic->device : "Modem",
                                          ic->baud ? ic->baud : 9600UL);
+            if (ok) {
+                oyk_mac_serial_set_flow(st, ic->device[0] ? ic->device : "Modem", ic->flow_control);
+                if (st->node && ic->flow_control != OYK_FLOW_HARDWARE) {
+                    char wmsg[128];
+                    sprintf(wmsg, "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                            ic->id, oyk_format_serial_flow(ic->flow_control));
+                    st->node->log_message(OYK_LOG_WARNING, wmsg);
+                }
+            }
             if (st->node) {
                 st->node->set_iface_status(idx, ok, ok ? "KISS Serial Up" : "Serial Port Busy");
             }

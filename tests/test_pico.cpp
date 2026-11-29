@@ -8,6 +8,9 @@
 #include "pico_net_bridge.hpp"
 #include "pico_console.hpp"
 #include "pico_picocalc_console.hpp"
+#include "pico_picoterm_console.hpp"
+#include "pico_picoterm_font_8x19.hpp"
+#include "pico_usb_host.hpp"
 
 #include <assert.h>
 #include <stdio.h>
@@ -60,6 +63,29 @@ static void test_all_board_profiles_and_mac() {
     assert(pcalcw && pcalcw->mcu == PICO_MCU_RP2040 && pcalcw->has_picocalc_hw == 1 && pcalcw->uart_count == 1);
     assert(pcalc2 && pcalc2->radio_mode == PICO_RADIO_NONE && pcalc2->uart_count == 1);
     assert(pcalc && pcalc->mcu == PICO_MCU_RP2040 && pcalc->radio_mode == PICO_RADIO_NONE && pcalc->uart_count == 1);
+
+    const PicoBoardProfile* pt2w = pico_board_profile_by_id("picoterm_pico2_w");
+    const PicoBoardProfile* ptw  = pico_board_profile_by_id("picoterm_pico_w");
+    const PicoBoardProfile* pt2  = pico_board_profile_by_id("picoterm_pico2");
+    const PicoBoardProfile* pt   = pico_board_profile_by_id("picoterm_pico");
+    assert(PICO_TOTAL_BOARD_PROFILES == 12);
+    assert(pt2w && pt2w->mcu == PICO_MCU_RP2350A && pt2w->has_picoterm_hw == 1 &&
+           pt2w->radio_mode == PICO_RADIO_ONBOARD_CYW43 && pt2w->uart_count == 2);
+    assert(ptw && ptw->mcu == PICO_MCU_RP2040 && ptw->has_picoterm_hw == 1 &&
+           ptw->radio_mode == PICO_RADIO_ONBOARD_CYW43 && ptw->uart_count == 2);
+    assert(pt2 && pt2->mcu == PICO_MCU_RP2350A && pt2->has_picoterm_hw == 1 &&
+           pt2->radio_mode == PICO_RADIO_NONE && pt2->uart_count == 2);
+    assert(pt && pt->mcu == PICO_MCU_RP2040 && pt->has_picoterm_hw == 1 &&
+           pt->radio_mode == PICO_RADIO_NONE && pt->uart_count == 2);
+    assert(pt2w->sd_sck_pin == 2U && pt2w->sd_tx_pin == 3U &&
+           pt2w->sd_rx_pin == 4U && pt2w->sd_cs_pin == 5U);
+
+    pico_board_set_sim_profile("picoterm_pico2_w");
+    assert(pico_uart_info(0)->pin_tx == 0U && pico_uart_info(0)->pin_rx == 1U &&
+           pico_uart_info(0)->pin_cts == 255U && pico_uart_info(0)->pin_rts == 255U);
+    assert(pico_uart_info(1)->pin_tx == 8U && pico_uart_info(1)->pin_rx == 9U &&
+           pico_uart_info(1)->pin_cts == 255U && pico_uart_info(1)->pin_rts == 255U);
+    pico_board_set_sim_profile("pico2_w");
 
     assert(OYK_PICO_UART_COUNT == 2);
     assert(strcmp(pico_uart_info(0)->name, "ser0") == 0);
@@ -924,6 +950,559 @@ static void test_picocalc_ui_flows_and_captures() {
     printf("[PASS] test_picocalc_ui_flows_and_captures\n");
 }
 
+static oyk_u8 s_cap_tx_bytes[1024];
+static size_t s_cap_tx_len = 0U;
+static void test_uart_capture_hook(int port, const oyk_u8* data, size_t len, void* /*ctx*/) {
+    if (port != 0 || !data || len == 0) return;
+    size_t room = sizeof(s_cap_tx_bytes) - s_cap_tx_len;
+    size_t cp = (len < room) ? len : room;
+    if (cp > 0U) {
+        memcpy(s_cap_tx_bytes + s_cap_tx_len, data, cp);
+        s_cap_tx_len += cp;
+    }
+}
+
+static size_t s_ppp_cap_len = 0U;
+static oyk_u8 s_ppp_cap_buf[256];
+static size_t test_ppp_cap_tx(const oyk_u8* data, size_t len, void* /*ctx*/) {
+    size_t room = sizeof(s_ppp_cap_buf) - s_ppp_cap_len;
+    size_t cp = (len < room) ? len : room;
+    if (cp > 0U) {
+        memcpy(s_ppp_cap_buf + s_ppp_cap_len, data, cp);
+        s_ppp_cap_len += cp;
+    }
+    return len;
+}
+
+static void test_picoterm_serial_xonxoff_and_ppp_accm() {
+    pico_board_set_sim_profile("picoterm_pico2_w");
+    PicoUartConfig ucfg;
+    ucfg.baudrate = 115200UL;
+    ucfg.flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+    ucfg.role = PICO_ROLE_KISS_TNC;
+    assert(pico_uart_init(0, &ucfg) == 1);
+
+    pico_uart_set_sim_tx_hook(test_uart_capture_hook, NULL);
+    s_cap_tx_len = 0U;
+
+    /* Inject >= 384 bytes (75% of 512) -> must emit XOFF (0x13) */
+    oyk_u8 fill[400];
+    memset(fill, 'A', sizeof(fill));
+    pico_uart_sim_inject_rx(0, fill, sizeof(fill));
+    assert(s_cap_tx_len >= 1U && memchr(s_cap_tx_bytes, 0x13, s_cap_tx_len) != NULL);
+
+    /* Drain below 128 bytes (25% of 512) -> must emit XON (0x11) */
+    s_cap_tx_len = 0U;
+    oyk_u8 drain[320];
+    assert(pico_uart_read(0, drain, sizeof(drain)) == sizeof(drain));
+    assert(s_cap_tx_len >= 1U && memchr(s_cap_tx_bytes, 0x11, s_cap_tx_len) != NULL);
+
+    /* Peer sends XOFF (0x13) -> pauses TX until XON (0x11) or 5s timeout */
+    const oyk_u8 xoff = 0x13U;
+    const oyk_u8 xon = 0x11U;
+    pico_uart_sim_inject_rx(0, &xoff, 1U);
+    assert(pico_uart_sim_tx_paused(0) == 1);
+    s_cap_tx_len = 0U;
+    const oyk_u8 msg[3] = {'O', 'Y', 'K'};
+    assert(pico_uart_write(0, msg, 3U) == 0U);
+    assert(s_cap_tx_len == 0U);
+    pico_uart_sim_inject_rx(0, &xon, 1U);
+    assert(pico_uart_sim_tx_paused(0) == 0);
+    assert(pico_uart_write(0, msg, 3U) == 3U && s_cap_tx_len == 3U);
+
+    /* 5s safety auto-resume if peer XON lost */
+    pico_uart_sim_inject_rx(0, &xoff, 1U);
+    assert(pico_uart_sim_tx_paused(0) == 1);
+    pico_uart_sim_advance_ms(5001UL);
+    assert(pico_uart_sim_tx_paused(0) == 0);
+
+    pico_uart_set_sim_tx_hook(NULL, NULL);
+
+    /* OykPppLink LCP ACCM 0x000A0000 for software XON/XOFF */
+    OykPppLink ppp;
+    oyk_u32 lip = 0;
+    assert(oyk_parse_ipv4("10.44.0.1", &lip) == 1);
+    s_ppp_cap_len = 0U;
+    ppp.init(lip, 0UL, 10093U, 0x12345678UL, test_ppp_cap_tx, NULL);
+    ppp.set_xonxoff_accm(1);
+    assert(ppp.xonxoff_accm() == 1);
+    ppp.open(100UL);
+    assert(s_ppp_cap_len > 12U);
+    /* Unescape RFC 1662 async HDLC frame (LCP sends under default 0xFFFFFFFF ACCM) */
+    oyk_u8 raw_lcp[256];
+    size_t raw_lcp_len = 0U;
+    int esc = 0;
+    for (size_t i = 0; i < s_ppp_cap_len && raw_lcp_len < sizeof(raw_lcp); ++i) {
+        oyk_u8 b = s_ppp_cap_buf[i];
+        if (b == 0x7EU) {
+            esc = 0;
+            continue;
+        }
+        if (b == 0x7DU) {
+            esc = 1;
+            continue;
+        }
+        if (esc) {
+            b ^= 0x20U;
+            esc = 0;
+        }
+        raw_lcp[raw_lcp_len++] = b;
+    }
+    /* LCP ConfReq embeds Option 2 Len 6 Data 00 0A 00 00 */
+    int found_accm = 0;
+    for (size_t i = 0; i + 6 <= raw_lcp_len; ++i) {
+        if (raw_lcp[i] == 0x02U && raw_lcp[i + 1] == 0x06U &&
+            raw_lcp[i + 2] == 0x00U && raw_lcp[i + 3] == 0x0AU &&
+            raw_lcp[i + 4] == 0x00U && raw_lcp[i + 5] == 0x00U) {
+            found_accm = 1;
+            break;
+        }
+    }
+    assert(found_accm == 1);
+    printf("[PASS] test_picoterm_serial_xonxoff_and_ppp_accm\n");
+}
+
+static char s_input_notice[64];
+static void test_input_notice_cb(const char* notice, void* /*ctx*/) {
+    if (notice) {
+        strncpy(s_input_notice, notice, sizeof(s_input_notice) - 1U);
+        s_input_notice[sizeof(s_input_notice) - 1U] = '\0';
+    }
+}
+
+static void test_picoterm_vga_and_input_subsystems() {
+    pico_board_set_sim_profile("picoterm_pico_w");
+    OykVt100* vt = new OykVt100();
+    oyk_vt100_init(vt, oyk_vt_font_4x8(), 80, 25, NULL, NULL);
+    oyk_vt100_write(vt, "OYK picoTerm VGA", 16U);
+
+    PicoTermVga vga;
+    vga.init(vt);
+    assert(pico_picoterm_font_8x19_row('A', 8) != 0U);
+    assert(vga.sys_clk_hz() == 125000000UL && vga.pixel_clk_hz() == 25000000UL);
+    vga.set_clock_mode(1); /* USB-A on RP2040 -> 120 MHz */
+    assert(vga.sys_clk_hz() == 120000000UL && vga.pixel_clk_hz() == 24996000UL);
+
+    pico_board_set_sim_profile("picoterm_pico2_w");
+    vga.set_clock_mode(1); /* USB-A on RP2350 -> 240 MHz */
+    assert(vga.sys_clk_hz() == 240000000UL && vga.pixel_clk_hz() == 24996000UL);
+    vga.set_clock_mode(0);
+    assert(vga.sys_clk_hz() == 125000000UL);
+
+    oyk_u8 row_a[80], row_b[80];
+    vga.render_scanline(12, row_a);
+    int non_zero = 0;
+    for (int i = 0; i < 80; ++i) if (row_a[i] != 0U) ++non_zero;
+    assert(non_zero > 0);
+    vga.set_mouse_pos(300, 8, 1);
+    vga.render_scanline(12, row_b);
+    assert(memcmp(row_a, row_b, sizeof(row_a)) != 0);
+    assert(vga.save_bmp("/tmp/oyk_test_pt_vga.bmp") == 1);
+    {
+        FILE* bf = fopen("/tmp/oyk_test_pt_vga.bmp", "rb");
+        assert(bf != NULL);
+        oyk_u8 hdr[26];
+        assert(fread(hdr, 1, sizeof(hdr), bf) == sizeof(hdr));
+        fclose(bf);
+        assert(hdr[0] == 'B' && hdr[1] == 'M');
+        oyk_u32 w = static_cast<oyk_u32>(hdr[18]) | (static_cast<oyk_u32>(hdr[19]) << 8);
+        oyk_u32 h = static_cast<oyk_u32>(hdr[22]) | (static_cast<oyk_u32>(hdr[23]) << 8);
+        assert(w == 640UL && h == 480UL);
+    }
+    remove("/tmp/oyk_test_pt_vga.bmp");
+
+    /* Mutually exclusive Input auto-detection: PS/2 -> ADB -> USB-A -> USB-A standby */
+    PicoTermInput inp;
+    s_input_notice[0] = '\0';
+    inp.init(&vga, test_input_notice_cb, NULL);
+
+    /* All 3 present -> PS/2 wins cleanly and rejects ADB input */
+    inp.sim_set_probe_presence(1, 1, 1);
+    assert(inp.probe_and_select() == PICOTERM_INPUT_PS2);
+    assert(inp.ps2_active() == 1 && inp.adb_active() == 0 && inp.usba_active() == 0);
+    inp.sim_inject_adb_kbd(0x00U, 0xFFU); /* ADB 'a' ignored while PS/2 active */
+    oyk_u8 kbuf[16];
+    assert(inp.read_vt100(kbuf, sizeof(kbuf)) == 0U);
+    inp.sim_inject_ps2_scancode(0x1CU); /* PS/2 Make 'a' */
+    assert(inp.read_vt100(kbuf, sizeof(kbuf)) == 1U && kbuf[0] == 'a');
+
+    /* ADB present (no PS/2) -> ADB active + clock 125 MHz */
+    inp.sim_set_probe_presence(0, 1, 1);
+    assert(inp.probe_and_select() == PICOTERM_INPUT_ADB);
+    assert(inp.adb_active() == 1 && vga.usb_a_clock_mode() == 0);
+    inp.sim_inject_adb_kbd(0x00U, 0xFFU);
+    assert(inp.read_vt100(kbuf, sizeof(kbuf)) == 1U && kbuf[0] == 'a');
+
+    /* None present -> USB-A standby */
+    inp.sim_set_probe_presence(0, 0, 0);
+    assert(inp.probe_and_select() == PICOTERM_INPUT_USBA);
+    assert(inp.usba_active() == 1 && inp.usba_standby() == 1 && vga.usb_a_clock_mode() == 1);
+
+    /* USB HID keyboard + mouse reports while USB-A active */
+    const oyk_u8 hid_k[8] = {0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00}; /* HID 'b' */
+    inp.on_usb_hid_kbd_report(hid_k);
+    assert(inp.read_vt100(kbuf, sizeof(kbuf)) == 1U && kbuf[0] == 'b');
+    inp.on_usb_hid_mouse_report(0x01U, 10, 12);
+
+    /* SW1 physical debounce (<40ms) & mode cycle: Auto -> PS/2 -> USB-A -> ADB -> Auto */
+    inp.sim_press_sw1(1000UL); /* PS/2 */
+    assert(inp.active_mode() == PICOTERM_INPUT_PS2 && inp.auto_mode() == 0);
+    inp.sim_press_sw1(1020UL); /* Bounced (<40ms): ignored */
+    assert(inp.active_mode() == PICOTERM_INPUT_PS2);
+    inp.sim_press_sw1(1060UL); /* USB-A */
+    assert(inp.active_mode() == PICOTERM_INPUT_USBA);
+    inp.sim_press_sw1(1120UL); /* ADB */
+    assert(inp.active_mode() == PICOTERM_INPUT_ADB);
+    inp.sim_press_sw1(1180UL); /* Back to Auto */
+    assert(inp.auto_mode() == 1);
+    assert(s_input_notice[0] != '\0');
+
+    delete vt;
+    pico_board_set_sim_profile("pico2_w");
+    printf("[PASS] test_picoterm_vga_and_input_subsystems\n");
+}
+
+static int s_pt_resume_called = 0;
+static void test_pt_resume_cb(void* /*ctx*/) {
+    s_pt_resume_called++;
+}
+
+static void test_picoterm_dual_host_usb_and_passthru() {
+    pico_board_set_sim_profile("picoterm_pico2_w");
+    pico_usb_host_sim_reset();
+    pico_usb_host_init();
+
+    /* NCM16 wrap/unwrap round-trip */
+    oyk_u8 eth_sample[60];
+    memset(eth_sample, 0x5AU, sizeof(eth_sample));
+    oyk_u8 ntb[128], unwrapped[128];
+    size_t nlen = pico_usb_ncm16_wrap(eth_sample, sizeof(eth_sample), 7U, ntb, sizeof(ntb));
+    assert(nlen == 28U + sizeof(eth_sample));
+    size_t ulen = pico_usb_ncm16_unwrap(ntb, nlen, unwrapped, sizeof(unwrapped));
+    assert(ulen == sizeof(eth_sample) && memcmp(eth_sample, unwrapped, sizeof(eth_sample)) == 0);
+
+    /* Simultaneous MicroUSB CDC-Serial (usb0 PPP, usb1 KISS no flow warning) + CDC-NCM + USB-A HID */
+    OykConfig* cfg = new OykConfig();
+    oyk_config_init_default(cfg);
+    oyk_parse_callsign("N0CALL-7", &cfg->callsign);
+    cfg->iface_count = 3;
+    memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
+    strcpy(cfg->ifaces[0].id, "usb0"); strcpy(cfg->ifaces[0].type, "usb-cdc-serial");
+    strcpy(cfg->ifaces[0].device, "usb0"); strcpy(cfg->ifaces[0].host, "10.44.0.1");
+    cfg->ifaces[0].port = 10093; cfg->ifaces[0].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+    memset(&cfg->ifaces[1], 0, sizeof(cfg->ifaces[1]));
+    strcpy(cfg->ifaces[1].id, "usb1"); strcpy(cfg->ifaces[1].type, "usb-cdc-serial");
+    strcpy(cfg->ifaces[1].device, "usb1");
+    cfg->ifaces[1].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+    memset(&cfg->ifaces[2], 0, sizeof(cfg->ifaces[2]));
+    strcpy(cfg->ifaces[2].id, "ucdc0"); strcpy(cfg->ifaces[2].type, "usb-cdc-net");
+    strcpy(cfg->ifaces[2].host, "10.44.0.2"); cfg->ifaces[2].port = 10093;
+
+    cfg->passthru.present = 1;
+    cfg->passthru.autostart = 1;
+    cfg->passthru.standalone = 1;
+    cfg->passthru.flow = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+    pico_usb_host_set_usba_enabled(1);
+    pico_usb_host_sim_set_usba_devices(1);
+    pico_usb_host_sim_attach_cdc_serial(0, 1);
+    pico_usb_host_sim_attach_cdc_serial(1, 1);
+    pico_usb_host_sim_attach_cdc_net(1, 1);
+    assert(pico_usb_host_usba_device_count() == 1);
+
+    OykPortableNode* node = new OykPortableNode();
+    PicoNetBridge* net = new PicoNetBridge();
+    char err[96];
+    assert(node->init(cfg, PicoNetBridge::tx_callback_trampoline, net, err, sizeof(err)) == 1);
+    net->init(node, NULL, 0);
+    assert(net->slot(2)->is_usb_cdc_net == 1 && net->slot(2)->active == 1);
+
+    /* PPP LCP ConfReq sent on usb0 */
+    oyk_u8 cdc_tx[128];
+    assert(pico_usb_host_sim_pop_cdc_tx(0, cdc_tx, sizeof(cdc_tx)) > 0U);
+
+    /* ARP request over NCM -> bridge replies over CDC-NCM */
+    oyk_u8 arp_req[42];
+    memset(arp_req, 0xFF, 6);
+    arp_req[6]=0x10; arp_req[7]=0x20; arp_req[8]=0x30; arp_req[9]=0x40; arp_req[10]=0x50; arp_req[11]=0x60;
+    arp_req[12]=0x08; arp_req[13]=0x06;
+    arp_req[14]=0x00; arp_req[15]=0x01; arp_req[16]=0x08; arp_req[17]=0x00;
+    arp_req[18]=6; arp_req[19]=4; arp_req[20]=0x00; arp_req[21]=0x01;
+    memcpy(arp_req + 22, arp_req + 6, 6);
+    arp_req[28]=10; arp_req[29]=44; arp_req[30]=0; arp_req[31]=1;
+    memset(arp_req + 32, 0, 6);
+    arp_req[38]=10; arp_req[39]=44; arp_req[40]=0; arp_req[41]=2;
+    size_t ntb_req_len = pico_usb_ncm16_wrap(arp_req, sizeof(arp_req), 1U, ntb, sizeof(ntb));
+    pico_usb_host_sim_feed_net_rx(ntb, ntb_req_len);
+    net->poll(200UL);
+    oyk_u8 ntb_rep[128], eth_rep[64];
+    size_t ntb_rep_len = pico_usb_host_sim_pop_net_tx(ntb_rep, sizeof(ntb_rep));
+    assert(ntb_rep_len > 28U);
+    assert(pico_usb_ncm16_unwrap(ntb_rep, ntb_rep_len, eth_rep, sizeof(eth_rep)) == 42U);
+    assert(eth_rep[20] == 0x00 && eth_rep[21] == 0x02); /* ARP Reply */
+
+    /* VT100 Pass-Thru on picoTerm defaults to monochrome & deferred net resume */
+    PicoConsole* con = new PicoConsole();
+    PicoCapture* cap = new PicoCapture();
+    cap->len = 0; cap->buf[0] = '\0';
+    s_pt_resume_called = 0;
+    con->set_standalone_resume_cb(test_pt_resume_cb, NULL, 1);
+    con->init(node, net, pico_cap_tx, cap);
+    con->maybe_autostart_passthru();
+    assert(con->passthru_active() == 1);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "s"), 2);
+    assert(con->passthru().overlay() == OYK_PT_OVL_SETTINGS);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x01" "x"), 3);
+    assert(con->passthru_active() == 0 && s_pt_resume_called == 1);
+
+    delete cap;
+    delete con;
+    delete net;
+    delete node;
+    delete cfg;
+    pico_usb_host_sim_reset();
+    pico_board_set_sim_profile("pico2_w");
+    printf("[PASS] test_picoterm_dual_host_usb_and_passthru\n");
+}
+
+static void write_json_utf8_char(FILE* f, unsigned int cp) {
+    if (cp < 0x20U || cp == 0x7FU) cp = ' ';
+    if (cp == '"') fputs("\\\"", f);
+    else if (cp == '\\') fputs("\\\\", f);
+    else if (cp < 0x80U) fputc(static_cast<int>(cp), f);
+    else if (cp < 0x800U) {
+        fputc(static_cast<int>(0xC0U | (cp >> 6)), f);
+        fputc(static_cast<int>(0x80U | (cp & 0x3FU)), f);
+    } else {
+        fputc(static_cast<int>(0xE0U | (cp >> 12)), f);
+        fputc(static_cast<int>(0x80U | ((cp >> 6) & 0x3FU)), f);
+        fputc(static_cast<int>(0x80U | (cp & 0x3FU)), f);
+    }
+}
+
+static void picoterm_save_capture(const char* name, PicoConsole* con, PicoTermConsole* pt) {
+    con->render();
+    pt->flush();
+    const char* dir = getenv("OYK_UI_CAPTURE_DIR");
+    if (!dir || !dir[0]) return;
+    char path[512];
+    sprintf(path, "%s/picoterm_%s.bmp", dir, name);
+    assert(pt->vga()->save_bmp(path) == 1);
+
+    sprintf(path, "%s/picoterm_%s.meta.json", dir, name);
+    FILE* f = fopen(path, "wb");
+    assert(f != NULL);
+    fputs("{\"lines\":[\n", f);
+    for (int r = 0; r < 25; ++r) {
+        fputs("  \"", f);
+        for (int c = 0; c < 80; ++c) {
+            write_json_utf8_char(f, oyk_vt100_cell_at(pt->vt(), r, c)->glyph);
+        }
+        fputs(r + 1 < 25 ? "\",\n" : "\"\n", f);
+    }
+    fputs("]}\n", f);
+    fclose(f);
+}
+
+static void test_picoterm_ui_flows_and_captures() {
+    pico_board_set_sim_profile("picoterm_pico2_w");
+    pico_psram_set_sim_available(0, 0UL, NULL);
+    pico_fs_init(1, 0);
+
+    OykConfig* cfg = new OykConfig();
+    oyk_config_init_default(cfg);
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    strcpy(cfg->source_path, "node.cfg");
+    strcpy(cfg->bbs_files_path, OYK_FIXTURE_FILES_DIR);
+    cfg->iface_count = 3;
+    memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
+    strcpy(cfg->ifaces[0].id, "axudp0"); strcpy(cfg->ifaces[0].type, "axudp");
+    strcpy(cfg->ifaces[0].host, "0.0.0.0"); cfg->ifaces[0].port = 10093;
+    memset(&cfg->ifaces[1], 0, sizeof(cfg->ifaces[1]));
+    strcpy(cfg->ifaces[1].id, "ppp0"); strcpy(cfg->ifaces[1].type, "ppp");
+    strcpy(cfg->ifaces[1].device, "ser0"); strcpy(cfg->ifaces[1].host, "10.44.0.1");
+    cfg->ifaces[1].port = 10093; cfg->ifaces[1].baud = 115200UL;
+    cfg->ifaces[1].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+    memset(&cfg->ifaces[2], 0, sizeof(cfg->ifaces[2]));
+    strcpy(cfg->ifaces[2].id, "bt0"); strcpy(cfg->ifaces[2].type, "kiss-bt");
+
+    cfg->peer_count = 1;
+    strcpy(cfg->peers[0].id, "remote0");
+    strcpy(cfg->peers[0].callsign, OYK_FIXTURE_REMOTE_NODE);
+    strcpy(cfg->peers[0].description, "Remote Packet Node");
+    strcpy(cfg->peers[0].interface_id, "axudp0");
+    strcpy(cfg->peers[0].host, "12.34.56.78");
+    cfg->peers[0].port = 10093;
+    cfg->peers[0].allow_inbound = 1;
+    cfg->peers[0].allow_outbound = 1;
+
+    OykPortableNode* node = new OykPortableNode();
+    PicoNetBridge* net = new PicoNetBridge();
+    char err[96];
+    assert(node->init(cfg, PicoNetBridge::tx_callback_trampoline, net, err, sizeof(err)) == 1);
+    net->init(node, NULL, 1);
+
+    PicoConsole* con = new PicoConsole();
+    PicoTermConsole* pt = new PicoTermConsole();
+    con->init(node, net, PicoTermConsole::tx_trampoline, pt);
+    pt->input()->sim_set_probe_presence(1, 0, 0);
+    pt->init(con);
+    node->set_local_event_callback(pico_ui_local_cb, con);
+    con->tick(500UL);
+    pt->connect_and_probe();
+    assert(con->term_rows() == 25 && con->term_cols() == 80);
+
+    OykFrame sabm;
+    memset(&sabm, 0, sizeof(sabm));
+    sabm.dst = cfg->callsign;
+    assert(oyk_parse_callsign(OYK_FIXTURE_REMOTE_TERM, &sabm.src) == 1);
+    sabm.is_command = 1;
+    sabm.control = 0x3FU;
+    node->on_rx_frame(0, &sabm, 0x0A000005UL, 10093U, 0);
+
+    /* 1. Main Console */
+    picoterm_save_capture("main", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("sbfht?u"), 7);
+    assert(con->view_mode() == PICO_VIEW_CONSOLE);
+
+    /* 2. Menu */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e"), 1);
+    picoterm_save_capture("menu", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
+
+    /* 3-5. Bans / Kick / Ban */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "b"), 2);
+    picoterm_save_capture("bans", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("k\033[B"), 4);
+    picoterm_save_capture("kick", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("b"), 1);
+    picoterm_save_capture("ban", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("R3MOTE-9\r\x1b"), 10);
+    con->tick(700UL);
+
+    /* 6-17. Settings (7 tabs without Printer), Add Interface 1..4, Edit Iface, Peers, Edit Peer */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "s"), 2);
+    /* Verify monochrome [X] close box on modal and modal preemption of Ctrl+N */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e"), 1);
+    assert(con->view_mode() == PICO_VIEW_SETTINGS && con->settings_tab() == 0);
+    picoterm_save_capture("settings", con, pt);
+    int found_mono_x = 0;
+    for (int r = 0; r < 25; ++r) {
+        char vrow[81];
+        for (int c = 0; c < 80; ++c) {
+            oyk_u16 g = oyk_vt100_cell_at(pt->vt(), r, c)->glyph;
+            vrow[c] = (g >= 0x20U && g < 0x80U) ? static_cast<char>(g) : ' ';
+        }
+        vrow[80] = '\0';
+        if (strstr(vrow, "[X]") != NULL) found_mono_x = 1;
+    }
+    assert(found_mono_x == 1);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("2"), 1);
+    picoterm_save_capture("settings_bbs", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("3"), 1);
+    picoterm_save_capture("settings_chat", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("4"), 1);
+    picoterm_save_capture("settings_ifaces", con, pt);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("n"), 1);
+    picoterm_save_capture("add_iface_1", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("1\r"), 2);
+    picoterm_save_capture("add_iface_2", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
+    picoterm_save_capture("add_iface_3", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\r"), 1);
+    picoterm_save_capture("add_iface_4", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->tick(900UL);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
+    picoterm_save_capture("edit_iface", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->tick(1100UL);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("5"), 1);
+    picoterm_save_capture("peers", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("e"), 1);
+    picoterm_save_capture("edit_peer", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->tick(1300UL);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("6"), 1);
+    picoterm_save_capture("settings_rig", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("7"), 1);
+    assert(con->settings_tab() == 6);
+    picoterm_save_capture("settings_theme", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    con->tick(1500UL);
+
+    /* 18-19. Local Terminal + Hotkey Help */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "b"), 3);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("?\r"), 2);
+    picoterm_save_capture("terminal", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
+    picoterm_save_capture("terminal_help", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+    con->tick(1900UL);
+
+    /* 20-22. Dual-pane File Manager + YAPP Upload/Download */
+    {
+        char orig_cwd[256];
+        orig_cwd[0] = '\0';
+        const char* cap_dir = getenv("OYK_UI_CAPTURE_DIR");
+        char abs_cap[512];
+        abs_cap[0] = '\0';
+#ifndef _WIN32
+        if (getcwd(orig_cwd, sizeof(orig_cwd)) == NULL) orig_cwd[0] = '\0';
+        if (cap_dir && cap_dir[0] && cap_dir[0] != '/' && orig_cwd[0]) {
+            snprintf(abs_cap, sizeof(abs_cap), "%s/%s", orig_cwd, cap_dir);
+            setenv("OYK_UI_CAPTURE_DIR", abs_cap, 1);
+        }
+        mkdir("/tmp/oyk_pico_fm", 0755);
+        mkdir("/tmp/oyk_pico_fm/incoming", 0755);
+        mkdir("/tmp/oyk_pico_fm/incoming/" OYK_FIXTURE_INC_SUBDIR, 0755);
+        mkdir("/tmp/oyk_pico_fm/files", 0755);
+        mkdir("/tmp/oyk_pico_fm/files/bulletins", 0755);
+        assert(chdir("/tmp/oyk_pico_fm") == 0);
+#endif
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "f"), 2);
+        picoterm_save_capture("files", con, pt);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+        con->tick(2100UL);
+
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\t\x01" "s"), 3);
+        picoterm_save_capture("yapp_upload", con, pt);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\r\033[B\r"), 5);
+        picoterm_save_capture("yapp_download", con, pt);
+        con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+        con->tick(2300UL);
+#ifndef _WIN32
+        if (orig_cwd[0]) assert(chdir(orig_cwd) == 0);
+        if (abs_cap[0]) setenv("OYK_UI_CAPTURE_DIR", cap_dir, 1);
+#endif
+    }
+
+    /* 23-25. About + Exit */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    picoterm_save_capture("about", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e" "u"), 2);
+    picoterm_save_capture("exit", con, pt);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+
+    delete pt;
+    delete con;
+    delete net;
+    delete node;
+    delete cfg;
+    pico_board_set_sim_profile("pico2_w");
+    printf("[PASS] test_picoterm_ui_flows_and_captures\n");
+}
+
 int main() {
     test_all_board_profiles_and_mac();
     test_psram_detection_and_sram_fallback();
@@ -933,6 +1512,10 @@ int main() {
     test_pico_ui_flows_and_captures();
     test_picocalc_profiles_kbd_battery_audio_and_fonts();
     test_picocalc_ui_flows_and_captures();
+    test_picoterm_serial_xonxoff_and_ppp_accm();
+    test_picoterm_vga_and_input_subsystems();
+    test_picoterm_dual_host_usb_and_passthru();
+    test_picoterm_ui_flows_and_captures();
     printf("All Pico (RP2040 / RP2350) host tests passed!\n");
     return 0;
 }

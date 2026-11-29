@@ -2627,8 +2627,83 @@ static void test_dos_keymap_discipline() {
     printf("[PASS] test_dos_keymap_discipline\n");
 }
 
+static void test_portable_passthru_and_serial_flow() {
+    const char* path = "tptflow.cfg";
+    FILE* f = fopen(path, "wb");
+    assert(f != NULL);
+    fputs("[node]\ncallsign = KR4OYK-7\n\n"
+          "[passthru]\n"
+          "autostart = true\n"
+          "standalone = true\n"
+          "port = ser1\n"
+          "baud = 57600\n"
+          "flow = xonxoff\n"
+          "echo = true\n"
+          "eol = LF\n\n"
+          "[interface kiss0]\n"
+          "type = kiss-serial\n"
+          "device = ser0\n"
+          "baud = 9600\n"
+          "flow = xonxoff\n\n"
+          "[interface kiss1]\n"
+          "type = kiss-serial\n"
+          "device = ser1\n"
+          "baud = 19200\n"
+          "flow = none\n",
+          f);
+    fclose(f);
+
+    OykConfig cfg;
+    oyk_config_init_default(&cfg);
+    char err[96];
+    assert(oyk_config_load(path, &cfg, err, sizeof(err)) == 1);
+    assert(cfg.passthru.present == 1);
+    assert(cfg.passthru.autostart == 1);
+    assert(cfg.passthru.standalone == 1);
+    assert(strcmp(cfg.passthru.port, "ser1") == 0);
+    assert(cfg.passthru.baud == 57600UL);
+    assert(cfg.passthru.flow == OYK_FLOW_XONXOFF);
+    assert(cfg.passthru.echo == 1);
+    assert(cfg.passthru.eol == OYK_EOL_LF);
+    assert(cfg.iface_count == 2);
+    assert(cfg.ifaces[0].flow_control == OYK_FLOW_XONXOFF);
+    assert(cfg.ifaces[1].flow_control == OYK_FLOW_NONE);
+
+    const char* saved_path = "tptflw2.cfg";
+    strcpy(cfg.source_path, saved_path);
+    assert(oyk_config_save(&cfg, saved_path) == 1);
+
+    /* Reload and check serialized keys don't carry legacy passthru_ prefixes */
+    FILE* sf = fopen(saved_path, "rb");
+    assert(sf != NULL);
+    char buf[2048];
+    size_t nr = fread(buf, 1, sizeof(buf) - 1, sf);
+    fclose(sf);
+    buf[nr] = '\0';
+    assert(strstr(buf, "[passthru]") != NULL);
+    assert(strstr(buf, "autostart = true") != NULL);
+    assert(strstr(buf, "passthru_autostart") == NULL);
+    assert(strstr(buf, "flow = xonxoff") != NULL);
+    assert(strstr(buf, "flow = none") != NULL);
+
+    OykConfig cfg2;
+    oyk_config_init_default(&cfg2);
+    assert(oyk_config_load(saved_path, &cfg2, err, sizeof(err)) == 1);
+    assert(cfg2.passthru.present == 1);
+    assert(cfg2.passthru.autostart == 1 && cfg2.passthru.standalone == 1);
+    assert(strcmp(cfg2.passthru.port, "ser1") == 0 && cfg2.passthru.baud == 57600UL);
+    assert(cfg2.passthru.flow == OYK_FLOW_XONXOFF && cfg2.passthru.echo == 1 && cfg2.passthru.eol == OYK_EOL_LF);
+    assert(cfg2.ifaces[0].flow_control == OYK_FLOW_XONXOFF);
+    assert(cfg2.ifaces[1].flow_control == OYK_FLOW_NONE);
+
+    remove(path);
+    remove(saved_path);
+    printf("[PASS] test_portable_passthru_and_serial_flow\n");
+}
+
 int oyk_run_portable_tests() {
     test_dos_keymap_discipline();
+    test_portable_passthru_and_serial_flow();
     test_portable_eol_and_config();
     test_portable_ax25_kiss_and_bans();
     test_portable_yapp_and_local_terminal();

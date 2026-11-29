@@ -37,6 +37,9 @@ public:
     bool send_frame(const ax25::Frame& frame,
                     const std::string& target_endpoint = "") override;
 
+    const std::string& flow_control() const { return flow_; }
+    std::string flow_warning() const;
+
     RadioInterfaceStats stats() const override;
 
 private:
@@ -49,6 +52,7 @@ private:
     std::string description_;
     std::string device_;
     int baud_ = 9600;
+    std::string flow_ = "hardware";
     uint8_t kiss_port_ = 0;
 
     std::optional<uint8_t> txdelay_;

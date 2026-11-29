@@ -5,10 +5,14 @@ cmake_minimum_required(VERSION 3.16)
 
 # Target board selection:
 #   pico_w | pico2_w | waveshare_core2350b | pimoroni_pga2350 |
-#   picocalc_pico2_w | picocalc_pico_w | picocalc_pico2 | picocalc_pico
+#   picocalc_pico2_w | picocalc_pico_w | picocalc_pico2 | picocalc_pico |
+#   picoterm_pico2_w | picoterm_pico_w | picoterm_pico2 | picoterm_pico
 set(PICO_BOARD "pico2_w" CACHE STRING "Raspberry Pi Pico board target")
-set(OYK_PICO_BOARD_NAME "${PICO_BOARD}")
+if(NOT DEFINED OYK_PICO_BOARD_NAME OR OYK_PICO_BOARD_NAME STREQUAL "")
+    set(OYK_PICO_BOARD_NAME "${PICO_BOARD}" CACHE STRING "OYK Pico board profile")
+endif()
 set(OYK_PICO_IS_PICOCALC 0)
+set(OYK_PICO_IS_PICOTERM 0)
 set(OYK_PICO_IS_RP2040 0)
 set(OYK_PICO_VT_256COLOR 1)
 if(OYK_PICO_BOARD_NAME STREQUAL "picocalc_pico2_w")
@@ -25,6 +29,24 @@ elseif(OYK_PICO_BOARD_NAME STREQUAL "picocalc_pico2")
 elseif(OYK_PICO_BOARD_NAME STREQUAL "picocalc_pico")
     set(PICO_BOARD "pico")
     set(OYK_PICO_IS_PICOCALC 1)
+    set(OYK_PICO_IS_RP2040 1)
+    set(OYK_PICO_VT_256COLOR 0)
+elseif(OYK_PICO_BOARD_NAME STREQUAL "picoterm_pico2_w")
+    set(PICO_BOARD "pico2_w")
+    set(OYK_PICO_IS_PICOTERM 1)
+    set(OYK_PICO_VT_256COLOR 0)
+elseif(OYK_PICO_BOARD_NAME STREQUAL "picoterm_pico_w")
+    set(PICO_BOARD "pico_w")
+    set(OYK_PICO_IS_PICOTERM 1)
+    set(OYK_PICO_IS_RP2040 1)
+    set(OYK_PICO_VT_256COLOR 0)
+elseif(OYK_PICO_BOARD_NAME STREQUAL "picoterm_pico2")
+    set(PICO_BOARD "pico2")
+    set(OYK_PICO_IS_PICOTERM 1)
+    set(OYK_PICO_VT_256COLOR 0)
+elseif(OYK_PICO_BOARD_NAME STREQUAL "picoterm_pico")
+    set(PICO_BOARD "pico")
+    set(OYK_PICO_IS_PICOTERM 1)
     set(OYK_PICO_IS_RP2040 1)
     set(OYK_PICO_VT_256COLOR 0)
 elseif(OYK_PICO_BOARD_NAME STREQUAL "pico_w")
@@ -106,6 +128,7 @@ set(_oyk_pico_sources
     pico_psram.cpp
     pico_fs.cpp
     pico_radio.cpp
+    pico_usb_host.cpp
     pico_net_bridge.cpp
     pico_console.cpp
     "${OYK_ROOT}/ports/compat/oyk_portable.cpp"
@@ -116,6 +139,7 @@ set(_oyk_pico_sources
     "${OYK_ROOT}/ports/compat/oyk_term.cpp"
     "${OYK_ROOT}/ports/compat/oyk_gui.cpp"
     "${OYK_ROOT}/ports/compat/oyk_vt_console.cpp"
+    "${OYK_ROOT}/ports/compat/oyk_vt_passthru.cpp"
     "${OYK_ROOT}/ports/tinytmux/oyk_tinytmux/oyk_ppp.cpp"
 )
 if(OYK_PICO_IS_PICOCALC)
@@ -130,10 +154,28 @@ if(OYK_PICO_IS_PICOCALC)
         "${OYK_ROOT}/third_party/oyk-vt100/src/vt_font_6x10.c"
         "${OYK_ROOT}/third_party/oyk-vt100/src/oyk_vt_fb.c"
     )
+elseif(OYK_PICO_IS_PICOTERM)
+    list(APPEND _oyk_pico_sources
+        pico_picoterm_font_8x19.cpp
+        pico_picoterm_vga.cpp
+        pico_picoterm_input.cpp
+        pico_picoterm_console.cpp
+        pico_usba_ll.c
+        "${OYK_ROOT}/third_party/oyk-vt100/src/oyk_vt100.c"
+        "${OYK_ROOT}/third_party/oyk-vt100/src/oyk_vt_font.c"
+        "${OYK_ROOT}/third_party/oyk-vt100/src/vt_font_4x8.c"
+        "${OYK_ROOT}/third_party/oyk-vt100/src/vt_font_6x10.c"
+        "${OYK_ROOT}/third_party/oyk-vt100/src/oyk_vt_fb.c"
+    )
 endif()
 
 add_executable(${TARGET_NAME} ${_oyk_pico_sources})
 
+if(OYK_PICO_IS_PICOTERM)
+    target_include_directories(${TARGET_NAME} BEFORE PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/picoterm_tusb"
+    )
+endif()
 target_include_directories(${TARGET_NAME} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${OYK_ROOT}/ports/compat"
@@ -141,17 +183,23 @@ target_include_directories(${TARGET_NAME} PRIVATE
     "${OYK_ROOT}/third_party/oyk-vt100/include"
 )
 
+set(_oyk_vt_max_rows 40)
+if(OYK_PICO_IS_PICOTERM)
+    set(_oyk_vt_max_rows 25)
+endif()
+
 target_compile_definitions(${TARGET_NAME} PRIVATE
     PICO_ON_DEVICE=1
     PICO_STACK_SIZE=0x1000
     OYK_PICO_BOARD_ID="${OYK_PICO_BOARD_NAME}"
     OYK_PICO_IS_PICOCALC=${OYK_PICO_IS_PICOCALC}
+    OYK_PICO_IS_PICOTERM=${OYK_PICO_IS_PICOTERM}
     OYK_VT_ENABLE_256COLOR=${OYK_PICO_VT_256COLOR}
     OYK_VT_ENABLE_TRUECOLOR=0
     OYK_VT_MAX_COLS=80
-    OYK_VT_MAX_ROWS=40
+    OYK_VT_MAX_ROWS=${_oyk_vt_max_rows}
 )
-if(OYK_PICO_IS_PICOCALC)
+if(OYK_PICO_IS_PICOCALC OR OYK_PICO_IS_PICOTERM)
     target_compile_definitions(${TARGET_NAME} PRIVATE OYK_ENABLE_PRINTER=0)
 endif()
 
@@ -201,6 +249,18 @@ if(OYK_PICO_IS_PICOCALC)
         hardware_i2c
         hardware_pwm
     )
+elseif(OYK_PICO_IS_PICOTERM)
+    add_subdirectory("${OYK_ROOT}/third_party/Pico-PIO-USB" pico_pio_usb)
+    pico_generate_pio_header(${TARGET_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/pico_picoterm_vga.pio")
+    target_link_libraries(${TARGET_NAME} PRIVATE
+        tinyusb_host
+        pico_pio_usb
+        hardware_pio
+        hardware_dma
+        hardware_pwm
+        hardware_clocks
+        pico_multicore
+    )
 endif()
 
 # Compact static session/BBS buffer bounds so 264KB RP2040 fits comfortably with CYW43 + BTstack + VT100
@@ -211,6 +271,10 @@ if(OYK_PICO_IS_RP2040)
     )
 endif()
 
-pico_enable_stdio_usb(${TARGET_NAME} 1)
+if(OYK_PICO_IS_PICOTERM)
+    pico_enable_stdio_usb(${TARGET_NAME} 0)
+else()
+    pico_enable_stdio_usb(${TARGET_NAME} 1)
+endif()
 pico_enable_stdio_uart(${TARGET_NAME} 0)
 pico_add_extra_outputs(${TARGET_NAME})

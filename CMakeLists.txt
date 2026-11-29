@@ -750,12 +750,17 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/pico/pico_psram.cpp
         ports/pico/pico_fs.cpp
         ports/pico/pico_radio.cpp
+        ports/pico/pico_usb_host.cpp
         ports/pico/pico_net_bridge.cpp
         ports/pico/pico_console.cpp
         ports/pico/pico_picocalc_lcd.cpp
         ports/pico/pico_picocalc_kbd.cpp
         ports/pico/pico_picocalc_audio.cpp
         ports/pico/pico_picocalc_console.cpp
+        ports/pico/pico_picoterm_font_8x19.cpp
+        ports/pico/pico_picoterm_vga.cpp
+        ports/pico/pico_picoterm_input.cpp
+        ports/pico/pico_picoterm_console.cpp
         third_party/oyk-vt100/src/oyk_vt100.c
         third_party/oyk-vt100/src/oyk_vt_font.c
         third_party/oyk-vt100/src/vt_font_4x8.c
@@ -770,6 +775,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
         ports/compat/oyk_vt_console.cpp
+        ports/compat/oyk_vt_passthru.cpp
     )
     target_include_directories(oyk_pico_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat
@@ -847,12 +853,17 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/pico/pico_psram.cpp
         ports/pico/pico_fs.cpp
         ports/pico/pico_radio.cpp
+        ports/pico/pico_usb_host.cpp
         ports/pico/pico_net_bridge.cpp
         ports/pico/pico_console.cpp
         ports/pico/pico_picocalc_lcd.cpp
         ports/pico/pico_picocalc_kbd.cpp
         ports/pico/pico_picocalc_audio.cpp
         ports/pico/pico_picocalc_console.cpp
+        ports/pico/pico_picoterm_font_8x19.cpp
+        ports/pico/pico_picoterm_vga.cpp
+        ports/pico/pico_picoterm_input.cpp
+        ports/pico/pico_picoterm_console.cpp
         third_party/oyk-vt100/src/oyk_vt100.c
         third_party/oyk-vt100/src/oyk_vt_font.c
         third_party/oyk-vt100/src/vt_font_4x8.c
@@ -867,6 +878,7 @@ if(BUILD_TESTS AND NOT WIN32)
         ports/compat/oyk_term.cpp
         ports/compat/oyk_gui.cpp
         ports/compat/oyk_vt_console.cpp
+        ports/compat/oyk_vt_passthru.cpp
     )
     target_include_directories(oyk_lyra_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/ports/compat

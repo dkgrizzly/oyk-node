@@ -137,13 +137,169 @@ static void lyra_ops_reboot_commit(void* /*ctx*/, int poweroff_req) {
     else lyra_board_reboot();
 }
 
-LyraConsole::LyraConsole() : bridge_(NULL) {
+static void lyra_ops_enter_passthru(void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    if (self) self->enter_passthru();
+}
+
+static size_t lyra_pt_tx_display(const char* data, size_t len, void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    return self ? self->pt_write_display(data, len) : 0U;
+}
+
+static int lyra_pt_open_serial(const char* port, oyk_u32 baud, oyk_u8 flow, void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    return self ? self->pt_open_serial(port, baud, flow) : 0;
+}
+
+static void lyra_pt_close_serial(void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    if (self) self->pt_close_serial();
+}
+
+static size_t lyra_pt_write_serial(const oyk_u8* data, size_t len, void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    return self ? self->pt_write_serial(data, len) : 0U;
+}
+
+static size_t lyra_pt_read_serial(oyk_u8* out, size_t cap, void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    return self ? self->pt_read_serial(out, cap) : 0U;
+}
+
+static int lyra_pt_save_config(const OykPassThruConfig* pt, void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    return self ? self->pt_save_config(pt) : 0;
+}
+
+static void lyra_pt_exit_to_node(void* ctx) {
+    LyraConsole* self = static_cast<LyraConsole*>(ctx);
+    if (self) self->pt_exit_to_node();
+}
+
+LyraConsole::LyraConsole()
+    : node_(NULL),
+      bridge_(NULL),
+      tx_fn_(NULL),
+      tx_ctx_(NULL),
+      passthru_uart_port_(-1),
+      resume_cb_(NULL),
+      resume_ctx_(NULL),
+      standalone_deferred_(0) {
     memset(&ops_, 0, sizeof(ops_));
+}
+
+void LyraConsole::set_standalone_resume_cb(void (*cb)(void*), void* ctx, int deferred) {
+    resume_cb_ = cb;
+    resume_ctx_ = ctx;
+    standalone_deferred_ = deferred ? 1 : 0;
+}
+
+size_t LyraConsole::pt_write_display(const char* data, size_t len) {
+    if (!tx_fn_ || !data || len == 0) return 0U;
+    return tx_fn_(data, len, tx_ctx_);
+}
+
+int LyraConsole::pt_open_serial(const char* port, oyk_u32 baud, oyk_u8 flow) {
+    int u_idx = (port && (strcmp(port, "ser1") == 0 || strcmp(port, "uart2") == 0)) ? 1 : 0;
+    if (!lyra_uart_info(u_idx)) {
+        passthru_uart_port_ = -1;
+        return 0;
+    }
+    LyraUartConfig ucfg;
+    ucfg.baudrate = baud ? baud : 9600UL;
+    ucfg.cts_rts = (flow == OYK_FLOW_HARDWARE) ? 1U : 0U;
+    ucfg.role = LYRA_ROLE_KISS_TNC;
+    if (!lyra_uart_init(u_idx, &ucfg)) {
+        passthru_uart_port_ = -1;
+        return 0;
+    }
+    passthru_uart_port_ = u_idx;
+    return 1;
+}
+
+void LyraConsole::pt_close_serial() {
+    passthru_uart_port_ = -1;
+}
+
+size_t LyraConsole::pt_write_serial(const oyk_u8* data, size_t len) {
+    if (passthru_uart_port_ < 0 || !data || len == 0) return 0U;
+    return lyra_uart_write(passthru_uart_port_, data, len);
+}
+
+size_t LyraConsole::pt_read_serial(oyk_u8* out, size_t cap) {
+    if (passthru_uart_port_ < 0 || !out || cap == 0) return 0U;
+    return lyra_uart_read(passthru_uart_port_, out, cap);
+}
+
+int LyraConsole::pt_save_config(const OykPassThruConfig* pt) {
+    if (!node_ || !pt) return 0;
+    OykConfig copy = node_->config();
+    copy.passthru = *pt;
+    copy.passthru.present = 1;
+    OykConfigApplyResult res;
+    return node_->apply_config(&copy, 1, &res);
+}
+
+void LyraConsole::pt_exit_to_node() {
+    passthru_uart_port_ = -1;
+    if (standalone_deferred_ && resume_cb_) {
+        standalone_deferred_ = 0;
+        resume_cb_(resume_ctx_);
+    } else if (bridge_) {
+        bridge_->reconfig();
+    }
+    vt_.render();
+}
+
+void LyraConsole::enter_passthru() {
+    if (!ops_.has_passthru) return;
+    const LyraBoardProfile* prof = lyra_board_current_profile();
+    OykPassThruConfig ptcfg;
+    if (node_) ptcfg = node_->config().passthru;
+    else memset(&ptcfg, 0, sizeof(ptcfg));
+    OykVtPassThruHooks h;
+    memset(&h, 0, sizeof(h));
+    h.tx_display = lyra_pt_tx_display;
+    h.open_serial = lyra_pt_open_serial;
+    h.close_serial = lyra_pt_close_serial;
+    h.write_serial = lyra_pt_write_serial;
+    h.read_serial = lyra_pt_read_serial;
+    h.save_config = lyra_pt_save_config;
+    h.on_exit_to_node = lyra_pt_exit_to_node;
+    h.has_ser1 = (prof && prof->uart_count > 1U) ? 1 : 0;
+    h.default_monochrome = 0;
+    passthru_.init(&ptcfg, &h, this);
+    passthru_.enter(vt_.term_rows(), vt_.term_cols());
+}
+
+void LyraConsole::maybe_autostart_passthru() {
+    if (ops_.has_passthru && node_ && node_->config().passthru.autostart && !passthru_.active()) {
+        enter_passthru();
+    }
+}
+
+void LyraConsole::feed_input(const oyk_u8* data, size_t len) {
+    if (passthru_.active()) passthru_.feed_input(data, len);
+    else vt_.feed_input(data, len);
+}
+
+void LyraConsole::tick(oyk_u32 now_ms) {
+    if (passthru_.active()) passthru_.poll();
+    else vt_.tick(now_ms);
+}
+
+void LyraConsole::render() {
+    if (!passthru_.active()) vt_.render();
 }
 
 void LyraConsole::init(OykPortableNode* node, LyraNetBridge* bridge,
                        LyraConsoleTxFn tx_fn, void* tx_ctx) {
+    node_ = node;
     bridge_ = bridge;
+    tx_fn_ = tx_fn;
+    tx_ctx_ = tx_ctx;
+    passthru_uart_port_ = -1;
     const LyraBoardProfile* prof = lyra_board_current_profile();
     int pcalc = (prof && prof->has_picocalc_hw) ? 1 : 0;
 
@@ -160,6 +316,7 @@ void LyraConsole::init(OykPortableNode* node, LyraNetBridge* bridge,
     ops_.has_lora_view = 0;
     ops_.has_storage_view = 1;
     ops_.has_reboot_view = 1;
+    ops_.has_passthru = pcalc ? 1 : 0;
     ops_.banner_prefix = OYK_PRODUCT_NAME;
     ops_.lterm_init_banner = "*** " OYK_PRODUCT_NAME " Local Terminal (Ctrl+A Z:Help  Ctrl+A B:BBS  Ctrl+A T:Chat)";
     ops_.about_std_line = OYK_ABOUT_STD_CPP98;
@@ -192,6 +349,7 @@ void LyraConsole::init(OykPortableNode* node, LyraNetBridge* bridge,
     ops_.menu_hw_label = " [P] Hardware & SMP Diag...       ";
     ops_.menu_storage_label = " [G] Storage Manager...           ";
     ops_.menu_reboot_label = " [U] Reboot / Power Off...        ";
+    ops_.menu_passthru_label = " [V] VT100 Pass-Thru...           ";
 
     ops_.reboot_modal_title = "Reboot / Power Off System";
     ops_.reboot_btn_label = "Reboot";
@@ -208,6 +366,7 @@ void LyraConsole::init(OykPortableNode* node, LyraNetBridge* bridge,
     ops_.do_format_storage = lyra_ops_do_format;
     ops_.get_reboot_extra_lines = lyra_ops_reboot_extra;
     ops_.on_reboot_commit = lyra_ops_reboot_commit;
+    ops_.on_enter_passthru = lyra_ops_enter_passthru;
 
     vt_.set_ops(&ops_);
     vt_.init(node, tx_fn, tx_ctx);

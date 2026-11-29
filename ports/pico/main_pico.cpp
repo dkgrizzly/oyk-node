@@ -26,14 +26,27 @@ static void print_picocalc_status(const PicoCalcConsole& pcalc, const PicoConsol
            static_cast<unsigned long>(node.uptime_seconds()));
     stdio_flush();
 }
+#elif defined(OYK_PICO_IS_PICOTERM) && OYK_PICO_IS_PICOTERM
+#include "pico_usb_host.hpp"
+#include "pico_picoterm_console.hpp"
 #endif
 
 static OykPortableNode* g_node = NULL;
 static PicoNetBridge* g_net = NULL;
 static PicoConsole* g_console = NULL;
+static int g_net_deferred = 0;
 static bool g_usb_connected = false;
 static oyk_u32 g_last_blink_ms = 0;
 static int g_blink_state = 1;
+
+static void pico_resume_node_net(void* /*ctx*/) {
+    if (g_net && g_node && g_net_deferred) {
+        PicoRadioConfig rcfg;
+        pico_radio_default_config(&rcfg);
+        g_net->init(g_node, &rcfg, 1);
+        g_net_deferred = 0;
+    }
+}
 
 static size_t usb_cdc_console_tx(const char* data, size_t len, void* /*ctx*/) {
     if (!data || len == 0) return 0;
@@ -69,6 +82,62 @@ static void build_default_pico_config(OykConfig* cfg) {
     cfg->chat_ssid = 12;
     oyk_parse_callsign("OYKCHT", &cfg->chat_alias);
     strcpy(cfg->chat_topic, "Lobby");
+
+    if (prof->has_picoterm_hw) {
+        cfg->passthru.flow = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+        if (prof->radio_mode == PICO_RADIO_NONE) {
+            cfg->iface_count = 2;
+            memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
+            strcpy(cfg->ifaces[0].id, "ppp0");
+            strcpy(cfg->ifaces[0].type, "ppp");
+            strcpy(cfg->ifaces[0].description, "RadioFoundry PPP (ser0)");
+            strcpy(cfg->ifaces[0].device, "ser0");
+            strcpy(cfg->ifaces[0].host, "10.44.0.1");
+            cfg->ifaces[0].port = 10093;
+            cfg->ifaces[0].baud = 115200UL;
+            cfg->ifaces[0].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+            memset(&cfg->ifaces[1], 0, sizeof(cfg->ifaces[1]));
+            strcpy(cfg->ifaces[1].id, "kiss0");
+            strcpy(cfg->ifaces[1].type, "kiss-serial");
+            strcpy(cfg->ifaces[1].description, "VHF KISS TNC (ser1)");
+            strcpy(cfg->ifaces[1].device, "ser1");
+            cfg->ifaces[1].baud = 9600UL;
+            cfg->ifaces[1].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+        } else {
+            cfg->iface_count = 4;
+            memset(&cfg->ifaces[0], 0, sizeof(cfg->ifaces[0]));
+            strcpy(cfg->ifaces[0].id, "wifi0");
+            strcpy(cfg->ifaces[0].type, "axudp");
+            strcpy(cfg->ifaces[0].description, "CYW43 Wi-Fi AXUDP");
+            strcpy(cfg->ifaces[0].host, "0.0.0.0");
+            cfg->ifaces[0].port = 10093;
+
+            memset(&cfg->ifaces[1], 0, sizeof(cfg->ifaces[1]));
+            strcpy(cfg->ifaces[1].id, "ppp0");
+            strcpy(cfg->ifaces[1].type, "ppp");
+            strcpy(cfg->ifaces[1].description, "RadioFoundry PPP (ser0)");
+            strcpy(cfg->ifaces[1].device, "ser0");
+            strcpy(cfg->ifaces[1].host, "10.44.0.1");
+            cfg->ifaces[1].port = 10093;
+            cfg->ifaces[1].baud = 115200UL;
+            cfg->ifaces[1].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+            memset(&cfg->ifaces[2], 0, sizeof(cfg->ifaces[2]));
+            strcpy(cfg->ifaces[2].id, "kiss0");
+            strcpy(cfg->ifaces[2].type, "kiss-serial");
+            strcpy(cfg->ifaces[2].description, "VHF KISS TNC (ser1)");
+            strcpy(cfg->ifaces[2].device, "ser1");
+            cfg->ifaces[2].baud = 9600UL;
+            cfg->ifaces[2].flow_control = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+
+            memset(&cfg->ifaces[3], 0, sizeof(cfg->ifaces[3]));
+            strcpy(cfg->ifaces[3].id, "bt0");
+            strcpy(cfg->ifaces[3].type, "kiss-bt");
+            strcpy(cfg->ifaces[3].description, "CYW43 Bluetooth SPP/BLE KISS");
+        }
+        return;
+    }
 
     if (prof->has_picocalc_hw) {
         if (prof->radio_mode == PICO_RADIO_NONE) {
@@ -146,6 +215,9 @@ int main() {
     stdio_init_all();
     pico_board_init();
     pico_fs_init(1, 0);
+#if defined(OYK_PICO_IS_PICOTERM) && OYK_PICO_IS_PICOTERM
+    pico_usb_host_init();
+#endif
 
     static OykConfig s_cfg_storage;
     build_default_pico_config(&s_cfg_storage);
@@ -167,15 +239,23 @@ int main() {
     g_node->init(&s_cfg_storage, PicoNetBridge::tx_callback_trampoline, g_net, err, sizeof(err));
     g_node->set_local_event_callback(local_term_trampoline, NULL);
 
-    PicoRadioConfig rcfg;
-    pico_radio_default_config(&rcfg);
-    g_net->init(g_node, &rcfg, 1);
+    const int defer_net = (s_cfg_storage.passthru.autostart &&
+                           s_cfg_storage.passthru.standalone) ? 1 : 0;
+    g_net_deferred = defer_net;
+    if (!g_net_deferred) {
+        PicoRadioConfig rcfg;
+        pico_radio_default_config(&rcfg);
+        g_net->init(g_node, &rcfg, 1);
+    }
 
 #if defined(OYK_PICO_IS_PICOCALC) && OYK_PICO_IS_PICOCALC
     static PicoCalcConsole s_pcalc_storage;
+    g_console->set_standalone_resume_cb(pico_resume_node_net, NULL, g_net_deferred);
     g_console->init(g_node, g_net, PicoCalcConsole::tx_trampoline, &s_pcalc_storage);
     s_pcalc_storage.init(g_console);
     s_pcalc_storage.connect_and_probe();
+    g_console->maybe_autostart_passthru();
+    s_pcalc_storage.flush();
     print_picocalc_status(s_pcalc_storage, *g_console, *g_node);
 
     while (true) {
@@ -194,8 +274,12 @@ int main() {
         if (usb_rx_seen) {
             print_picocalc_status(s_pcalc_storage, *g_console, *g_node);
         }
-        g_net->poll(now);
-        g_node->tick();
+        if (!g_net_deferred && !g_console->passthru_active()) {
+            g_net->poll(now);
+            g_node->tick();
+        } else if (!g_net_deferred) {
+            g_node->tick();
+        }
         g_console->tick(now);
         s_pcalc_storage.poll_tick(now);
 
@@ -205,6 +289,33 @@ int main() {
             pico_board_set_status_led(g_blink_state);
         }
         sleep_ms(2);
+    }
+#elif defined(OYK_PICO_IS_PICOTERM) && OYK_PICO_IS_PICOTERM
+    static PicoTermConsole s_pterm_storage;
+    g_console->set_standalone_resume_cb(pico_resume_node_net, NULL, g_net_deferred);
+    g_console->init(g_node, g_net, PicoTermConsole::tx_trampoline, &s_pterm_storage);
+    s_pterm_storage.init(g_console);
+    s_pterm_storage.connect_and_probe();
+    g_console->maybe_autostart_passthru();
+    s_pterm_storage.flush();
+
+    while (true) {
+        const oyk_u32 now = pico_board_millis();
+        if (!g_net_deferred && !g_console->passthru_active()) {
+            g_net->poll(now);
+            g_node->tick();
+        } else if (!g_net_deferred) {
+            g_node->tick();
+        }
+        g_console->tick(now);
+        s_pterm_storage.poll_tick(now);
+
+        if ((now - g_last_blink_ms) >= 1000UL) {
+            g_last_blink_ms = now;
+            g_blink_state = !g_blink_state;
+            pico_board_set_status_led(g_blink_state);
+        }
+        sleep_ms(1);
     }
 #else
     g_console->init(g_node, g_net, usb_cdc_console_tx, NULL);

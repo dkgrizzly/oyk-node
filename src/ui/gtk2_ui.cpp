@@ -2491,6 +2491,7 @@ radio::RadioInterfaceConfig gtk_build_iface_config(
     bool allow_out,
     bool allow_same,
     const std::string& learn_pol,
+    const std::string& flow,
     const radio::RadioInterfaceConfig* prev) {
     radio::RadioInterfaceConfig ic;
     const std::string type_s = GTK_IFACE_DRIVERS[drv_idx].type;
@@ -2514,6 +2515,7 @@ radio::RadioInterfaceConfig gtk_build_iface_config(
     } else if (type_s == "kiss-serial") {
         ic.params["device"] = host.empty() ? "/dev/ttyUSB0" : host;
         ic.params["baud"] = port.empty() ? "9600" : port;
+        ic.params["flow"] = flow.empty() ? "hardware" : flow;
         ic.params["kiss_port"] = kport.empty() ? "0" : kport;
     } else if (type_s == "kiss-tcp") {
         ic.params["mode"] = mode;
@@ -2624,7 +2626,7 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), tbl1, nullptr);
 
     /* Page 2: Driver Settings */
-    GtkWidget* tbl2 = gtk_table_new(10, 2, FALSE);
+    GtkWidget* tbl2 = gtk_table_new(11, 2, FALSE);
     gtk_table_set_row_spacings(GTK_TABLE(tbl2), 6);
     gtk_table_set_col_spacings(GTK_TABLE(tbl2), 10);
     GtkWidget* l_mode = gtk_label_new("KISS-TCP Mode:");
@@ -2670,25 +2672,36 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
     gtk_table_attach(GTK_TABLE(tbl2), e_kport, 1, 2, 4, 5,
                      static_cast<GtkAttachOptions>(GTK_EXPAND | GTK_FILL), GTK_FILL, 0, 0);
 
+    GtkWidget* l_flow = gtk_label_new("Flow Control:");
+    gtk_misc_set_alignment(GTK_MISC(l_flow), 0.0f, 0.5f);
+    GtkWidget* cb_flow = gtk_combo_box_new_text();
+    for (const char* fl : {"hardware", "xonxoff", "none"}) {
+        gtk_combo_box_append_text(GTK_COMBO_BOX(cb_flow), fl);
+    }
+    gtk_combo_box_set_active(GTK_COMBO_BOX(cb_flow), 0);
+    gtk_table_attach(GTK_TABLE(tbl2), l_flow, 0, 1, 5, 6, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), cb_flow, 1, 2, 5, 6,
+                     static_cast<GtkAttachOptions>(GTK_EXPAND | GTK_FILL), GTK_FILL, 0, 0);
+
     GtkWidget* l_peer = gtk_label_new("Static Peer (opt):");
     gtk_misc_set_alignment(GTK_MISC(l_peer), 0.0f, 0.5f);
     GtkWidget* e_peer = gtk_entry_new();
     gtk_entry_set_activates_default(GTK_ENTRY(e_peer), TRUE);
-    gtk_table_attach(GTK_TABLE(tbl2), l_peer, 0, 1, 5, 6, GTK_FILL, GTK_FILL, 0, 0);
-    gtk_table_attach(GTK_TABLE(tbl2), e_peer, 1, 2, 5, 6,
+    gtk_table_attach(GTK_TABLE(tbl2), l_peer, 0, 1, 6, 7, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), e_peer, 1, 2, 6, 7,
                      static_cast<GtkAttachOptions>(GTK_EXPAND | GTK_FILL), GTK_FILL, 0, 0);
 
     GtkWidget* chk_in = gtk_check_button_new_with_label("Allow inbound connections");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_in), TRUE);
-    gtk_table_attach(GTK_TABLE(tbl2), chk_in, 0, 2, 6, 7, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), chk_in, 0, 2, 7, 8, GTK_FILL, GTK_FILL, 0, 0);
 
     GtkWidget* chk_out = gtk_check_button_new_with_label("Allow outbound connections");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_out), TRUE);
-    gtk_table_attach(GTK_TABLE(tbl2), chk_out, 0, 2, 7, 8, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), chk_out, 0, 2, 8, 9, GTK_FILL, GTK_FILL, 0, 0);
 
     GtkWidget* chk_same = gtk_check_button_new_with_label("Allow same-interface forwarding");
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_same), FALSE);
-    gtk_table_attach(GTK_TABLE(tbl2), chk_same, 0, 2, 8, 9, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), chk_same, 0, 2, 9, 10, GTK_FILL, GTK_FILL, 0, 0);
 
     GtkWidget* l_lpol = gtk_label_new("Learned Peer Policy:");
     gtk_misc_set_alignment(GTK_MISC(l_lpol), 0.0f, 0.5f);
@@ -2697,8 +2710,8 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
         gtk_combo_box_append_text(GTK_COMBO_BOX(cb_lpol), p);
     }
     gtk_combo_box_set_active(GTK_COMBO_BOX(cb_lpol), 0);
-    gtk_table_attach(GTK_TABLE(tbl2), l_lpol, 0, 1, 9, 10, GTK_FILL, GTK_FILL, 0, 0);
-    gtk_table_attach(GTK_TABLE(tbl2), cb_lpol, 1, 2, 9, 10,
+    gtk_table_attach(GTK_TABLE(tbl2), l_lpol, 0, 1, 10, 11, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl2), cb_lpol, 1, 2, 10, 11,
                      static_cast<GtkAttachOptions>(GTK_EXPAND | GTK_FILL), GTK_FILL, 0, 0);
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), tbl2, nullptr);
 
@@ -2787,6 +2800,8 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
             gtk_widget_set_visible(e_netmask, has_peer);
             gtk_widget_set_visible(l_kport, is_kser || is_ktcp);
             gtk_widget_set_visible(e_kport, is_kser || is_ktcp);
+            gtk_widget_set_visible(l_flow, is_kser);
+            gtk_widget_set_visible(cb_flow, is_kser);
             gtk_widget_set_visible(l_peer, has_peer);
             gtk_widget_set_visible(e_peer, has_peer);
             gtk_widget_set_visible(l_lpol, !is_tel);
@@ -2813,9 +2828,12 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
             std::string p_s = gtk_entry_get_text(GTK_ENTRY(e_port));
             std::string nm_s = gtk_entry_get_text(GTK_ENTRY(e_netmask));
             if (t == "kiss-serial") {
+                gchar* flr = gtk_combo_box_get_active_text(GTK_COMBO_BOX(cb_flow));
                 oss << "Serial Device: " << h_s << "\n"
                     << "Baud Rate:     " << p_s << "\n"
+                    << "Flow Control:  " << (flr ? flr : "hardware") << "\n"
                     << "KISS Port:     " << gtk_entry_get_text(GTK_ENTRY(e_kport)) << "\n";
+                if (flr) g_free(flr);
             } else if (t == "kiss-tcp") {
                 gchar* mr = gtk_combo_box_get_active_text(GTK_COMBO_BOX(cb_mode));
                 oss << "Mode:          " << (mr ? mr : "client") << "\n"
@@ -2959,6 +2977,9 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
             gchar* lp_raw = gtk_combo_box_get_active_text(GTK_COMBO_BOX(cb_lpol));
             std::string lpol = lp_raw ? lp_raw : "inherit";
             if (lp_raw) g_free(lp_raw);
+            gchar* fl_raw = gtk_combo_box_get_active_text(GTK_COMBO_BOX(cb_flow));
+            std::string flow_s = fl_raw ? fl_raw : "hardware";
+            if (fl_raw) g_free(fl_raw);
             radio::RadioInterfaceConfig ic = gtk_build_iface_config(
                 drv_idx,
                 gtk_entry_get_text(GTK_ENTRY(e_id)),
@@ -2973,6 +2994,7 @@ void run_gtk_add_iface_wizard(GtkSettingsCtx* ctx) {
                 gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(chk_out)) != FALSE,
                 gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(chk_same)) != FALSE,
                 lpol,
+                flow_s,
                 nullptr);
             ctx->ifaces->push_back(std::move(ic));
             repopulate_gtk_ifaces(ctx);
@@ -2994,6 +3016,8 @@ struct GtkEditIfaceWidgets {
     GtkWidget* e_netmask = nullptr;
     GtkWidget* l_kport = nullptr;
     GtkWidget* e_kport = nullptr;
+    GtkWidget* l_flow = nullptr;
+    GtkWidget* cb_flow = nullptr;
     GtkWidget* l_peer = nullptr;
     GtkWidget* e_peer = nullptr;
     GtkWidget* chk_in = nullptr;
@@ -3051,6 +3075,8 @@ void sync_gtk_edit_iface_fields(GtkEditIfaceWidgets* w) {
     gtk_widget_set_visible(w->e_netmask, has_peer);
     gtk_widget_set_visible(w->l_kport, is_kser || is_ktcp);
     gtk_widget_set_visible(w->e_kport, is_kser || is_ktcp);
+    gtk_widget_set_visible(w->l_flow, is_kser);
+    gtk_widget_set_visible(w->cb_flow, is_kser);
     gtk_widget_set_visible(w->l_peer, has_peer);
     gtk_widget_set_visible(w->e_peer, has_peer);
     gtk_widget_set_visible(w->l_lpol, !is_tel);
@@ -3094,7 +3120,7 @@ void run_gtk_edit_iface_dialog(GtkSettingsCtx* ctx, int edit_idx) {
     gtk_misc_set_alignment(GTK_MISC(lbl_prompt), 0.0f, 0.5f);
     gtk_box_pack_start(GTK_BOX(outer), lbl_prompt, FALSE, FALSE, 0);
 
-    GtkWidget* tbl = gtk_table_new(13, 2, FALSE);
+    GtkWidget* tbl = gtk_table_new(14, 2, FALSE);
     gtk_table_set_row_spacings(GTK_TABLE(tbl), 6);
     gtk_table_set_col_spacings(GTK_TABLE(tbl), 10);
     gtk_box_pack_start(GTK_BOX(outer), tbl, TRUE, TRUE, 0);
@@ -3142,6 +3168,18 @@ void run_gtk_edit_iface_dialog(GtkSettingsCtx* ctx, int edit_idx) {
     ew.e_kport = gtk_entry_new();
     gtk_entry_set_text(GTK_ENTRY(ew.e_kport), "0");
     gtk_entry_set_activates_default(GTK_ENTRY(ew.e_kport), TRUE);
+
+    ew.l_flow = gtk_label_new("Flow Control:");
+    gtk_misc_set_alignment(GTK_MISC(ew.l_flow), 0.0f, 0.5f);
+    ew.cb_flow = gtk_combo_box_new_text();
+    const std::string cur_flow = get_p("flow", "hardware");
+    int fl_sel = 0;
+    const char* fl_opts[3] = {"hardware", "xonxoff", "none"};
+    for (int i = 0; i < 3; ++i) {
+        gtk_combo_box_append_text(GTK_COMBO_BOX(ew.cb_flow), fl_opts[i]);
+        if (cur_flow == fl_opts[i]) fl_sel = i;
+    }
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ew.cb_flow), fl_sel);
 
     ew.l_peer = gtk_label_new("Static Peer (opt):");
     gtk_misc_set_alignment(GTK_MISC(ew.l_peer), 0.0f, 0.5f);
@@ -3206,11 +3244,12 @@ void run_gtk_edit_iface_dialog(GtkSettingsCtx* ctx, int edit_idx) {
     attach_w(5, ew.l_port, ew.e_port);
     attach_w(6, ew.l_netmask, ew.e_netmask);
     attach_w(7, ew.l_kport, ew.e_kport);
-    attach_w(8, ew.l_peer, ew.e_peer);
-    gtk_table_attach(GTK_TABLE(tbl), ew.chk_in, 0, 2, 9, 10, GTK_FILL, GTK_FILL, 0, 0);
-    gtk_table_attach(GTK_TABLE(tbl), ew.chk_out, 0, 2, 10, 11, GTK_FILL, GTK_FILL, 0, 0);
-    gtk_table_attach(GTK_TABLE(tbl), ew.chk_same, 0, 2, 11, 12, GTK_FILL, GTK_FILL, 0, 0);
-    attach_w(12, ew.l_lpol, ew.cb_lpol);
+    attach_w(8, ew.l_flow, ew.cb_flow);
+    attach_w(9, ew.l_peer, ew.e_peer);
+    gtk_table_attach(GTK_TABLE(tbl), ew.chk_in, 0, 2, 10, 11, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl), ew.chk_out, 0, 2, 11, 12, GTK_FILL, GTK_FILL, 0, 0);
+    gtk_table_attach(GTK_TABLE(tbl), ew.chk_same, 0, 2, 12, 13, GTK_FILL, GTK_FILL, 0, 0);
+    attach_w(13, ew.l_lpol, ew.cb_lpol);
 
     GtkWidget* lbl_err = gtk_label_new("");
     gtk_misc_set_alignment(GTK_MISC(lbl_err), 0.0f, 0.5f);
@@ -3273,6 +3312,9 @@ void run_gtk_edit_iface_dialog(GtkSettingsCtx* ctx, int edit_idx) {
         gchar* lp_raw = gtk_combo_box_get_active_text(GTK_COMBO_BOX(ew.cb_lpol));
         std::string lpol = lp_raw ? lp_raw : "inherit";
         if (lp_raw) g_free(lp_raw);
+        gchar* fl_raw = gtk_combo_box_get_active_text(GTK_COMBO_BOX(ew.cb_flow));
+        std::string flow_s = fl_raw ? fl_raw : "hardware";
+        if (fl_raw) g_free(fl_raw);
         radio::RadioInterfaceConfig ic = gtk_build_iface_config(
             ew.drv_idx, id,
             gtk_entry_get_text(GTK_ENTRY(e_desc)),
@@ -3286,6 +3328,7 @@ void run_gtk_edit_iface_dialog(GtkSettingsCtx* ctx, int edit_idx) {
             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(ew.chk_out)) != FALSE,
             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(ew.chk_same)) != FALSE,
             lpol,
+            flow_s,
             &src);
         (*ctx->ifaces)[static_cast<std::size_t>(edit_idx)] = std::move(ic);
         repopulate_gtk_ifaces(ctx);

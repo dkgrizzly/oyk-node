@@ -144,9 +144,12 @@ struct OykDosSerial {
     oyk_u16 io_base;         /* 0x3F8, 0x2F8, 0x3E8, 0x2E8 */
     oyk_u8 com_index;        /* 0..3 */
     oyk_u32 baud;
+    oyk_u8 flow_control;     /* OYK_FLOW_* */
+    oyk_u8 tx_paused;        /* 1 when remote XOFF active */
 };
 
 int oyk_dos_serial_open(OykDosSerial* ser, const char* device, oyk_u32 baud);
+void oyk_dos_serial_set_flow(OykDosSerial* ser, oyk_u8 flow);
 void oyk_dos_serial_close(OykDosSerial* ser);
 int oyk_dos_serial_write_byte(OykDosSerial* ser, oyk_u8 b);
 int oyk_dos_serial_read_byte(OykDosSerial* ser, oyk_u8* out_b);

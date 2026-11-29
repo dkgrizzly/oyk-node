@@ -459,27 +459,48 @@ def render_bmp_to_png(in_path: str, out_path: str) -> None:
     if raw[:2] != b"BM":
         raise ValueError(f"Not a BMP file: {in_path}")
     bf_off = struct.unpack_from("<I", raw, 10)[0]
+    dib_sz = struct.unpack_from("<I", raw, 14)[0]
     width, height_signed = struct.unpack_from("<ii", raw, 18)
     bpp, comp = struct.unpack_from("<HI", raw, 28)
-    if comp != 0 or bpp not in (24, 32):
+    if comp != 0 or bpp not in (1, 24, 32):
         raise ValueError(f"Unsupported BMP format bpp={bpp} comp={comp} in {in_path}")
     top_down = height_signed < 0
     height = abs(height_signed)
-    bytes_px = bpp // 8
-    stride = (width * bytes_px + 3) & ~3
     rgb_rows = []
-    for y in range(height):
-        src_y = y if top_down else (height - 1 - y)
-        row_off = bf_off + src_y * stride
-        scan = bytearray(width * 3)
-        for x in range(width):
-            p = row_off + x * bytes_px
-            b, g, r = raw[p], raw[p + 1], raw[p + 2]
-            o = x * 3
-            scan[o] = r
-            scan[o + 1] = g
-            scan[o + 2] = b
-        rgb_rows.append(bytes(scan))
+    if bpp == 1:
+        pal_off = 14 + dib_sz
+        pal = [
+            (raw[pal_off + 2], raw[pal_off + 1], raw[pal_off]),
+            (raw[pal_off + 6], raw[pal_off + 5], raw[pal_off + 4]),
+        ] if bf_off >= pal_off + 8 else [(0, 0, 0), (255, 255, 255)]
+        stride = (((width + 7) // 8) + 3) & ~3
+        for y in range(height):
+            src_y = y if top_down else (height - 1 - y)
+            row_off = bf_off + src_y * stride
+            scan = bytearray(width * 3)
+            for x in range(width):
+                bit = (raw[row_off + (x >> 3)] >> (7 - (x & 7))) & 1
+                r, g, b = pal[bit]
+                o = x * 3
+                scan[o] = r
+                scan[o + 1] = g
+                scan[o + 2] = b
+            rgb_rows.append(bytes(scan))
+    else:
+        bytes_px = bpp // 8
+        stride = (width * bytes_px + 3) & ~3
+        for y in range(height):
+            src_y = y if top_down else (height - 1 - y)
+            row_off = bf_off + src_y * stride
+            scan = bytearray(width * 3)
+            for x in range(width):
+                p = row_off + x * bytes_px
+                b, g, r = raw[p], raw[p + 1], raw[p + 2]
+                o = x * 3
+                scan[o] = r
+                scan[o + 1] = g
+                scan[o + 2] = b
+            rgb_rows.append(bytes(scan))
     write_png(out_path, width, height, rgb_rows)
 
 

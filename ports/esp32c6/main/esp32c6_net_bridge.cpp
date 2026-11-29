@@ -103,6 +103,7 @@ void Esp32C6NetBridge::reconfig() {
             if (!oyk_parse_ipv4(ic.host, &local_ip)) local_ip = 0x01002C0AUL; /* 10.44.0.1 */
             ppp_[0].init(local_ip, 0UL, ic.port ? ic.port : 10093U, 0x43364C30UL,
                          ppp_serial_tx0, this);
+            ppp_[0].set_xonxoff_accm((ic.flow_control == OYK_FLOW_XONXOFF) ? 1 : 0);
             ppp_[0].set_ax25_rx_callback(ppp_ax25_rx0, this);
             ppp_[0].open(esp32c6_board_millis());
             esp32c6_board_set_uart_baud(0, ic.baud ? ic.baud : 115200UL);
@@ -113,6 +114,12 @@ void Esp32C6NetBridge::reconfig() {
             s->active = 1;
             uart_role_[0] = 2;
             uart_iface_[0] = i;
+            if (ic.flow_control != OYK_FLOW_HARDWARE) {
+                char wmsg[128];
+                sprintf(wmsg, "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                        ic.id, oyk_format_serial_flow(ic.flow_control));
+                node_->log_message(OYK_LOG_WARNING, wmsg);
+            }
             esp32c6_board_set_uart_baud(0, ic.baud ? ic.baud : 9600UL);
             strcpy(s->status, "Grove ser0 KISS");
             node_->set_iface_status(i, 1, "UP (ser0 KISS)");

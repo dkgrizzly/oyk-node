@@ -37,6 +37,7 @@ def compile_and_check(cxx_bin: str, cc_bin: str, root: str, is_picocalc: int, bo
         os.path.join(compat_dir, "oyk_gui.cpp"),
         os.path.join(compat_dir, "oyk_gui_theme.cpp"),
         os.path.join(compat_dir, "oyk_vt_console.cpp"),
+        os.path.join(compat_dir, "oyk_vt_passthru.cpp"),
         os.path.join(ppp_dir, "oyk_ppp.cpp"),
     ]
     c_sources = [

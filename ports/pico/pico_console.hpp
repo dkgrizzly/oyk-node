@@ -6,6 +6,7 @@
 
 #include "oyk_pico_config.h"
 #include "oyk_vt_console.hpp"
+#include "oyk_vt_passthru.hpp"
 #include "board_pico.hpp"
 #include "pico_net_bridge.hpp"
 
@@ -56,10 +57,23 @@ public:
 
     void init(OykPortableNode* node, PicoNetBridge* bridge,
               PicoConsoleTxFn tx_fn, void* tx_ctx);
-    void on_usb_connect() { vt_.on_usb_connect(); }
-    void feed_input(const oyk_u8* data, size_t len) { vt_.feed_input(data, len); }
-    void tick(oyk_u32 now_ms) { vt_.tick(now_ms); }
-    void render() { vt_.render(); }
+    void set_standalone_resume_cb(void (*cb)(void*), void* ctx, int deferred);
+    void on_usb_connect() {
+        vt_.on_usb_connect();
+        maybe_autostart_passthru();
+    }
+    void maybe_autostart_passthru();
+    void enter_passthru();
+    size_t pt_write_display(const char* data, size_t len);
+    int    pt_open_serial(const char* port, oyk_u32 baud, oyk_u8 flow);
+    void   pt_close_serial();
+    size_t pt_write_serial(const oyk_u8* data, size_t len);
+    size_t pt_read_serial(oyk_u8* out, size_t cap);
+    int    pt_save_config(const OykPassThruConfig* pt);
+    void   pt_exit_to_node();
+    void feed_input(const oyk_u8* data, size_t len);
+    void tick(oyk_u32 now_ms);
+    void render();
 
     void on_local_term_event(oyk_u32 sid, int event_type,
                              const oyk_u8* data, size_t len, const char* reason) {
@@ -85,13 +99,31 @@ public:
     const char* status_line() const { return vt_.status_line(); }
     void set_battery_percent(int pct) { vt_.set_battery_percent(pct); }
     int battery_percent() const { return vt_.battery_percent(); }
+    void set_input_mode_label(const char* lbl);
+    void set_banner_notice(const char* msg);
+    const char* input_mode_label() const { return input_mode_lbl_; }
+    const char* banner_notice() const { return banner_notice_; }
+    int passthru_active() const { return passthru_.active(); }
+    const OykVtPassThru& passthru() const { return passthru_; }
+    OykVtPassThru& passthru() { return passthru_; }
 
     PicoNetBridge* bridge() const { return bridge_; }
+    OykPortableNode* node() const { return node_; }
 
 private:
     OykVtConsole vt_;
     OykVtPlatformOps ops_;
+    OykVtPassThru passthru_;
+    OykPortableNode* node_;
     PicoNetBridge* bridge_;
+    PicoConsoleTxFn tx_fn_;
+    void* tx_ctx_;
+    int passthru_uart_port_;
+    void (*resume_cb_)(void*);
+    void* resume_ctx_;
+    int standalone_deferred_;
+    char input_mode_lbl_[16];
+    char banner_notice_[48];
 };
 
 #endif /* OYK_PICO_CONSOLE_HPP */

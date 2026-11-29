@@ -71,7 +71,7 @@ def load_port_captures(cap_dir: str) -> dict:
             loader = meta_to_lines_and_bg
         else:
             continue
-        for prefix in ("ncurses", "vt100", "dos_gfx", "dos", "tinytmux", "pico", "esp32c6", "lyra", "ti99"):
+        for prefix in ("ncurses", "vt100", "dos_gfx", "dos", "tinytmux", "picoterm", "pico", "esp32c6", "lyra", "ti99"):
             tag = prefix + "_"
             if stem.startswith(tag):
                 flow = stem[len(tag):]
@@ -191,7 +191,7 @@ def check_button_tightness(port: str, flow: str, lines: list, bg_grid, errors: l
 def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None:
     text = "\n".join(lines)
     row0 = lines[0] if lines else ""
-    is_mono = (port == "vt100")
+    is_mono = (port in ("vt100", "picoterm"))
 
     def need(sub: str, desc: str = "") -> None:
         if sub not in text:
@@ -241,7 +241,7 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
         for tab in ("1:Node", "2:BBS", "3:CHAT", "4:Ifaces", "5:Peers", "6:Rig"):
             need(tab, f"canonical tab {tab}")
         has_7_prn = ("7:Prn" in text) and ("8:Thm" in text or "8:Theme" in text)
-        has_7_no_prn = ("7:Thm" in text or "7:Theme" in text) and port.startswith("picocalc")
+        has_7_no_prn = ("7:Thm" in text or "7:Theme" in text) and (port.startswith("picocalc") or port == "picoterm")
         if not (has_7_prn or has_7_no_prn):
             errors.append(f"[{port}/{flow}] missing canonical Theme tab ('8:Thm'/'8:Theme' or '7:Thm')")
         if flow == "settings_bbs":
@@ -308,7 +308,7 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
     elif flow == "settings_theme":
         need("Node Settings")
         if ("8:Thm" not in text and "8:Theme" not in text
-                and not (port.startswith("picocalc") and ("7:Thm" in text or "7:Theme" in text))):
+                and not ((port.startswith("picocalc") or port == "picoterm") and ("7:Thm" in text or "7:Theme" in text))):
             errors.append(f"[{port}/{flow}] missing canonical Theme tab")
         if is_mono:
             need("Theme Mode")

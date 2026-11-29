@@ -15,6 +15,10 @@
  *   - picocalc_pico_w      (RP2040 on ClockworkPi PicoCalc v2.0 + CYW43 + 320x320 LCD + I2C KBD)
  *   - picocalc_pico2       (RP2350A on ClockworkPi PicoCalc v2.0 + 320x320 LCD + I2C KBD, UART0 only)
  *   - picocalc_pico        (RP2040 on ClockworkPi PicoCalc v2.0 + 320x320 LCD + I2C KBD, UART0 only)
+ *   - picoterm_pico_w      (RP2040 on picoTerm pT + CYW43 + 640x480 Mono VGA + PS/2/ADB/USB-A)
+ *   - picoterm_pico2_w     (RP2350A on picoTerm pT + CYW43 + 640x480 Mono VGA + PS/2/ADB/USB-A)
+ *   - picoterm_pico        (RP2040 on picoTerm pT + 640x480 Mono VGA + PS/2/ADB/USB-A)
+ *   - picoterm_pico2       (RP2350A on picoTerm pT + 640x480 Mono VGA + PS/2/ADB/USB-A)
  */
 
 #ifndef OYK_PICO_PORT
@@ -31,6 +35,29 @@
 
 #ifndef OYK_PICO_IS_PICOCALC
 #define OYK_PICO_IS_PICOCALC 0
+#endif
+
+#ifndef OYK_PICO_IS_PICOTERM
+#define OYK_PICO_IS_PICOTERM 0
+#endif
+
+/* picoTerm (pT) Carrier Hardware Pins (per KiCad pT.kicad_pcb / pT.kicad_sch) */
+#ifndef OYK_PICOTERM_VGA_VIDEO_PIN
+#define OYK_PICOTERM_VGA_VIDEO_PIN 18U
+#define OYK_PICOTERM_VGA_VS_PIN    19U
+#define OYK_PICOTERM_VGA_HS_PIN    21U
+#define OYK_PICOTERM_SW1_PIN       6U
+#define OYK_PICOTERM_ADB_DAT_PIN   7U
+#define OYK_PICOTERM_PS2_MSE_CLK   10U
+#define OYK_PICOTERM_PS2_MSE_DAT   11U
+#define OYK_PICOTERM_PS2_KB_CLK    12U
+#define OYK_PICOTERM_PS2_KB_DAT    13U
+#define OYK_PICOTERM_USB_DP_PIN    14U
+#define OYK_PICOTERM_USB_DM_PIN    15U
+#define OYK_PICOTERM_SD_SCK_PIN    2U
+#define OYK_PICOTERM_SD_MOSI_PIN   3U
+#define OYK_PICOTERM_SD_MISO_PIN   4U
+#define OYK_PICOTERM_SD_CS_PIN     5U
 #endif
 
 /* ClockworkPi PicoCalc Mainboard v2.0 hardware pins */

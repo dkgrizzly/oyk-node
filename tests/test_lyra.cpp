@@ -458,12 +458,13 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->render(); lpc->flush();
     pcon->render(); ppc->flush();
     assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 87);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 96, 319, 103);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 112, 319, 319);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 95);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 104, 319, 111);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 120, 319, 319);
     char mrow[81];
-    read_vt_row(lpc->vt(), 11, mrow); assert(strstr(mrow, "[P] Hardware & SMP Diag...") != NULL);
-    read_vt_row(lpc->vt(), 13, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
+    read_vt_row(lpc->vt(), 6, mrow); assert(strstr(mrow, "[V] VT100 Pass-Thru...") != NULL);
+    read_vt_row(lpc->vt(), 12, mrow); assert(strstr(mrow, "[P] Hardware & SMP Diag...") != NULL);
+    read_vt_row(lpc->vt(), 14, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
 
@@ -820,6 +821,72 @@ static void test_lyra_standalone_ui_parity() {
     printf("[PASS] test_lyra_standalone_ui_parity\n");
 }
 
+static int s_lyra_resume_called = 0;
+static void test_lyra_resume_cb(void* /*ctx*/) {
+    s_lyra_resume_called++;
+}
+
+static void test_lyra_passthru_mode() {
+    lyra_board_set_sim_profile("picocalc_lyra");
+    lyra_fs_init(1, 0, 1);
+    OykConfig* cfg = new OykConfig();
+    oyk_config_init_default(cfg);
+    oyk_parse_callsign(OYK_FIXTURE_LOCAL_NODE, &cfg->callsign);
+    cfg->passthru.present = 1;
+    cfg->passthru.autostart = 1;
+    cfg->passthru.standalone = 1;
+    strcpy(cfg->passthru.port, "ser0");
+    cfg->passthru.baud = 57600UL;
+    cfg->passthru.flow = static_cast<oyk_u8>(OYK_FLOW_XONXOFF);
+    cfg->passthru.echo = 1;
+    cfg->passthru.eol = OYK_EOL_CRLF;
+
+    OykPortableNode* node = new OykPortableNode();
+    LyraNetBridge* net = new LyraNetBridge();
+    char err[96];
+    assert(node->init(cfg, LyraNetBridge::tx_callback_trampoline, net, err, sizeof(err)) == 1);
+
+    LyraConsole* con = new LyraConsole();
+    LyraCapture* cap = new LyraCapture();
+    cap->len = 0;
+    cap->buf[0] = '\0';
+    s_lyra_resume_called = 0;
+    con->set_standalone_resume_cb(test_lyra_resume_cb, NULL, 1);
+    con->init(node, net, lyra_cap_tx, cap);
+    con->maybe_autostart_passthru();
+    assert(con->passthru_active() == 1);
+    assert(strstr(cap->buf, "VT100 Pass-Thru") != NULL);
+
+    /* Type while echo=ON & send over ser0 */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("ATI\r"), 4);
+    assert(strstr(cap->buf, "ATI") != NULL);
+
+    /* Ctrl+A S: Settings modal preempts global menu hotkey and dismisses cleanly on Esc */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "s"), 2);
+    assert(con->passthru().overlay() == OYK_PT_OVL_SETTINGS);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    assert(con->passthru().overlay() == OYK_PT_OVL_NONE);
+
+    /* Ctrl+A Z: Help modal then Esc */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "z"), 2);
+    assert(con->passthru().overlay() == OYK_PT_OVL_HELP);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
+    assert(con->passthru().overlay() == OYK_PT_OVL_NONE);
+
+    /* Ctrl+A A (save config) then Ctrl+A X (exit back to node & resume deferred radio/net) */
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "a"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x01" "x"), 2);
+    assert(con->passthru_active() == 0);
+    assert(s_lyra_resume_called == 1);
+
+    delete cap;
+    delete con;
+    delete net;
+    delete node;
+    delete cfg;
+    printf("[PASS] test_lyra_passthru_mode\n");
+}
+
 int main() {
     test_shared_port_parity();
     test_lyra_board_profiles_and_mac();
@@ -828,6 +895,7 @@ int main() {
     test_lyra_picocalc_kbd_battery_backlight_audio_and_fonts();
     test_picocalc_cross_port_ui_parity();
     test_lyra_standalone_ui_parity();
+    test_lyra_passthru_mode();
     printf("All Luckfox Lyra (RK3506 / PicoCalc) host tests passed!\n");
     return 0;
 }

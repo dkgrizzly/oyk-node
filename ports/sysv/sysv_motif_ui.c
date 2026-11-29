@@ -637,7 +637,13 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         } else if (app->wiz.step == 2) {
             Widget cb;
             Widget plbl;
-            sprintf(buf, "%s:%u", app->wiz.draft.host, (unsigned int)app->wiz.draft.port);
+            if (strcmp(app->wiz.draft.type, "kiss-serial") == 0) {
+                sprintf(buf, "%s @%lu (Flow: %s)", app->wiz.draft.device,
+                        (unsigned long)app->wiz.draft.baud,
+                        oyk_sysv_format_flow_control(app->wiz.draft.flow_control));
+            } else {
+                sprintf(buf, "%s:%u", app->wiz.draft.host, (unsigned int)app->wiz.draft.port);
+            }
             add_labeled_field(box, "Endpoint:", buf);
             cb = XmCreateToggleButton(box, "Allow Same-Interface Forwarding", NULL, 0);
             XmToggleButtonSetState(cb, app->wiz.draft.allow_same_interface ? True : False, False);
@@ -663,6 +669,11 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
         XmToggleButtonSetState(cb, app->node.cfg.ifaces[0].allow_same_interface ? True : False, False);
         XtVaSetValues(cb, XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg, NULL);
         XtManageChild(cb);
+        if (strcmp(app->node.cfg.ifaces[0].type, "kiss-serial") == 0) {
+            sprintf(buf, "Flow Control: %s",
+                    oyk_sysv_format_flow_control(app->node.cfg.ifaces[0].flow_control));
+            add_labeled_field(box, "Flow:", buf);
+        }
         sprintf(buf, "Learned Policy: %s",
                 oyk_sysv_format_learned_policy(app->node.cfg.ifaces[0].learned_peer_policy));
         add_labeled_field(box, "Policy:", buf);

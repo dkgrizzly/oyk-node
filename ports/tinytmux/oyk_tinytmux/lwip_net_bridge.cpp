@@ -331,9 +331,15 @@ int TinyTmuxNetBridge::rebind_interfaces(oyk_u32 now_ms) {
             bindings_[i].logical_uart = ser_idx;
             TinyTmuxUartConfig ucfg;
             ucfg.baudrate = ic.baud ? ic.baud : 9600UL;
-            ucfg.cts_rts = 1;
+            ucfg.cts_rts = (ic.flow_control == OYK_FLOW_HARDWARE) ? 1 : 0;
             ucfg.role = TMUX_ROLE_KISS_TNC;
             int ok = tinytmux_uart_init(ser_idx, &ucfg);
+            if (ic.flow_control != OYK_FLOW_HARDWARE) {
+                char wmsg[128];
+                sprintf(wmsg, "kiss-serial interface %s using flow=%s (no hardware flow control)",
+                        ic.id, oyk_format_serial_flow(ic.flow_control));
+                node_->log_message(OYK_LOG_WARNING, wmsg);
+            }
             char st[48];
             sprintf(st, "KISS %.16s %lu", ic.device, static_cast<unsigned long>(ucfg.baudrate));
             node_->set_iface_status(i, ok, st);
@@ -488,13 +494,16 @@ int TinyTmuxNetBridge::configure_ppp_slot(int ppp_slot,
     ps.axip_iface_idx = axip_iface_idx;
     ps.owner = this;
 
+    const OykIfaceConfig* pic = (node_ && axudp_iface_idx >= 0)
+                                    ? &node_->iface(axudp_iface_idx).cfg
+                                    : NULL;
     if (logical_uart >= 0 && !custom_serial_tx) {
         TinyTmuxUartConfig ucfg;
         ucfg.baudrate = 115200UL;
-        if (node_ && axudp_iface_idx >= 0 && node_->iface(axudp_iface_idx).cfg.baud > 0) {
-            ucfg.baudrate = node_->iface(axudp_iface_idx).cfg.baud;
+        if (pic && pic->baud > 0) {
+            ucfg.baudrate = pic->baud;
         }
-        ucfg.cts_rts = 1;
+        ucfg.cts_rts = (!pic || pic->flow_control == OYK_FLOW_HARDWARE) ? 1 : 0;
         ucfg.role = TMUX_ROLE_PPP_RADIO;
         tinytmux_uart_init(logical_uart, &ucfg);
     }
@@ -517,6 +526,7 @@ int TinyTmuxNetBridge::configure_ppp_slot(int ppp_slot,
     ps.link.init(local_ip_net, peer_ip_net, axudp_port,
                  0x4F594B10UL + static_cast<oyk_u32>(ppp_slot),
                  tx_cb, tx_ctx);
+    ps.link.set_xonxoff_accm((pic && pic->flow_control == OYK_FLOW_XONXOFF) ? 1 : 0);
     ps.link.set_ax25_rx_callback(ppp_ax25_rx_trampoline, &ps);
     ps.link.set_udp_rx_callback(ppp_udp_rx_trampoline, &ps);
     ps.link.open(now_ms);

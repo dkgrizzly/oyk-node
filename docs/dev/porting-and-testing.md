@@ -49,7 +49,7 @@ ctest --test-dir build --output-on-failure -V
 | `oyk_openvms_tests` | OpenVMS `SMG$` / VT100 23-screen parity & VAX/Alpha/IA64/x86-64 C89 `sysv` core verification |
 | `oyk_os2_tests` | OS/2 2.0+ `SO32DLL` fallback, `COM1`–`COM4` KISS validation, and 23-screen VIO/PM schema parity |
 | `oyk_tinytmux_tests` | Teensy 4.1 8-UART carrier, PSRAM, FS hooks, USB Host RadioFoundry, PPP, Ethernet bridge, VT100 console |
-| `oyk_pico_tests` | RP2040/RP2350 profiles, PSRAM/Flash fallback, RM2 optional radio, 2-UART console |
+| `oyk_pico_tests` | RP2040/RP2350 12 profiles (`pico*`, `picocalc*`, `picoterm*`), PSRAM/Flash/SD fallback, XON/XOFF, `picoTerm` VGA/PS2/ADB/USB-A, dual-host USB (`CDC`/`NCM`), `Pass-Thru`, 25-screen captures |
 | `oyk_esp32c6_tests` | M5Stack Unit C6L pinout, `PI4IO` RF/button, SX1262 LoRa KISS, 64x48 OLED 4 pages, LittleFS, VT340 TUI |
 | `oyk_fuzz_tests` | Deterministic seeded mutation fuzzing across 7 untrusted wire/config parsers (`OYK_FUZZ_ITERS`, `OYK_FUZZ_SEED`) |
 | `oyk_ncurses_ui_tests` | End-to-end PTY UI test for `oyk-node` |
