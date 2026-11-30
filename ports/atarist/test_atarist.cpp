@@ -100,6 +100,8 @@ int main() {
         }
 
         oyk_run_shared_port_parity_tests(node, logf, &g_failures);
+        AT_CHECK(oyk_atari_ui_run_interactive_self_test(node, &net) == 1,
+                 "atari_interactive_controls_and_help");
         oyk_atari_net_shutdown(&net);
         node->shutdown();
     }
@@ -109,7 +111,10 @@ int main() {
     /* 3. Shared GUI / Term / Rig / Printer / Modal Preemption */
     AT_CHECK(oyk_gui_settings_tab_count() == 8, "gui_tabs_8");
     AT_CHECK(oyk_gui_node_menu_count() == 11, "gui_menu_11");
-    AT_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 1 &&
+    AT_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0 &&
+             oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1 &&
+             oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1 &&
+             oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) == 0 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1, "atari_modal_preemption");
     for (int mi = 0; mi < oyk_gui_node_menu_count(); ++mi) {

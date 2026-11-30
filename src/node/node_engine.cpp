@@ -357,7 +357,7 @@ void NodeEngine::set_accept_incoming(bool allow) {
     manual_deny_incoming_ = !allow;
     if (accept_incoming_ != allow) {
         accept_incoming_ = allow;
-        log_msg(allow ? LOG_INFO : LOG_WARNING,
+        log_msg(LOG_INFO,
                 std::string("Incoming connections ") + (allow ? "ALLOWED" : "DENIED"));
     }
 }
@@ -366,7 +366,7 @@ bool NodeEngine::toggle_accept_incoming() {
     std::lock_guard<std::mutex> lock(state_mutex_);
     accept_incoming_ = !accept_incoming_;
     manual_deny_incoming_ = !accept_incoming_;
-    log_msg(accept_incoming_ ? LOG_INFO : LOG_WARNING,
+    log_msg(LOG_INFO,
             std::string("Incoming connections ") + (accept_incoming_ ? "ALLOWED" : "DENIED"));
     return accept_incoming_;
 }

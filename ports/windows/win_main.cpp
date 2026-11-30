@@ -189,6 +189,26 @@ static HWND g_ctl_sessions = NULL;
 static HWND g_ctl_logs = NULL;
 static HWND g_ctl_status = NULL;
 static HFONT g_mono_font = NULL;
+static int   g_mono_font_owned = 0;
+static HFONT g_tab_bold_font = NULL;
+static HFONT g_tab_norm_font = NULL;
+
+/* Modeless operator tool window singletons */
+static HWND g_settings_hwnd = NULL;
+static HWND g_files_hwnd = NULL;
+static HWND g_rig_hwnd = NULL;
+static HWND g_bans_hwnd = NULL;
+static HWND g_thelp_hwnd = NULL;
+static HWND g_about_hwnd = NULL;
+static HWND g_yapp_up_hwnd = NULL;
+static HWND g_yapp_dl_hwnd = NULL;
+#if defined(_WIN32) && !defined(OYK_WIN16)
+static int  g_ui_test_stage = 0;
+
+static void win_schedule_ui_test_next(int stage);
+#endif
+
+static void win_open_modeless_tool(WORD idd, HWND* slot, DLGPROC proc);
 
 static OykPortableNode g_node;
 static WinIfaceNet g_ifaces[OYK_MAX_INTERFACES];
@@ -1309,7 +1329,7 @@ OYK_DLG_RET KickBanDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return TRUE;
             }
-            if (id == IDCANCEL) {
+            if (id == IDCANCEL || id == IDOK) {
                 EndDialog(hdlg, IDCANCEL);
                 return TRUE;
             }
@@ -1323,6 +1343,8 @@ OYK_DLG_RET BansDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     (void)lp;
     switch (msg) {
         case WM_INITDIALOG:
+            win_apply_window_icon(hdlg);
+            g_bans_hwnd = hdlg;
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_BANS));
             fill_ban_listbox(GetDlgItem(hdlg, IDC_BANS_LIST));
 #if defined(_WIN32) && !defined(OYK_WIN16)
@@ -1331,18 +1353,25 @@ OYK_DLG_RET BansDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             return TRUE;
 #if defined(_WIN32) && !defined(OYK_WIN16)
         case WM_TIMER:
-            if (wp == 99) {
+            if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "bans");
                 g_kb_mode_ban = 0;
                 DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc);
                 g_kb_mode_ban = 1;
                 DialogBox(g_hinst, MAKEINTRESOURCE(IDD_BAN), hdlg, (DLGPROC)KickBanDlgProc);
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(3);
                 return TRUE;
             }
             break;
 #endif
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_bans_hwnd == hdlg) g_bans_hwnd = NULL;
+            return TRUE;
         case WM_COMMAND: {
             WORD id = OYK_CMD_ID(wp, lp);
             if (id == IDC_BANS_UNBAN) {
@@ -1376,8 +1405,8 @@ OYK_DLG_RET BansDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return TRUE;
             }
-            if (id == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
+            if (id == IDCANCEL || id == IDOK) {
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -1391,21 +1420,30 @@ OYK_DLG_RET YappUpTestDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     (void)lp;
     switch (msg) {
         case WM_INITDIALOG:
+            win_apply_window_icon(hdlg);
+            g_yapp_up_hwnd = hdlg;
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_YAPP_UPLOAD));
             SetDlgItemText(hdlg, IDC_YUP_PATH, OYK_FIXTURE_YAPP_UP_PATH);
             if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
             return TRUE;
         case WM_TIMER:
-            if (wp == 99) {
+            if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "yapp_upload");
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(5);
                 return TRUE;
             }
             break;
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_yapp_up_hwnd == hdlg) g_yapp_up_hwnd = NULL;
+            return TRUE;
         case WM_COMMAND:
             if (OYK_CMD_ID(wp, lp) == IDOK || OYK_CMD_ID(wp, lp) == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -1417,6 +1455,8 @@ OYK_DLG_RET YappDlTestDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     (void)lp;
     switch (msg) {
         case WM_INITDIALOG:
+            win_apply_window_icon(hdlg);
+            g_yapp_dl_hwnd = hdlg;
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_YAPP_DOWNLOAD));
             SetDlgItemText(hdlg, IDC_YDN_FILE,
                            "Receiving: " OYK_FIXTURE_YAPP_DN_FILE " -> incoming\\" OYK_FIXTURE_YAPP_DN_FILE);
@@ -1424,16 +1464,23 @@ OYK_DLG_RET YappDlTestDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_win_ui_test) SetTimer(hdlg, 99, 200, NULL);
             return TRUE;
         case WM_TIMER:
-            if (wp == 99) {
+            if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "yapp_download");
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(6);
                 return TRUE;
             }
             break;
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_yapp_dl_hwnd == hdlg) g_yapp_dl_hwnd = NULL;
+            return TRUE;
         case WM_COMMAND:
             if (OYK_CMD_ID(wp, lp) == IDOK || OYK_CMD_ID(wp, lp) == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -1515,14 +1562,12 @@ static void layout_lterm_controls(HWND hdlg, int cw, int ch) {
     /* Bottom input row */
     int bot_y = ch - pad - bot_h;
     const int close_w = 64;
-    const int help_w = 54;
     const int send_w = 60;
-    int in_w = cw - pad * 5 - send_w - help_w - close_w;
+    int in_w = cw - pad * 4 - send_w - close_w;
     if (in_w < 80) in_w = 80;
     MoveWindow(GetDlgItem(hdlg, IDC_LTERM_INPUT), pad, bot_y, in_w, bot_h, TRUE);
     MoveWindow(GetDlgItem(hdlg, IDC_LTERM_SEND), pad * 2 + in_w, bot_y, send_w, bot_h, TRUE);
-    MoveWindow(GetDlgItem(hdlg, IDC_LTERM_HELP), pad * 3 + in_w + send_w, bot_y, help_w, bot_h, TRUE);
-    MoveWindow(GetDlgItem(hdlg, IDCANCEL), pad * 4 + in_w + send_w + help_w, bot_y, close_w, bot_h, TRUE);
+    MoveWindow(GetDlgItem(hdlg, IDCANCEL), pad * 3 + in_w + send_w, bot_y, close_w, bot_h, TRUE);
 
     /* Status + Abort YAPP row */
     int st_y = bot_y - pad - st_h;
@@ -1665,24 +1710,34 @@ OYK_DLG_RET TermHelpDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_INITDIALOG: {
             win_apply_window_icon(hdlg);
+            g_thelp_hwnd = hdlg;
             SendDlgItemMessage(hdlg, IDC_THELP_TEXT, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
             static char help_txt[1280];
             strcpy(help_txt, "Command prefix: Ctrl-A (press Ctrl-A, then hotkey)\r\n");
-            strcat(help_txt, "--------------------------------------------------------------\r\n");
+            strcat(help_txt, "-----------------------------------------------------\r\n");
             const int cnt = oyk_term_help_count();
             for (int i = 0; i < cnt; ++i) {
                 const OykTermHelpEntry* e = oyk_term_help_entry(i);
                 if (!e) continue;
                 char row[96];
-                sprintf(row, "%-9s  %-34s  %s\r\n", e->key_label, e->action, e->alt_key);
+                sprintf(row, "%-9s  %-30s  %s\r\n", e->key_label, e->action, e->alt_key);
                 if (strlen(help_txt) + strlen(row) + 1 < sizeof(help_txt)) strcat(help_txt, row);
             }
-            strcat(help_txt, "--------------------------------------------------------------\r\n");
+            strcat(help_txt, "-----------------------------------------------------\r\n");
             strcat(help_txt, "Press Esc / Close to return to Local Terminal.");
             SetDlgItemText(hdlg, IDC_THELP_TEXT, help_txt);
+#if defined(_WIN32) || defined(_WIN64)
+            SendDlgItemMessage(hdlg, IDC_THELP_TEXT, EM_SETSEL, static_cast<WPARAM>(-1), 0);
+#else
+            SendDlgItemMessage(hdlg, IDC_THELP_TEXT, EM_SETSEL, 0, MAKELONG(0, 0));
+#endif
 #if defined(_WIN32) && !defined(OYK_WIN16)
             if (g_win_ui_test) SetTimer(hdlg, 99, 180, NULL);
 #endif
+            if (GetDlgItem(hdlg, IDCANCEL)) {
+                SetFocus(GetDlgItem(hdlg, IDCANCEL));
+                return FALSE;
+            }
             return TRUE;
         }
 #if defined(_WIN32) && !defined(OYK_WIN16)
@@ -1690,14 +1745,24 @@ OYK_DLG_RET TermHelpDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "terminal_help");
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                if (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) {
+                    DestroyWindow(g_lterm_hwnd);
+                }
+                win_schedule_ui_test_next(8);
                 return TRUE;
             }
             break;
 #endif
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_thelp_hwnd == hdlg) g_thelp_hwnd = NULL;
+            return TRUE;
         case WM_COMMAND:
             if (OYK_CMD_ID(wp, lp) == IDCANCEL || OYK_CMD_ID(wp, lp) == IDOK) {
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -1706,7 +1771,8 @@ OYK_DLG_RET TermHelpDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static int lterm_show_help(HWND parent) {
-    DialogBox(g_hinst, MAKEINTRESOURCE(IDD_TERM_HELP), parent, (DLGPROC)TermHelpDlgProc);
+    (void)parent;
+    win_open_modeless_tool(IDD_TERM_HELP, &g_thelp_hwnd, (DLGPROC)TermHelpDlgProc);
     return OYK_TCMD_NONE;
 }
 
@@ -1851,6 +1917,7 @@ OYK_DLG_RET TerminalDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
 
             SendDlgItemMessage(hdlg, IDC_LTERM_OUTPUT, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
             SendDlgItemMessage(hdlg, IDC_LTERM_OUTPUT, EM_LIMITTEXT, 28000, 0);
+            SendDlgItemMessage(hdlg, IDC_LTERM_INPUT, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
 
             RECT rc;
             GetClientRect(hdlg, &rc);
@@ -1897,7 +1964,6 @@ OYK_DLG_RET TerminalDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "terminal");
                 lterm_show_help(hdlg);
-                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -2021,10 +2087,6 @@ OYK_DLG_RET TerminalDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 oyk_yapp_cancel(&g_lterm_yapp, "Cancelled by user");
                 lterm_append_line("*** YAPP transfer aborted.");
                 lterm_update_status();
-                return TRUE;
-            }
-            if (id == IDC_LTERM_HELP) {
-                lterm_show_help(hdlg);
                 return TRUE;
             }
             if (id == IDC_LTERM_SEND || id == IDOK) {
@@ -2152,6 +2214,7 @@ OYK_DLG_RET ApproveFilesDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_INITDIALOG: {
             win_apply_window_icon(hdlg);
+            g_files_hwnd = hdlg;
             if (!s_fm) s_fm = new OykGuiFileMgr;
             oyk_gui_filemgr_init(s_fm, "incoming", g_node.config().bbs_files_path);
             SendDlgItemMessage(hdlg, IDC_APP_LIST, WM_SETFONT, OYK_WPARAM_H(g_mono_font), FALSE);
@@ -2167,12 +2230,17 @@ OYK_DLG_RET ApproveFilesDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "files");
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(4);
                 return TRUE;
             }
             break;
 #endif
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
         case WM_DESTROY:
+            if (g_files_hwnd == hdlg) g_files_hwnd = NULL;
             if (s_fm) { delete s_fm; s_fm = NULL; }
             return TRUE;
         case WM_COMMAND: {
@@ -2285,8 +2353,8 @@ OYK_DLG_RET ApproveFilesDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 SetDlgItemText(hdlg, IDC_APP_STATUS, s_fm->feedback);
                 return TRUE;
             }
-            if (id == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
+            if (id == IDCANCEL || id == IDOK) {
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -2341,7 +2409,22 @@ static void layout_controls(HWND hwnd, int cw, int ch) {
     const int pad = 6;
     const int hdr_h = 20;
     const int st_h = 18;
-    const int badge_w = 140;
+    int badge_w = 148;
+    if (g_ctl_badge) {
+        HDC hdc = GetDC(g_ctl_badge);
+        if (hdc) {
+            HFONT hf = (HFONT)SendMessage(g_ctl_badge, WM_GETFONT, 0, 0);
+            HGDIOBJ old_f = hf ? SelectObject(hdc, hf) : NULL;
+            SIZE sz = { 0, 0 };
+            const char* ref_pill = " INCOMING: ALLOW ";
+            if (GetTextExtentPoint(hdc, ref_pill, static_cast<int>(strlen(ref_pill)), &sz)) {
+                int mw = static_cast<int>(sz.cx) + 16;
+                if (mw > badge_w) badge_w = mw;
+            }
+            if (old_f) SelectObject(hdc, old_f);
+            ReleaseDC(g_ctl_badge, hdc);
+        }
+    }
 
     int hdr_w = cw - pad * 2;
     if (hdr_w < 80) hdr_w = 80;
@@ -2628,6 +2711,8 @@ OYK_DLG_RET RigControlDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     int proto = oyk_rig_parse_protocol(cfg.rig_protocol);
     switch (msg) {
         case WM_INITDIALOG: {
+            win_apply_window_icon(hdlg);
+            g_rig_hwnd = hdlg;
             if (g_win_rig_st.protocol != proto) oyk_rig_status_init(&g_win_rig_st, proto);
             if (proto == OYK_RIG_PROTO_RADIOFOUNDRY) {
                 SetDlgItemText(hdlg, IDC_RIG_L_A, "Zone (0..):");
@@ -2733,12 +2818,18 @@ OYK_DLG_RET RigControlDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                     return TRUE;
                 }
             }
-            if (id == IDCANCEL) {
-                EndDialog(hdlg, IDCANCEL);
+            if (id == IDCANCEL || id == IDOK) {
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
         }
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_rig_hwnd == hdlg) g_rig_hwnd = NULL;
+            return TRUE;
     }
     return FALSE;
 }
@@ -2942,7 +3033,7 @@ OYK_DLG_RET EditPeerDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 EndDialog(hdlg, IDOK);
                 return TRUE;
             }
-            if (id == IDCANCEL) {
+            if (id == IDCANCEL || id == IDOK) {
                 EndDialog(hdlg, IDCANCEL);
                 return TRUE;
             }
@@ -2960,6 +3051,7 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             static char crlf_buf[1280];
             size_t si = 0, di = 0;
             win_apply_window_icon(hdlg);
+            g_about_hwnd = hdlg;
             SetWindowText(hdlg, oyk_gui_screen_title(OYK_SCR_ABOUT));
             oyk_gui_format_about_text(OYK_ABOUT_STD_CPP98, OYK_ABOUT_RADIO_STD,
                                       OYK_ABOUT_GW_ALL, OYK_NOTICE_NONE,
@@ -2996,17 +3088,24 @@ OYK_DLG_RET AboutDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
         }
 #if defined(_WIN32) && !defined(OYK_WIN16)
         case WM_TIMER:
-            if (wp == 99) {
+            if (wp == 99 && g_win_ui_test) {
                 KillTimer(hdlg, 99);
                 win_capture_hwnd_bmp(hdlg, "about");
-                EndDialog(hdlg, IDOK);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(7);
                 return TRUE;
             }
             break;
 #endif
+        case WM_CLOSE:
+            DestroyWindow(hdlg);
+            return TRUE;
+        case WM_DESTROY:
+            if (g_about_hwnd == hdlg) g_about_hwnd = NULL;
+            return TRUE;
         case WM_COMMAND:
             if (OYK_CMD_ID(wp, lp) == IDOK || OYK_CMD_ID(wp, lp) == IDCANCEL) {
-                EndDialog(hdlg, IDOK);
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -3594,7 +3693,7 @@ OYK_DLG_RET EditIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 EndDialog(hdlg, IDOK);
                 return TRUE;
             }
-            if (id == IDCANCEL) {
+            if (id == IDCANCEL || id == IDOK) {
                 EndDialog(hdlg, IDCANCEL);
                 return TRUE;
             }
@@ -3603,8 +3702,6 @@ OYK_DLG_RET EditIfaceDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return FALSE;
 }
-
-static int        g_win_modal_depth = 0;
 
 static void switch_settings_tab(HWND hdlg, int tab) {
     static const int NODE_IDS[] = {
@@ -3674,19 +3771,40 @@ static void switch_settings_tab(HWND hdlg, int tab) {
         ShowWindow(GetDlgItem(hdlg, THM_IDS[i]), (tab == 7) ? SW_SHOW : SW_HIDE);
     }
 
-    SetDlgItemText(hdlg, IDC_SET_TAB_NODE,  (tab == 0) ? "[ Node ]" : "Node");
-    SetDlgItemText(hdlg, IDC_SET_TAB_BBS,   (tab == 1) ? "[ BBS ]" : "BBS");
-    SetDlgItemText(hdlg, IDC_SET_TAB_CHAT,  (tab == 2) ? "[ CHAT ]" : "CHAT");
-    SetDlgItemText(hdlg, IDC_SET_TAB_IF,    (tab == 3) ? "[ Ifaces ]" : "Ifaces");
-    SetDlgItemText(hdlg, IDC_SET_TAB_PEERS, (tab == 4) ? "[ Peers ]" : "Peers");
-    SetDlgItemText(hdlg, IDC_SET_TAB_RIG,   (tab == 5) ? "[ Rig ]" : "Rig");
-    SetDlgItemText(hdlg, IDC_SET_TAB_PRN,   (tab == 6) ? "[ Printer ]" : "Printer");
-    SetDlgItemText(hdlg, IDC_SET_TAB_THEME, (tab == 7) ? "[ Theme ]" : "Theme");
+    SetDlgItemText(hdlg, IDC_SET_TAB_NODE,  "Node");
+    SetDlgItemText(hdlg, IDC_SET_TAB_BBS,   "BBS");
+    SetDlgItemText(hdlg, IDC_SET_TAB_CHAT,  "CHAT");
+    SetDlgItemText(hdlg, IDC_SET_TAB_IF,    "Ifaces");
+    SetDlgItemText(hdlg, IDC_SET_TAB_PEERS, "Peers");
+    SetDlgItemText(hdlg, IDC_SET_TAB_RIG,   "Rig");
+    SetDlgItemText(hdlg, IDC_SET_TAB_PRN,   "Printer");
+    SetDlgItemText(hdlg, IDC_SET_TAB_THEME, "Theme");
+
+    if (!g_tab_norm_font) {
+        g_tab_norm_font = (HFONT)SendDlgItemMessage(hdlg, IDC_SET_TAB_NODE, WM_GETFONT, 0, 0);
+    }
+    if (!g_tab_bold_font && g_tab_norm_font) {
+        LOGFONT lf;
+        if (GetObject(g_tab_norm_font, sizeof(lf), &lf) > 0) {
+            lf.lfWeight = FW_BOLD;
+            g_tab_bold_font = CreateFontIndirect(&lf);
+        }
+    }
+    if (g_tab_bold_font) {
+        static const int TAB_BTNS[8] = {
+            IDC_SET_TAB_NODE, IDC_SET_TAB_BBS, IDC_SET_TAB_CHAT, IDC_SET_TAB_IF,
+            IDC_SET_TAB_PEERS, IDC_SET_TAB_RIG, IDC_SET_TAB_PRN, IDC_SET_TAB_THEME
+        };
+        for (i = 0; i < 8; ++i) {
+            HFONT f = (i == tab) ? g_tab_bold_font : g_tab_norm_font;
+            if (f) SendDlgItemMessage(hdlg, TAB_BTNS[i], WM_SETFONT, OYK_WPARAM_H(f), TRUE);
+        }
+    }
 
     static const char* BOX_TITLES[8] = {
         "Node Settings", "Packet BBS Settings", "Multi-User CHAT Settings",
-        "Interface Mappings", "Peer Routes & Policies", "Radio / Rig Control Settings",
-        "Line Printer Logging Settings", "Theme & Color Palette"
+        "Interface Mappings", "Peer Routes && Policies", "Radio / Rig Control Settings",
+        "Line Printer Logging Settings", "Theme && Color Palette"
     };
     SetDlgItemText(hdlg, IDC_SET_TAB_BOX, BOX_TITLES[(tab >= 0 && tab < 8) ? tab : 0]);
 }
@@ -3814,10 +3932,7 @@ static void win_printer_callback(oyk_u32 level, const char* formatted_line, void
 }
 
 static int win_run_modal_dlg(WORD idd, HWND owner, DLGPROC proc) {
-    ++g_win_modal_depth;
-    int rc = static_cast<int>(DialogBox(g_hinst, MAKEINTRESOURCE(idd), owner, proc));
-    if (g_win_modal_depth > 0) --g_win_modal_depth;
-    return rc;
+    return static_cast<int>(DialogBox(g_hinst, MAKEINTRESOURCE(idd), owner, proc));
 }
 
 static void populate_theme_dialog_list(HWND hdlg, const OykGuiThemeCtrl* ctrl);
@@ -3833,6 +3948,8 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
     static HBRUSH s_set_prev_br = NULL;
     switch (msg) {
         case WM_INITDIALOG: {
+            g_settings_hwnd = hdlg;
+            win_apply_window_icon(hdlg);
             g_set_draft = g_node.config();
             char buf[32];
             oyk_format_callsign(&g_set_draft.callsign, buf, sizeof(buf));
@@ -3976,11 +4093,85 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                 switch_settings_tab(hdlg, 7);
                 win_capture_hwnd_bmp(hdlg, "settings_theme");
                 apply_win_theme();
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
+                win_schedule_ui_test_next(2);
                 return TRUE;
             }
             break;
 #endif
+        case WM_MEASUREITEM: {
+            MEASUREITEMSTRUCT FAR* mis = (MEASUREITEMSTRUCT FAR*)lp;
+            if (wp == IDC_TH_LIST && mis) {
+                mis->itemHeight = 18;
+                return TRUE;
+            }
+            break;
+        }
+        case WM_DRAWITEM: {
+            DRAWITEMSTRUCT FAR* dis = (DRAWITEMSTRUCT FAR*)lp;
+            if (wp == IDC_TH_LIST && dis && dis->itemID != static_cast<UINT>(-1)) {
+                int r = static_cast<int>(dis->itemID);
+                if (r >= 0 && r < OYK_THEME_COLOR_COUNT) {
+                    OykThemeConfig pal;
+                    oyk_gui_theme_resolve(&s_set_th_ctrl, &pal);
+                    int sel = ((dis->itemState & ODS_SELECTED) != 0);
+                    COLORREF bg_c = sel ? GetSysColor(COLOR_HIGHLIGHT)
+                                        : (g_th_custom_active ? g_th_panel_bg_c : GetSysColor(COLOR_WINDOW));
+                    COLORREF fg_c = sel ? GetSysColor(COLOR_HIGHLIGHTTEXT)
+                                        : (g_th_custom_active ? g_th_panel_fg_c : GetSysColor(COLOR_WINDOWTEXT));
+                    HBRUSH bg_br = CreateSolidBrush(bg_c);
+                    if (bg_br) {
+                        FillRect(dis->hDC, &dis->rcItem, bg_br);
+                        DeleteObject(bg_br);
+                    }
+                    HFONT old_f = g_mono_font
+                                      ? (HFONT)SelectObject(dis->hDC, g_mono_font)
+                                      : NULL;
+                    char hx[12], txt[64];
+                    oyk_theme_format_hex(pal.colors[r], hx, sizeof(hx));
+                    sprintf(txt, "%-22.22s  %-10.10s", oyk_theme_role_label(r), hx);
+                    int old_bk = SetBkMode(dis->hDC, TRANSPARENT);
+                    COLORREF old_tc = SetTextColor(dis->hDC, fg_c);
+                    RECT tr = dis->rcItem;
+                    tr.left += 4;
+                    DrawText(dis->hDC, txt, static_cast<int>(strlen(txt)), &tr,
+                             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SIZE px_sz = { 0, 0 };
+                    const char* col_pfx = "Role                     Color      ";
+                    int sw_x = dis->rcItem.left + 230;
+                    if (GetTextExtentPoint(dis->hDC, col_pfx, static_cast<int>(strlen(col_pfx)), &px_sz)) {
+                        sw_x = dis->rcItem.left + 4 + static_cast<int>(px_sz.cx);
+                    }
+                    if (sw_x > dis->rcItem.right - 50) sw_x = dis->rcItem.right - 50;
+                    if (sw_x < dis->rcItem.left + 120) sw_x = dis->rcItem.left + 120;
+                    RECT sw;
+                    sw.left = sw_x;
+                    sw.top = dis->rcItem.top + 3;
+                    sw.right = dis->rcItem.right - 6;
+                    sw.bottom = dis->rcItem.bottom - 3;
+                    if (sw.right > sw.left + 8 && sw.bottom > sw.top + 4) {
+                        HBRUSH sw_br = CreateSolidBrush(oyk_rgb_to_colorref(pal.colors[r]));
+                        if (sw_br) {
+                            FillRect(dis->hDC, &sw, sw_br);
+                            DeleteObject(sw_br);
+                        }
+                        HBRUSH fr_br = CreateSolidBrush(g_th_custom_active ? g_th_fg_c : RGB(0, 0, 0));
+                        if (fr_br) {
+                            FrameRect(dis->hDC, &sw, fr_br);
+                            DeleteObject(fr_br);
+                        }
+                    }
+                    SetTextColor(dis->hDC, old_tc);
+                    SetBkMode(dis->hDC, old_bk);
+                    if (old_f) SelectObject(dis->hDC, old_f);
+                    if (dis->itemState & ODS_FOCUS) {
+                        DrawFocusRect(dis->hDC, &dis->rcItem);
+                    }
+                }
+                return TRUE;
+            }
+            break;
+        }
 #ifdef WM_CTLCOLORDLG
         case WM_CTLCOLORDLG:
             if (g_th_custom_active && g_th_bg_br) {
@@ -4029,7 +4220,12 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
 #endif
+        case WM_CLOSE:
+            apply_win_theme();
+            DestroyWindow(hdlg);
+            return TRUE;
         case WM_DESTROY:
+            if (g_settings_hwnd == hdlg) g_settings_hwnd = NULL;
             if (s_set_prev_br) { DeleteObject(s_set_prev_br); s_set_prev_br = NULL; }
             break;
         case WM_COMMAND: {
@@ -4375,11 +4571,12 @@ OYK_DLG_RET SettingsDlgProc(HWND hdlg, UINT msg, WPARAM wp, LPARAM lp) {
                     sprintf(st, "Settings saved to %.72s and applied.", res.save_path);
                     set_status(st);
                 }
-                EndDialog(hdlg, IDOK);
+                refresh_gui();
+                DestroyWindow(hdlg);
                 return TRUE;
             } else if (id == IDCANCEL) {
                 apply_win_theme();
-                EndDialog(hdlg, IDCANCEL);
+                DestroyWindow(hdlg);
                 return TRUE;
             }
             break;
@@ -4399,11 +4596,12 @@ static void populate_theme_dialog_list(HWND hdlg, const OykGuiThemeCtrl* ctrl) {
     for (int i = 0; i < OYK_THEME_COLOR_COUNT; ++i) {
         char hx[12], row[80];
         oyk_theme_format_hex(pal.colors[i], hx, sizeof(hx));
-        sprintf(row, "%-22.22s  %-10.10s  [####]",
+        sprintf(row, "%-22.22s  %-10.10s",
                 oyk_theme_role_label(i), hx);
         SendMessage(lb, LB_ADDSTRING, 0, OYK_LPARAM_STR(row));
     }
     SendMessage(lb, LB_SETCURSEL, prev_sel, 0);
+    InvalidateRect(lb, NULL, TRUE);
     char cur_hx[12];
     oyk_theme_format_hex(pal.colors[prev_sel], cur_hx, sizeof(cur_hx));
     SetDlgItemText(hdlg, IDC_TH_HEX, cur_hx);
@@ -4434,15 +4632,52 @@ static void populate_theme_dialog_combo(HWND hdlg, const OykConfig* draft, const
     SendMessage(cb, CB_SETCURSEL, sel, 0);
 }
 
+static void win_open_modeless_tool(WORD idd, HWND* slot, DLGPROC proc) {
+    if (!slot) return;
+    if (*slot && IsWindow(*slot)) {
+        ShowWindow(*slot, SW_RESTORE);
+        BringWindowToTop(*slot);
+        SetActiveWindow(*slot);
+        return;
+    }
+    HWND h = CreateDialog(g_hinst, MAKEINTRESOURCE(idd), NULL, proc);
+    if (h) {
+        *slot = h;
+        ShowWindow(h, SW_SHOW);
+    }
+}
+
+#if defined(_WIN32) && !defined(OYK_WIN16)
+static void win_schedule_ui_test_next(int stage) {
+    if (g_win_ui_test && g_hwnd_main && IsWindow(g_hwnd_main)) {
+        g_ui_test_stage = stage;
+        SetTimer(g_hwnd_main, 96, 60, NULL);
+    }
+}
+#endif
+
 OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             win_apply_window_icon(hwnd);
-            g_mono_font = (HFONT)GetStockObject(OEM_FIXED_FONT);
+            g_mono_font = CreateFont(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                     DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Courier New");
+            if (g_mono_font) {
+                g_mono_font_owned = 1;
+            } else {
+                g_mono_font = (HFONT)GetStockObject(OEM_FIXED_FONT);
+                g_mono_font_owned = 0;
+            }
             g_ctl_header = CreateWindow("STATIC", "", WS_CHILD | WS_VISIBLE,
                                         0, 0, 100, 20, hwnd, OYK_HMENU(IDC_HEADER_TEXT), g_hinst, NULL);
+#if defined(_WIN32) && !defined(OYK_WIN16)
+            g_ctl_badge = CreateWindow("STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE | WS_BORDER,
+                                       0, 0, 100, 20, hwnd, OYK_HMENU(IDC_INCOMING_BADGE), g_hinst, NULL);
+#else
             g_ctl_badge = CreateWindow("STATIC", "", WS_CHILD | WS_VISIBLE | SS_CENTER | WS_BORDER,
                                        0, 0, 100, 20, hwnd, OYK_HMENU(IDC_INCOMING_BADGE), g_hinst, NULL);
+#endif
             g_ctl_ifaces = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT,
                                         0, 0, 100, 100, hwnd, OYK_HMENU(IDC_IFACE_LIST), g_hinst, NULL);
             g_ctl_heard = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT,
@@ -4518,11 +4753,29 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 while (GetMenuItemCount(wmenu) > 0) {
                     RemoveMenu(wmenu, 0, MF_BYPOSITION);
                 }
-                OykGuiWindowItem items[6];
-                int has_term = (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) ? 1 : 0;
-                int cnt = oyk_gui_window_menu_items(has_term, 0, 0, OYK_SCR_MAIN, items, 6);
+                unsigned long mask = 0UL;
+                if (g_lterm_hwnd    && IsWindow(g_lterm_hwnd))    mask |= (1UL << OYK_SCR_TERMINAL);
+                if (g_settings_hwnd && IsWindow(g_settings_hwnd)) mask |= (1UL << OYK_SCR_SETTINGS);
+                if (g_files_hwnd    && IsWindow(g_files_hwnd))    mask |= (1UL << OYK_SCR_FILES);
+                if (g_rig_hwnd      && IsWindow(g_rig_hwnd))      mask |= (1UL << OYK_SCR_RIG);
+                if (g_bans_hwnd     && IsWindow(g_bans_hwnd))     mask |= (1UL << OYK_SCR_BANS);
+                if (g_thelp_hwnd    && IsWindow(g_thelp_hwnd))    mask |= (1UL << OYK_SCR_TERM_HELP);
+                if (g_yapp_up_hwnd  && IsWindow(g_yapp_up_hwnd))  mask |= (1UL << OYK_SCR_YAPP_UPLOAD);
+                if (g_yapp_dl_hwnd  && IsWindow(g_yapp_dl_hwnd))  mask |= (1UL << OYK_SCR_YAPP_DOWNLOAD);
+                if (g_about_hwnd    && IsWindow(g_about_hwnd))    mask |= (1UL << OYK_SCR_ABOUT);
+                OykGuiWindowItem items[12];
+                int cnt = oyk_gui_window_menu_items_ex(mask, OYK_SCR_MAIN, items, 12);
                 for (int i = 0; i < cnt; ++i) {
-                    UINT cmd = (items[i].id == OYK_SCR_TERMINAL) ? IDM_WIN_TERM : IDM_WIN_MAIN;
+                    UINT cmd = IDM_WIN_MAIN;
+                    if      (items[i].id == OYK_SCR_TERMINAL)      cmd = IDM_WIN_TERM;
+                    else if (items[i].id == OYK_SCR_SETTINGS)      cmd = IDM_WIN_SETTINGS;
+                    else if (items[i].id == OYK_SCR_FILES)         cmd = IDM_WIN_FILES;
+                    else if (items[i].id == OYK_SCR_RIG)           cmd = IDM_WIN_RIG;
+                    else if (items[i].id == OYK_SCR_BANS)          cmd = IDM_WIN_BANS;
+                    else if (items[i].id == OYK_SCR_TERM_HELP)     cmd = IDM_WIN_TERM_HELP;
+                    else if (items[i].id == OYK_SCR_YAPP_UPLOAD)   cmd = IDM_WIN_YAPP_UP;
+                    else if (items[i].id == OYK_SCR_YAPP_DOWNLOAD) cmd = IDM_WIN_YAPP_DL;
+                    else if (items[i].id == OYK_SCR_ABOUT)         cmd = IDM_WIN_ABOUT;
                     AppendMenu(wmenu, MF_STRING | (items[i].active ? MF_CHECKED : 0),
                                cmd, items[i].label);
                 }
@@ -4634,22 +4887,25 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
                 g_settings_initial_tab = 0;
-                win_run_modal_dlg(IDD_SETTINGS, hwnd, (DLGPROC)SettingsDlgProc);
+                win_open_modeless_tool(IDD_SETTINGS, &g_settings_hwnd, (DLGPROC)SettingsDlgProc);
+            } else if (wp == 96 && g_win_ui_test) {
+                KillTimer(hwnd, 96);
                 refresh_gui();
-                win_run_modal_dlg(IDD_BANS, hwnd, (DLGPROC)BansDlgProc);
-                refresh_gui();
-                win_run_modal_dlg(IDD_APPROVE, hwnd, (DLGPROC)ApproveFilesDlgProc);
-                refresh_gui();
-                win_run_modal_dlg(IDD_YAPP_UP, hwnd, (DLGPROC)YappUpTestDlgProc);
-                win_run_modal_dlg(IDD_YAPP_DL, hwnd, (DLGPROC)YappDlTestDlgProc);
-                win_run_modal_dlg(IDD_ABOUT, hwnd, (DLGPROC)AboutDlgProc);
-                refresh_gui();
-                if (!g_lterm_hwnd) {
-                    g_lterm_hwnd = CreateDialog(g_hinst, MAKEINTRESOURCE(IDD_TERMINAL),
-                                                NULL, (DLGPROC)TerminalDlgProc);
-                    if (g_lterm_hwnd) ShowWindow(g_lterm_hwnd, SW_SHOW);
+                if (g_ui_test_stage == 2) {
+                    win_open_modeless_tool(IDD_BANS, &g_bans_hwnd, (DLGPROC)BansDlgProc);
+                } else if (g_ui_test_stage == 3) {
+                    win_open_modeless_tool(IDD_APPROVE, &g_files_hwnd, (DLGPROC)ApproveFilesDlgProc);
+                } else if (g_ui_test_stage == 4) {
+                    win_open_modeless_tool(IDD_YAPP_UP, &g_yapp_up_hwnd, (DLGPROC)YappUpTestDlgProc);
+                } else if (g_ui_test_stage == 5) {
+                    win_open_modeless_tool(IDD_YAPP_DL, &g_yapp_dl_hwnd, (DLGPROC)YappDlTestDlgProc);
+                } else if (g_ui_test_stage == 6) {
+                    win_open_modeless_tool(IDD_ABOUT, &g_about_hwnd, (DLGPROC)AboutDlgProc);
+                } else if (g_ui_test_stage == 7) {
+                    win_open_modeless_tool(IDD_TERMINAL, &g_lterm_hwnd, (DLGPROC)TerminalDlgProc);
+                } else if (g_ui_test_stage == 8) {
+                    SetTimer(hwnd, 98, 250, NULL);
                 }
-                SetTimer(hwnd, 98, 1200, NULL);
             } else if (wp == 98 && g_win_ui_test) {
                 KillTimer(hwnd, 98);
                 PostMessage(hwnd, WM_CLOSE, 0, 0);
@@ -4658,9 +4914,6 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_COMMAND: {
             WORD id = OYK_CMD_ID(wp, lp);
-            if (g_win_modal_depth > 0) {
-                return 0;
-            }
             if (id == IDM_ALLOW_INCOMING) {
                 g_node.set_accept_incoming(1);
                 set_status("New incoming connections are now ALLOWED.");
@@ -4669,44 +4922,44 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_node.set_accept_incoming(0);
                 set_status("New incoming connections are now DENIED.");
                 refresh_gui();
-            } else if (id == IDM_TERMINAL) {
-                if (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) {
-                    ShowWindow(g_lterm_hwnd, SW_RESTORE);
-                    BringWindowToTop(g_lterm_hwnd);
-                    SetActiveWindow(g_lterm_hwnd);
-                } else {
-                    g_lterm_hwnd = CreateDialog(g_hinst, MAKEINTRESOURCE(IDD_TERMINAL),
-                                                NULL, (DLGPROC)TerminalDlgProc);
-                    if (g_lterm_hwnd) {
-                        ShowWindow(g_lterm_hwnd, SW_SHOW);
-                    }
+            } else if (id == IDM_TERMINAL || id == IDM_WIN_TERM) {
+                win_open_modeless_tool(IDD_TERMINAL, &g_lterm_hwnd, (DLGPROC)TerminalDlgProc);
+                refresh_gui();
+            } else if (id == IDM_APPROVE_FILES || id == IDM_WIN_FILES) {
+                win_open_modeless_tool(IDD_APPROVE, &g_files_hwnd, (DLGPROC)ApproveFilesDlgProc);
+                refresh_gui();
+            } else if (id == IDM_RIG_CONTROL || id == IDM_WIN_RIG) {
+                win_open_modeless_tool(IDD_RIG_CONTROL, &g_rig_hwnd, (DLGPROC)RigControlDlgProc);
+                refresh_gui();
+            } else if (id == IDM_SETTINGS || id == IDM_WIN_SETTINGS) {
+                if (!g_settings_hwnd || !IsWindow(g_settings_hwnd)) {
+                    g_settings_initial_tab = 0;
                 }
+                win_open_modeless_tool(IDD_SETTINGS, &g_settings_hwnd, (DLGPROC)SettingsDlgProc);
                 refresh_gui();
-            } else if (id == IDM_APPROVE_FILES) {
-                win_run_modal_dlg(IDD_APPROVE, hwnd, (DLGPROC)ApproveFilesDlgProc);
-                refresh_gui();
-            } else if (id == IDM_RIG_CONTROL) {
-                win_run_modal_dlg(IDD_RIG_CONTROL, hwnd, (DLGPROC)RigControlDlgProc);
-                refresh_gui();
-            } else if (id == IDM_SETTINGS) {
-                g_settings_initial_tab = 0;
-                win_run_modal_dlg(IDD_SETTINGS, hwnd, (DLGPROC)SettingsDlgProc);
-                refresh_gui();
-            } else if (id == IDM_BANS) {
-                win_run_modal_dlg(IDD_BANS, hwnd, (DLGPROC)BansDlgProc);
+            } else if (id == IDM_BANS || id == IDM_WIN_BANS) {
+                win_open_modeless_tool(IDD_BANS, &g_bans_hwnd, (DLGPROC)BansDlgProc);
                 refresh_gui();
             } else if (id == IDM_WIN_MAIN) {
                 ShowWindow(hwnd, SW_RESTORE);
                 BringWindowToTop(hwnd);
                 SetActiveWindow(hwnd);
-            } else if (id == IDM_WIN_TERM) {
-                if (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) {
-                    ShowWindow(g_lterm_hwnd, SW_RESTORE);
-                    BringWindowToTop(g_lterm_hwnd);
-                    SetActiveWindow(g_lterm_hwnd);
+            } else if (id == IDM_TERM_HELP || id == IDM_WIN_TERM_HELP) {
+                win_open_modeless_tool(IDD_TERM_HELP, &g_thelp_hwnd, (DLGPROC)TermHelpDlgProc);
+            } else if (id == IDM_WIN_YAPP_UP) {
+                if (g_yapp_up_hwnd && IsWindow(g_yapp_up_hwnd)) {
+                    ShowWindow(g_yapp_up_hwnd, SW_RESTORE);
+                    BringWindowToTop(g_yapp_up_hwnd);
+                    SetActiveWindow(g_yapp_up_hwnd);
                 }
-            } else if (id == IDM_ABOUT) {
-                win_run_modal_dlg(IDD_ABOUT, hwnd, (DLGPROC)AboutDlgProc);
+            } else if (id == IDM_WIN_YAPP_DL) {
+                if (g_yapp_dl_hwnd && IsWindow(g_yapp_dl_hwnd)) {
+                    ShowWindow(g_yapp_dl_hwnd, SW_RESTORE);
+                    BringWindowToTop(g_yapp_dl_hwnd);
+                    SetActiveWindow(g_yapp_dl_hwnd);
+                }
+            } else if (id == IDM_ABOUT || id == IDM_WIN_ABOUT) {
+                win_open_modeless_tool(IDD_ABOUT, &g_about_hwnd, (DLGPROC)AboutDlgProc);
             } else if (id == IDM_EXIT) {
                 PostMessage(hwnd, WM_CLOSE, 0, 0);
             }
@@ -4726,7 +4979,10 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int act = win_run_modal_dlg(IDD_EXIT_PEERS, hwnd, (DLGPROC)ExitPeersDlgProc);
                 if (act == IDC_XPR_REVIEW) {
                     g_settings_initial_tab = 4;
-                    win_run_modal_dlg(IDD_SETTINGS, hwnd, (DLGPROC)SettingsDlgProc);
+                    win_open_modeless_tool(IDD_SETTINGS, &g_settings_hwnd, (DLGPROC)SettingsDlgProc);
+                    if (g_settings_hwnd && IsWindow(g_settings_hwnd)) {
+                        switch_settings_tab(g_settings_hwnd, 4);
+                    }
                     refresh_gui();
                     return 0;
                 }
@@ -4764,10 +5020,17 @@ OYK_WND_RET MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_DESTROY:
-            if (g_lterm_hwnd && IsWindow(g_lterm_hwnd)) {
-                DestroyWindow(g_lterm_hwnd);
-                g_lterm_hwnd = NULL;
-            }
+            if (g_lterm_hwnd    && IsWindow(g_lterm_hwnd))    DestroyWindow(g_lterm_hwnd);
+            if (g_settings_hwnd && IsWindow(g_settings_hwnd)) DestroyWindow(g_settings_hwnd);
+            if (g_files_hwnd    && IsWindow(g_files_hwnd))    DestroyWindow(g_files_hwnd);
+            if (g_rig_hwnd      && IsWindow(g_rig_hwnd))      DestroyWindow(g_rig_hwnd);
+            if (g_bans_hwnd     && IsWindow(g_bans_hwnd))     DestroyWindow(g_bans_hwnd);
+            if (g_thelp_hwnd    && IsWindow(g_thelp_hwnd))    DestroyWindow(g_thelp_hwnd);
+            if (g_about_hwnd    && IsWindow(g_about_hwnd))    DestroyWindow(g_about_hwnd);
+            if (g_yapp_up_hwnd  && IsWindow(g_yapp_up_hwnd))  DestroyWindow(g_yapp_up_hwnd);
+            if (g_yapp_dl_hwnd  && IsWindow(g_yapp_dl_hwnd))  DestroyWindow(g_yapp_dl_hwnd);
+            if (g_mono_font_owned && g_mono_font) { DeleteObject(g_mono_font); g_mono_font = NULL; g_mono_font_owned = 0; }
+            if (g_tab_bold_font) { DeleteObject(g_tab_bold_font); g_tab_bold_font = NULL; }
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
             free_win_theme_brushes();
@@ -5047,14 +5310,18 @@ static int win_run_unit_tests(HINSTANCE hinst) {
 
     if (oyk_gui_settings_tab_count() != 8 ||
         oyk_gui_node_menu_count_ex(1, 0) != 10 ||
+        oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) != 0 ||
+        oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) != 1 ||
+        oyk_gui_is_modal_screen(OYK_SCR_KICK) != 1 ||
+        oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) != 1 ||
         oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) != 0 ||
         oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) != 1) {
         ++fail;
     }
-    /* Modal preemption check via MainWndProc guard */
-    g_win_modal_depth = 1;
-    if (MainWndProc(NULL, WM_COMMAND, IDM_EXIT, 0) != 0) ++fail;
-    g_win_modal_depth = 0;
+    /* Verify live menu remains enabled and dynamic Window menu lists modeless tools */
+    OykGuiWindowItem witems[8];
+    unsigned long open_mask = (1UL << OYK_SCR_SETTINGS) | (1UL << OYK_SCR_TERMINAL);
+    if (oyk_gui_window_menu_items_ex(open_mask, OYK_SCR_MAIN, witems, 8) != 3) ++fail;
     return fail ? 1 : 0;
 }
 #endif
@@ -5244,7 +5511,15 @@ static int win_init_runtime(HINSTANCE hinst, HINSTANCE hprev, const WinCliOpts* 
 static int win_run_message_loop() {
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0) > 0) {
-        if (g_lterm_hwnd && IsDialogMessage(g_lterm_hwnd, &msg)) {
+        if ((g_lterm_hwnd    && IsWindow(g_lterm_hwnd)    && IsDialogMessage(g_lterm_hwnd, &msg)) ||
+            (g_settings_hwnd && IsWindow(g_settings_hwnd) && IsDialogMessage(g_settings_hwnd, &msg)) ||
+            (g_files_hwnd    && IsWindow(g_files_hwnd)    && IsDialogMessage(g_files_hwnd, &msg)) ||
+            (g_rig_hwnd      && IsWindow(g_rig_hwnd)      && IsDialogMessage(g_rig_hwnd, &msg)) ||
+            (g_bans_hwnd     && IsWindow(g_bans_hwnd)     && IsDialogMessage(g_bans_hwnd, &msg)) ||
+            (g_thelp_hwnd    && IsWindow(g_thelp_hwnd)    && IsDialogMessage(g_thelp_hwnd, &msg)) ||
+            (g_about_hwnd    && IsWindow(g_about_hwnd)    && IsDialogMessage(g_about_hwnd, &msg)) ||
+            (g_yapp_up_hwnd  && IsWindow(g_yapp_up_hwnd)  && IsDialogMessage(g_yapp_up_hwnd, &msg)) ||
+            (g_yapp_dl_hwnd  && IsWindow(g_yapp_dl_hwnd)  && IsDialogMessage(g_yapp_dl_hwnd, &msg))) {
             continue;
         }
         TranslateMessage(&msg);

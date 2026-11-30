@@ -141,12 +141,15 @@ case "${MODE}" in
         [[ -f "${APP_BIN}" ]] || { echo "Missing ${APP_BIN}; build ports/macclassic first." >&2; exit 1; }
         if [[ "${MODE}" == "--capture-bw" ]]; then
             EMU="${PLUS_EMU}"; ROM="${PLUS_ROM}"; ROM_NAME="vMac.ROM"; IN_PFX="mcbw"; OUT_PFX="macclassic_bw"
+            FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit terminal terminal_help files yapp_upload yapp_download about)
+            EXPECT_CNT=25
         else
             EMU="${II_EMU}"; ROM="${II_ROM}"; ROM_NAME="MacII.ROM"; IN_PFX="mccl"; OUT_PFX="macclassic_color"
+            FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
+            EXPECT_CNT=26
         fi
         run_in_minivmac "${APP_BIN}" "${EMU}" "${ROM}" "${ROM_NAME}" "1" "${TMP_WORK}"
         hmount "${TMP_WORK}/disk2.dsk" 0 >/dev/null
-        FLOWS=(main menu settings settings_bbs settings_chat settings_ifaces peers settings_rig settings_printer add_iface_1 add_iface_2 add_iface_3 add_iface_4 edit_iface edit_peer bans kick ban exit settings_theme terminal terminal_help files yapp_upload yapp_download about)
         copied=0
         for flow in "${FLOWS[@]}"; do
             if hcopy -r ":${IN_PFX}_${flow}.bmp" "${OUT_DIR}/${OUT_PFX}_${flow}.bmp" >/dev/null 2>&1; then
@@ -155,7 +158,7 @@ case "${MODE}" in
         done
         humount >/dev/null
         echo "Extracted ${copied}/${#FLOWS[@]} ${OUT_PFX} BMP screenshots into ${OUT_DIR}"
-        [[ "${copied}" -eq 26 ]]
+        [[ "${copied}" -eq "${EXPECT_CNT}" ]]
         ;;
     *)
         usage

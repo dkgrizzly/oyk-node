@@ -411,7 +411,7 @@ static void test_esp32c6_ui_flows_and_captures() {
     }
 
     /* 9. About */
-    cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    cap->len = 0; cap->buf[0] = '\0'; con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     assert(con->view_mode() == C6L_VIEW_ABOUT);
     c6l_save_capture("about", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);

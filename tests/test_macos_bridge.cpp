@@ -59,7 +59,10 @@ int main() {
     /* Verify shared oyk_gui schema access & modal preemption */
     MB_CHECK(oyk_gui_settings_tab_count() == 8, "gui_tabs_8");
     MB_CHECK(oyk_gui_node_menu_count_ex(1, 0) == 10, "gui_menu_10_bans_no_about");
-    MB_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 1 &&
+    MB_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0 &&
+             oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1 &&
+             oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1 &&
+             oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) == 0 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1, "macos_modal_preemption");
     for (int mi = 0; mi < oyk_gui_node_menu_count_ex(1, 0); ++mi) {

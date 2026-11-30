@@ -21,6 +21,10 @@
 #include <Memory.h>
 
 static void mc_init_toolbox() {
+    SetApplLimit(reinterpret_cast<Ptr>(reinterpret_cast<char*>(LMGetApplLimit()) - 32768L));
+    MaxApplZone();
+    MoreMasters();
+    MoreMasters();
     InitGraf(&qd.thePort);
     InitFonts();
     FlushEvents(everyEvent, 0);
@@ -29,9 +33,6 @@ static void mc_init_toolbox() {
     TEInit();
     InitDialogs(NULL);
     InitCursor();
-    MaxApplZone();
-    MoreMasters();
-    MoreMasters();
 }
 
 int main() {

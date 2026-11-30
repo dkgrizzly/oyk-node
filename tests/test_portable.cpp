@@ -780,9 +780,21 @@ static void test_portable_settings_reconfig_and_readonly() {
     }
     assert(saw_chat_unavail == 1);
 
-    /* 3. Manual deny MUST stay disabled across config changes */
+    /* 3. Manual deny MUST stay disabled across config changes and log at INFO level */
     node->set_accept_incoming(0);
     assert(node->accept_incoming() == 0);
+    assert(node->status_level() == OYK_STATUS_READY);
+    {
+        int saw_info_denied = 0;
+        for (int li = 0; li < node->console_log_count(); ++li) {
+            const char* ln = node->console_log_line(li);
+            if (ln && strstr(ln, "[INFO]") != NULL &&
+                strstr(ln, "Incoming connections DENIED") != NULL) {
+                saw_info_denied = 1;
+            }
+        }
+        assert(saw_info_denied == 1);
+    }
     *upd = node->config();
     oyk_parse_callsign("W2AW-7", &upd->callsign);
     upd->accept_incoming = 1;
@@ -2067,7 +2079,7 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
 
     /* 1b. Drop-down Node Menu */
     dos_render_mock_main_pal(v, g, p, 1);
-    mr.top = 1; mr.left = 0; mr.h = 13; mr.w = 34;
+    mr.top = 1; mr.left = 0; mr.h = 12; mr.w = 34;
     dos_modal_frame(v, g, mr, "", bdr, fill);
     dos_vid_puts(v, 2, 1, p.msel, " [A] Allow Incoming Connections ", 32);
     dos_vid_puts(v, 3, 1, fill,   " [D] Deny Incoming Connections  ", 32);
@@ -2077,9 +2089,8 @@ static void run_dos_mock_flow_suite(const char* prefix, OykDosGfx* g, const DosM
     dos_vid_puts(v, 7, 1, fill,   " [R] Radio Control...           ", 32);
     dos_vid_puts(v, 8, 1, fill,   " [S] Settings...                ", 32);
     dos_vid_puts(v, 9, 1, fill,   " [B] Kick / Ban Users...        ", 32);
-    dos_vid_puts(v, 10, 1, fill,  " [?] About OYK NODE...          ", 32);
-    dos_vid_hdiv(v, 11, 0, 34, bdr);
-    dos_vid_puts(v, 12, 1, fill,  " [X] Exit                       ", 32);
+    dos_vid_hdiv(v, 10, 0, 34, bdr);
+    dos_vid_puts(v, 11, 1, fill,  " [X] Exit                       ", 32);
     assert(dos_vid_flush(v) > 0);
     if (g) dos_gfx_present(g, sim_vram, 1);
     dos_save_capture_prefixed(prefix, "menu", v, g);
@@ -2609,6 +2620,8 @@ static void test_dos_keymap_discipline() {
     assert(oyk_dos_map_main_key('q', 0, 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_main_key('?', 0, 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_main_key(0x0E, 0, 0) == OYK_DACT_OPEN_MENU);
+    assert(oyk_dos_map_main_key(0, 49, 0) == OYK_DACT_OPEN_MENU);
+    assert(oyk_dos_map_main_key(0, 35, 0) == OYK_DACT_OPEN_HELP);
     assert(oyk_dos_map_main_key(0, 68, 0) == OYK_DACT_OPEN_MENU);
     assert(oyk_dos_map_main_key('\t', 0, 0) == OYK_DACT_TERM);
     assert(oyk_dos_map_main_key(0, 67, 0) == OYK_DACT_TERM);
@@ -2623,7 +2636,9 @@ static void test_dos_keymap_discipline() {
     assert(oyk_dos_map_menu_key('h', 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_menu_key('t', 0) == OYK_DACT_NONE);
     assert(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BANS);
-    assert(oyk_dos_map_menu_key('?', 0) == OYK_DACT_ABOUT);
+    assert(oyk_dos_map_menu_key('?', 0) == OYK_DACT_NONE);
+    assert(oyk_dos_map_help_menu_key('h', 0) == OYK_DACT_TERM_HELP);
+    assert(oyk_dos_map_help_menu_key('?', 0) == OYK_DACT_ABOUT);
     printf("[PASS] test_dos_keymap_discipline\n");
 }
 
@@ -2701,9 +2716,61 @@ static void test_portable_passthru_and_serial_flow() {
     printf("[PASS] test_portable_passthru_and_serial_flow\n");
 }
 
+static void test_portable_mac_hfs_path_helpers() {
+    char buf[128];
+
+    oyk_mac_normalize_hfs_path("NODE.CFG", buf, sizeof(buf));
+    assert(strcmp(buf, "NODE.CFG") == 0);
+
+    oyk_mac_normalize_hfs_path("logs", buf, sizeof(buf));
+    assert(strcmp(buf, "logs") == 0);
+
+    oyk_mac_normalize_hfs_path("logs/", buf, sizeof(buf));
+    assert(strcmp(buf, "logs") == 0);
+
+    oyk_mac_normalize_hfs_path("logs/node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":logs:node.log") == 0);
+
+    oyk_mac_normalize_hfs_path("./logs/node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":logs:node.log") == 0);
+
+    oyk_mac_normalize_hfs_path("data/logs/node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":data:logs:node.log") == 0);
+
+    oyk_mac_normalize_hfs_path(":logs:node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":logs:node.log") == 0);
+
+    oyk_mac_normalize_hfs_path("OYKOUT:TESTLOG.TXT", buf, sizeof(buf));
+    assert(strcmp(buf, "OYKOUT:TESTLOG.TXT") == 0);
+
+    oyk_mac_normalize_hfs_path("Macintosh HD:OYK:logs", buf, sizeof(buf));
+    assert(strcmp(buf, "Macintosh HD:OYK:logs") == 0);
+
+    oyk_mac_normalize_hfs_path("Macintosh HD:", buf, sizeof(buf));
+    assert(strcmp(buf, "Macintosh HD:") == 0);
+
+    oyk_mac_normalize_hfs_path("Macintosh HD:OYK/logs", buf, sizeof(buf));
+    assert(strcmp(buf, "Macintosh HD:OYK:logs") == 0);
+
+    oyk_mac_join_hfs_path("logs", "node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":logs:node.log") == 0);
+
+    oyk_mac_join_hfs_path(":logs", "node.log", buf, sizeof(buf));
+    assert(strcmp(buf, ":logs:node.log") == 0);
+
+    oyk_mac_join_hfs_path("Macintosh HD:OYK:logs", "node.log", buf, sizeof(buf));
+    assert(strcmp(buf, "Macintosh HD:OYK:logs:node.log") == 0);
+
+    oyk_mac_join_hfs_path("", "NODE.CFG", buf, sizeof(buf));
+    assert(strcmp(buf, "NODE.CFG") == 0);
+
+    printf("[PASS] test_portable_mac_hfs_path_helpers\n");
+}
+
 int oyk_run_portable_tests() {
     test_dos_keymap_discipline();
     test_portable_passthru_and_serial_flow();
+    test_portable_mac_hfs_path_helpers();
     test_portable_eol_and_config();
     test_portable_ax25_kiss_and_bans();
     test_portable_yapp_and_local_terminal();

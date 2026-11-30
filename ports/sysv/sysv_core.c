@@ -119,11 +119,11 @@ static void s_trim_inplace(char *s) {
 }
 
 int oyk_sysv_node_menu_count(void) {
-    return 11;
+    return 10;
 }
 
 const OykSysvMenuItem *oyk_sysv_node_menu_item(int idx) {
-    static const OykSysvMenuItem items[11] = {
+    static const OykSysvMenuItem items[10] = {
         { OYK_SYSV_ACT_ALLOW_INCOMING, "Allow Incoming Connections", "Allow Incoming Connections", 'A', 0 },
         { OYK_SYSV_ACT_DENY_INCOMING,  "Deny Incoming Connections",  "Deny Incoming Connections",  'D', 0 },
         { OYK_SYSV_ACT_NONE,           "-",                          "-",                          0,   1 },
@@ -132,11 +132,10 @@ const OykSysvMenuItem *oyk_sysv_node_menu_item(int idx) {
         { OYK_SYSV_ACT_RIG,            "Radio Control...",           "Radio Control...",           'R', 0 },
         { OYK_SYSV_ACT_SETTINGS,       "Settings...",                "Settings...",                'S', 0 },
         { OYK_SYSV_ACT_BANS,           "Kick / Ban Users...",        "Kick / Ban Users...",        'B', 0 },
-        { OYK_SYSV_ACT_ABOUT,          "About OYK NODE...",          "About OYK NODE...",          '?', 0 },
         { OYK_SYSV_ACT_NONE,           "-",                          "-",                          0,   1 },
         { OYK_SYSV_ACT_EXIT,           "Exit",                       "Exit",                       'Q', 0 }
     };
-    if (idx < 0 || idx >= 11) return NULL;
+    if (idx < 0 || idx >= 10) return NULL;
     return &items[idx];
 }
 
@@ -546,7 +545,7 @@ void oyk_sysv_format_duration(sysv_u32 secs, char *dst, size_t cap) {
 }
 
 const char *oyk_sysv_format_incoming_pill(int accept_in, int compact) {
-    if (compact) return accept_in ? "IN:ALLOW" : "IN:DENY";
+    (void)compact;
     return accept_in ? "INCOMING: ALLOW" : "INCOMING: DENY";
 }
 

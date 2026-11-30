@@ -53,7 +53,10 @@ int main() {
     oyk_run_shared_port_parity_tests(NULL, stdout, &g_fail);
     CHECK(oyk_gui_settings_tab_count() == 8);
     CHECK(oyk_gui_node_menu_count() == 11);
-    CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 1);
+    CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0);
+    CHECK(oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1);
+    CHECK(oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1);
+    CHECK(oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1);
     CHECK(oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) == 0);
     CHECK(oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1);
     printf("oyk_atarist_tests: failures=%d\n", g_fail);

@@ -222,10 +222,15 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
             errors.append(f"[{port}/{flow}] unexpected '[X]' close button outside modal")
 
     if flow == "main":
-        if "Node" not in row0:
-            errors.append(f"[{port}/main] Row 1 missing 'Node' menu bar: {row0!r}")
+        if "Node" not in row0 or "Help" not in row0:
+            errors.append(f"[{port}/main] Row 1 missing 'Node'/'Help' menu bar: {row0!r}")
         if "F9:Terminal" not in row0 or "F10:Menu" not in row0:
             errors.append(f"[{port}/main] Row 1 missing 'F9:Terminal'/'F10:Menu' hint: {row0!r}")
+        if is_mono:
+            if "[INCOMING:" in text:
+                errors.append(f"[{port}/main] monochrome status bar must not wrap INCOMING in brackets")
+            if "| INCOMING: ALLOW" not in text and "| INCOMING: DENY" not in text:
+                errors.append(f"[{port}/main] monochrome status bar missing '| INCOMING: ALLOW/DENY' separator")
         need("Interfaces")
         need("Last 5")
         need("Active Connections")
@@ -233,6 +238,8 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
     elif flow == "menu":
         need("Allow Incoming")
         need("Settings")
+        if "About OYK" in text:
+            errors.append(f"[{port}/menu] Node Menu must omit 'About OYK' (belongs in Help menu)")
     elif flow in ("settings", "settings_bbs", "settings_chat", "settings_ifaces",
                   "settings_rig", "settings_printer"):
         if "Node" not in row0:
@@ -316,7 +323,7 @@ def check_flow(port: str, flow: str, lines: list, bg_grid, errors: list) -> None
             need("Preview")
         need("Lt/Rt:")
     elif flow == "terminal":
-        if "Node" not in row0 or "F9:Console" not in row0 or "F10:Menu" not in row0:
+        if "Node" not in row0 or "Help" not in row0 or "F9:Console" not in row0 or "F10:Menu" not in row0:
             errors.append(f"[{port}/terminal] Row 1 missing unified terminal menu bar: {row0!r}")
         need("Ctrl-A Z:Help", "Ctrl-A Help hint")
         need("Echo:", "Echo status indicator")

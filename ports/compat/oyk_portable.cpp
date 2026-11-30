@@ -41,9 +41,19 @@ void oyk_imxrt_closedir(void* dir_handle);
 #define OYK_RMDIR(p) ((void)(p), -1)
 #endif
 #elif defined(OYK_TARGET_MACCLASSIC)
-#include <sys/stat.h>
-#define OYK_MKDIR(p) ((void)(p), -1)
-#define OYK_RMDIR(p) ((void)(p), -1)
+extern "C" {
+int oyk_mac_mkdir(const char* path);
+int oyk_mac_rmdir(const char* path);
+int oyk_mac_is_regular_file(const char* path);
+int oyk_mac_is_directory(const char* path);
+void* oyk_mac_opendir(const char* dir_path);
+int oyk_mac_readdir(void* dir_handle, char* name_out, size_t name_sz,
+                    int* is_dir_out, oyk_u32* size_out);
+void oyk_mac_closedir(void* dir_handle);
+void oyk_mac_set_text_file_type(const char* path);
+}
+#define OYK_MKDIR(p) oyk_mac_mkdir(p)
+#define OYK_RMDIR(p) oyk_mac_rmdir(p)
 #else
 #include <dirent.h>
 #include <limits.h>
@@ -141,16 +151,23 @@ const char* level_name_str(oyk_u32 level) {
 OYK_NOINLINE void make_dir_simple(const char* path) {
     if (!path || !path[0]) return;
     char tmp[128];
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_normalize_hfs_path(path, tmp, sizeof(tmp));
+#else
     safe_copy(tmp, sizeof(tmp), path);
     size_t len = strlen(tmp);
     while (len > 1 && (tmp[len - 1] == '/' || tmp[len - 1] == '\\')) {
         tmp[--len] = '\0';
     }
+#endif
     OYK_MKDIR(tmp);
 }
 
 void append_path_seg(char* buf, size_t buf_sz, const char* seg) {
     if (!buf || buf_sz == 0 || !seg || !seg[0]) return;
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_join_hfs_path(buf, seg, buf, buf_sz);
+#else
     size_t len = strlen(buf);
     if (len > 0 && buf[len - 1] != '/' && buf[len - 1] != '\\' && len + 1 < buf_sz) {
 #if defined(_WIN32) || defined(_WIN64) || defined(__DOS__) || defined(__MSDOS__) || defined(__WATCOMC__)
@@ -164,15 +181,20 @@ void append_path_seg(char* buf, size_t buf_sz, const char* seg) {
     if (rem > 0) {
         strncat(buf, seg, rem);
     }
+#endif
 }
 
 void join_path(const char* dir, const char* file, char* out, size_t out_sz) {
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_join_hfs_path(dir, file, out, out_sz);
+#else
     if (!dir || !dir[0]) {
         safe_copy(out, out_sz, file);
         return;
     }
     safe_copy(out, out_sz, dir);
     append_path_seg(out, out_sz, file);
+#endif
 }
 
 /* Reads entire file into heap buffer (caller frees). */
@@ -251,10 +273,107 @@ int valid_timestamp_15(const char* s) {
 
 } // namespace
 
+static void make_dirs_recursive(const char* path);
+
+void oyk_mac_normalize_hfs_path(const char* in, char* out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    if (!in || !in[0]) {
+        out[0] = '\0';
+        return;
+    }
+    const char* p = in;
+    int had_dot_slash = 0;
+    while (p[0] == '.' && (p[1] == '/' || p[1] == '\\')) {
+        had_dot_slash = 1;
+        p += 2;
+    }
+    if ((p[0] == '.' && p[1] == '\0') || (had_dot_slash && p[0] == '\0')) {
+        safe_copy(out, out_sz, ":");
+        return;
+    }
+    int is_abs_hfs = 0;
+    {
+        const char* q = p;
+        while (*q && *q != ':' && *q != '/' && *q != '\\') ++q;
+        if (q > p && *q == ':') is_abs_hfs = 1;
+    }
+    int has_leading_sep = 0;
+    if (!is_abs_hfs && (*p == ':' || *p == '/' || *p == '\\')) {
+        has_leading_sep = 1;
+        while (*p == ':' || *p == '/' || *p == '\\') ++p;
+    }
+    size_t n = 0;
+    int colons = 0;
+    while (*p && n + 1 < out_sz) {
+        char c = *p++;
+        if (c == '/' || c == '\\') c = ':';
+        if (c == ':' && n > 0 && out[n - 1] == ':') continue;
+        if (c == ':') ++colons;
+        out[n++] = c;
+    }
+    out[n] = '\0';
+    while (n > 0 && out[n - 1] == ':') {
+        if (is_abs_hfs && colons == 1) break;
+        out[--n] = '\0';
+        --colons;
+    }
+    if (!is_abs_hfs && (colons > 0 || has_leading_sep)) {
+        if (n == 0) {
+            safe_copy(out, out_sz, ":");
+        } else {
+            size_t cp = (n + 1 < out_sz) ? n : (out_sz - 2);
+            memmove(out + 1, out, cp);
+            out[0] = ':';
+            out[cp + 1] = '\0';
+        }
+    }
+}
+
+void oyk_mac_join_hfs_path(const char* dir, const char* seg, char* out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    if (!dir || !dir[0]) {
+        oyk_mac_normalize_hfs_path(seg, out, out_sz);
+        return;
+    }
+    oyk_mac_normalize_hfs_path(dir, out, out_sz);
+    if (!seg || !seg[0]) return;
+    const char* s = seg;
+    while (*s == ':' || *s == '/' || *s == '\\') ++s;
+    if (!*s) return;
+    size_t len = strlen(out);
+    if (len == 0) {
+        oyk_mac_normalize_hfs_path(s, out, out_sz);
+        return;
+    }
+    if (strchr(out, ':') == NULL) {
+        size_t cp = (len + 1 < out_sz) ? len : (out_sz - 2);
+        memmove(out + 1, out, cp);
+        out[0] = ':';
+        out[cp + 1] = '\0';
+        len = cp + 1;
+    }
+    if (out[len - 1] != ':' && len + 1 < out_sz) {
+        out[len++] = ':';
+        out[len] = '\0';
+    }
+    while (*s && len + 1 < out_sz) {
+        char ch = *s++;
+        if (ch == '/' || ch == '\\') ch = ':';
+        if (ch == ':' && len > 0 && out[len - 1] == ':') continue;
+        out[len++] = ch;
+    }
+    out[len] = '\0';
+    while (len > 1 && out[len - 1] == ':') {
+        out[--len] = '\0';
+    }
+}
+
 OykLineEnding oyk_platform_default_eol() {
 #if defined(_WIN32) || defined(_WIN64) || defined(_WIN16) || defined(__WINDOWS__) || \
     defined(__DOS__) || defined(__MSDOS__) || defined(_MSDOS) || defined(__WATCOMC__)
     return OYK_EOL_CRLF;
+#elif defined(OYK_TARGET_MACCLASSIC)
+    return OYK_EOL_CR;
 #else
     return OYK_EOL_LF;
 #endif
@@ -1091,6 +1210,27 @@ static void resolve_cfg_subpath(const char* base_cfg_path, const char* raw, char
     if (!out || out_sz == 0) return;
     out[0] = '\0';
     if (!raw || !raw[0]) return;
+#if defined(OYK_TARGET_MACCLASSIC)
+    int is_abs = 0;
+    {
+        const char* p = raw;
+        while (*p && *p != ':' && *p != '/' && *p != '\\') ++p;
+        if (p > raw && *p == ':') is_abs = 1;
+    }
+    if (is_abs || raw[0] == '/' || raw[0] == '\\' || raw[0] == ':' || !base_cfg_path || !base_cfg_path[0]) {
+        oyk_mac_normalize_hfs_path(raw, out, out_sz);
+        return;
+    }
+    char dir[128];
+    oyk_mac_normalize_hfs_path(base_cfg_path, dir, sizeof(dir));
+    char* col = strrchr(dir, ':');
+    if (col) {
+        *(col + 1) = '\0';
+        oyk_mac_join_hfs_path(dir, raw, out, out_sz);
+        return;
+    }
+    oyk_mac_normalize_hfs_path(raw, out, out_sz);
+#else
     int is_abs = 0;
     if (raw[0] == '/' || raw[0] == '\\') is_abs = 1;
     else if (isalpha(static_cast<unsigned char>(raw[0])) && raw[1] == ':') is_abs = 1;
@@ -1109,12 +1249,16 @@ static void resolve_cfg_subpath(const char* base_cfg_path, const char* raw, char
         return;
     }
     safe_copy(out, out_sz, raw);
+#endif
 }
 
 static void normalize_cmp_path(const char* in, char* out, size_t out_sz) {
     if (!out || out_sz == 0) return;
     out[0] = '\0';
     if (!in) return;
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_normalize_hfs_path(in, out, out_sz);
+#else
     size_t i = 0;
     if (in[0] == '.' && (in[1] == '/' || in[1] == '\\')) in += 2;
     while (*in && i + 1 < out_sz) {
@@ -1127,6 +1271,7 @@ static void normalize_cmp_path(const char* in, char* out, size_t out_sz) {
         ++in;
     }
     out[i] = '\0';
+#endif
 }
 
 static int portable_same_path(const char* a, const char* b) {
@@ -1134,7 +1279,7 @@ static int portable_same_path(const char* a, const char* b) {
     char na[128], nb[128];
     normalize_cmp_path(a, na, sizeof(na));
     normalize_cmp_path(b, nb, sizeof(nb));
-#if defined(__DOS__) || defined(__WINDOWS__) || defined(_WIN32) || defined(_WIN64)
+#if defined(__DOS__) || defined(__WINDOWS__) || defined(_WIN32) || defined(_WIN64) || defined(OYK_TARGET_MACCLASSIC)
     return (stricmp_ascii(na, nb) == 0) ? 1 : 0;
 #else
     return (strcmp(na, nb) == 0) ? 1 : 0;
@@ -1174,7 +1319,11 @@ void oyk_config_resolve_bbs_mail(const OykConfig* cfg, char* out, size_t out_sz)
     if (cfg && cfg->source_path[0]) {
         resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
     } else {
+#if defined(OYK_TARGET_MACCLASSIC)
+        oyk_mac_normalize_hfs_path(raw, out, out_sz);
+#else
         safe_copy(out, out_sz, raw);
+#endif
     }
 }
 
@@ -1184,7 +1333,11 @@ void oyk_config_resolve_bbs_files(const OykConfig* cfg, char* out, size_t out_sz
     if (cfg && cfg->source_path[0]) {
         resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
     } else {
+#if defined(OYK_TARGET_MACCLASSIC)
+        oyk_mac_normalize_hfs_path(raw, out, out_sz);
+#else
         safe_copy(out, out_sz, raw);
+#endif
     }
 }
 
@@ -1194,7 +1347,11 @@ void oyk_config_resolve_log_path(const OykConfig* cfg, char* out, size_t out_sz)
     if (cfg && cfg->source_path[0]) {
         resolve_cfg_subpath(cfg->source_path, raw, out, out_sz);
     } else {
+#if defined(OYK_TARGET_MACCLASSIC)
+        oyk_mac_normalize_hfs_path(raw, out, out_sz);
+#else
         safe_copy(out, out_sz, raw);
+#endif
     }
 }
 
@@ -2500,6 +2657,9 @@ int oyk_config_save(const OykConfig* cfg, const char* path) {
     }
 
     fclose(fp);
+#ifdef OYK_TARGET_MACCLASSIC
+    oyk_mac_set_text_file_type(target);
+#endif
 
     const char* ext_targets[3] = { if_target, pr_target, th_target };
     for (int s = 0; s < 3; ++s) {
@@ -2538,6 +2698,9 @@ int oyk_config_save(const OykConfig* cfg, const char* path) {
             }
         }
         fclose(efp);
+#ifdef OYK_TARGET_MACCLASSIC
+        oyk_mac_set_text_file_type(ext_targets[s]);
+#endif
     }
     return 1;
 }
@@ -2623,7 +2786,7 @@ int OykPortableNode::init(const OykConfig* cfg, OykTxCallback tx_cb, void* tx_ct
     if (file_logging_allowed()) {
         char log_dir[160];
         oyk_config_resolve_log_path(&cfg_, log_dir, sizeof(log_dir));
-        make_dir_simple(log_dir);
+        make_dirs_recursive(log_dir);
     }
 
     iface_count_ = cfg_.iface_count;
@@ -3214,6 +3377,9 @@ int OykPortableNode::save_banlist() {
                 fbin, bans_[i].reason, nl);
     }
     fclose(fp);
+#ifdef OYK_TARGET_MACCLASSIC
+    oyk_mac_set_text_file_type(banlist_path_);
+#endif
     return 1;
 }
 
@@ -3300,6 +3466,9 @@ void OykPortableNode::write_log_file_line(OykLogFileEntry* lf, const char* line,
         const char* nl = oyk_eol_bytes(oyk_platform_default_eol());
         fprintf(fp, "%s%s", line, nl);
         fclose(fp);
+#ifdef OYK_TARGET_MACCLASSIC
+        oyk_mac_set_text_file_type(full_path);
+#endif
     }
 }
 
@@ -3308,7 +3477,7 @@ void OykPortableNode::set_storage_is_flash(int is_flash) {
     if (file_logging_allowed()) {
         char log_dir[160];
         oyk_config_resolve_log_path(&cfg_, log_dir, sizeof(log_dir));
-        make_dir_simple(log_dir);
+        make_dirs_recursive(log_dir);
     }
 }
 
@@ -3664,7 +3833,19 @@ static int oyk_list_dir_entries(const char* dir_path, OykDirEnt* out, int max_ou
     (void)dir_path;
 #endif
 #elif defined(OYK_TARGET_MACCLASSIC)
-    (void)dir_path;
+    void* dh = oyk_mac_opendir(dir_path);
+    if (!dh) return 0;
+    char dname[64];
+    int dis_dir = 0;
+    oyk_u32 dsz = 0;
+    while (count < max_out && oyk_mac_readdir(dh, dname, sizeof(dname), &dis_dir, &dsz)) {
+        if (!oyk_yapp_is_safe_filename(dname)) continue;
+        safe_copy(out[count].name, sizeof(out[count].name), dname);
+        out[count].is_dir = dis_dir ? 1 : 0;
+        out[count].size = dis_dir ? 0UL : dsz;
+        ++count;
+    }
+    oyk_mac_closedir(dh);
 #else
     DIR* d = opendir(dir_path);
     if (!d) return 0;
@@ -3724,7 +3905,9 @@ static int oyk_is_regular_file(const char* path) {
     if (stat(path, &st) != 0) return 0;
     return S_ISREG(st.st_mode) ? 1 : 0;
 #endif
-#elif defined(OYK_TARGET_MACCLASSIC) || defined(ESP_PLATFORM)
+#elif defined(OYK_TARGET_MACCLASSIC)
+    return oyk_mac_is_regular_file(path);
+#elif defined(ESP_PLATFORM)
     struct stat st;
     if (stat(path, &st) != 0) return 0;
     return S_ISREG(st.st_mode) ? 1 : 0;
@@ -3755,7 +3938,9 @@ static int oyk_is_directory(const char* path) {
     if (stat(path, &st) != 0) return 0;
     return S_ISDIR(st.st_mode) ? 1 : 0;
 #endif
-#elif defined(OYK_TARGET_MACCLASSIC) || defined(ESP_PLATFORM)
+#elif defined(OYK_TARGET_MACCLASSIC)
+    return oyk_mac_is_directory(path);
+#elif defined(ESP_PLATFORM)
     struct stat st;
     if (stat(path, &st) != 0) return 0;
     return S_ISDIR(st.st_mode) ? 1 : 0;
@@ -3769,6 +3954,23 @@ static int oyk_is_directory(const char* path) {
 OYK_NOINLINE static void make_dirs_recursive(const char* path) {
     if (!path || !path[0]) return;
     char tmp[192];
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_normalize_hfs_path(path, tmp, sizeof(tmp));
+    size_t len = strlen(tmp);
+    int skipped_vol = (tmp[0] == ':') ? 1 : 0;
+    for (size_t i = 1; i < len; ++i) {
+        if (tmp[i] == ':') {
+            if (!skipped_vol) {
+                skipped_vol = 1;
+                continue;
+            }
+            tmp[i] = '\0';
+            make_dir_simple(tmp);
+            tmp[i] = ':';
+        }
+    }
+    make_dir_simple(tmp);
+#else
     safe_copy(tmp, sizeof(tmp), path);
     size_t len = strlen(tmp);
     for (size_t i = 1; i < len; ++i) {
@@ -3781,6 +3983,7 @@ OYK_NOINLINE static void make_dirs_recursive(const char* path) {
         }
     }
     make_dir_simple(tmp);
+#endif
 }
 
 int oyk_bbs_resolve_safe_path(const char* files_root,
@@ -3871,12 +4074,16 @@ int oyk_bbs_resolve_safe_path(const char* files_root,
 
     char abs_buf[192];
     char rel_buf[96];
+#if defined(OYK_TARGET_MACCLASSIC)
+    oyk_mac_normalize_hfs_path(root, abs_buf, sizeof(abs_buf));
+#else
     safe_copy(abs_buf, sizeof(abs_buf), root);
     /* Strip trailing slash from root copy */
     size_t rlen = strlen(abs_buf);
     while (rlen > 1 && (abs_buf[rlen - 1] == '/' || abs_buf[rlen - 1] == '\\')) {
         abs_buf[--rlen] = '\0';
     }
+#endif
     rel_buf[0] = '\0';
     for (int i = 0; i < depth; ++i) {
         append_path_seg(abs_buf, sizeof(abs_buf), stack[i]);
@@ -4666,7 +4873,7 @@ void OykPortableNode::bbs_load_index() {
 int OykPortableNode::bbs_save_index() const {
     char dir[128], idx_path[160];
     oyk_config_resolve_bbs_mail(&cfg_, dir, sizeof(dir));
-    make_dir_simple(dir);
+    make_dirs_recursive(dir);
     join_path(dir, "BBS.IDX", idx_path, sizeof(idx_path));
     FILE* fp = fopen(idx_path, "wb");
     if (!fp) return 0;
@@ -4685,7 +4892,7 @@ int OykPortableNode::bbs_save_msg_file(const OykBbsMsgMeta* meta, const char* bo
     if (!meta) return 0;
     char dir[128], fname[24], full[160];
     oyk_config_resolve_bbs_mail(&cfg_, dir, sizeof(dir));
-    make_dir_simple(dir);
+    make_dirs_recursive(dir);
     sprintf(fname, "M%lu.MSG", static_cast<unsigned long>(meta->id));
     join_path(dir, fname, full, sizeof(full));
     FILE* fp = fopen(full, "wb");
@@ -6245,7 +6452,7 @@ void OykPortableNode::tick() {
 void OykPortableNode::set_accept_incoming(int allow) {
     accept_incoming_ = allow ? 1 : 0;
     manual_deny_incoming_ = allow ? 0 : 1;
-    log_message(allow ? OYK_LOG_INFO : OYK_LOG_WARNING,
+    log_message(OYK_LOG_INFO,
                 allow ? "Incoming connections ALLOWED" : "Incoming connections DENIED");
 }
 

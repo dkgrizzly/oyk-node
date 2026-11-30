@@ -2383,6 +2383,18 @@ void test_live_settings_reconfig_and_readonly_fs() {
     {
         engine.set_accept_incoming(false);
         assert(!engine.accept_incoming());
+        {
+            const auto snap = engine.snapshot();
+            assert(snap.status_level == 0);
+            bool saw_info_denied = false;
+            for (const auto& ln : snap.recent_logs) {
+                if (ln.find("[INFO]") != std::string::npos &&
+                    ln.find("Incoming connections DENIED") != std::string::npos) {
+                    saw_info_denied = true;
+                }
+            }
+            assert(saw_info_denied);
+        }
         node::NodeConfig upd = engine.config();
         upd.callsign = ax25::Callsign{"W2AW", 7};
         upd.accept_incoming_default = true;

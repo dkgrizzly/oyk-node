@@ -38,12 +38,17 @@ extern "C" {
 #define TI99_ACT_ABOUT          8
 #define TI99_ACT_EXIT           9
 #define TI99_ACT_TOGGLE_IN      10
+#define TI99_ACT_TERM_HELP      11
 
 #define TI99_KEY_TAB            0x09
 #define TI99_KEY_CTRL_N         0x0E
 #define TI99_KEY_ESC            0x1B
 #define TI99_KEY_F9             0x109
 #define TI99_KEY_F10            0x10A
+#define TI99_KEY_LEFT           0x10B
+#define TI99_KEY_RIGHT          0x10C
+#define TI99_KEY_ALT_N          0x10D
+#define TI99_KEY_ALT_H          0x10E
 
 typedef enum Ti99ScreenId {
     TI99_SCR_MAIN = 0,
@@ -177,6 +182,8 @@ typedef struct Ti99Node {
 typedef struct Ti99App {
     Ti99Node node;
     Ti99ScreenId screen;
+    uint8_t active_menu;
+    uint8_t term_help_from_term;
     uint8_t settings_tab;
     uint8_t menu_cursor;
     uint8_t selected_iface;

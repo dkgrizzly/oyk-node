@@ -237,9 +237,10 @@ static void draw_menu_bar_row(OykSysvCanvas *cv, int term_active, int menu_open)
     hint = term_active ? "F9:Console   F10:Menu " : "F9:Terminal  F10:Menu ";
     hlen = (int)strlen(hint);
     hcol = cv->cols - hlen;
-    if (hcol < 8) hcol = 8;
+    if (hcol < 16) hcol = 16;
     oyk_sysv_canvas_put_text(cv, 0, 0, cv->cols, OYK_SYSV_ST_MENU_BAR, "");
-    oyk_sysv_canvas_put_text(cv, 0, 1, 6, menu_open ? OYK_SYSV_ST_MENU_SEL : OYK_SYSV_ST_MENU_BAR, " Node ");
+    oyk_sysv_canvas_put_text(cv, 0, 1, 6, (menu_open == 1) ? OYK_SYSV_ST_MENU_SEL : OYK_SYSV_ST_MENU_BAR, " Node ");
+    oyk_sysv_canvas_put_text(cv, 0, 8, 6, (menu_open == 2) ? OYK_SYSV_ST_MENU_SEL : OYK_SYSV_ST_MENU_BAR, " Help ");
     oyk_sysv_canvas_put_text(cv, 0, hcol, hlen, OYK_SYSV_ST_MENU_BAR, hint);
 }
 
@@ -259,8 +260,8 @@ static void draw_main_console(OykSysvCanvas *cv, const OykSysvApp *app) {
     int r;
 
     n = &app->node;
-    /* Row 0: Menu bar (Node highlighted only when menu is open) */
-    draw_menu_bar_row(cv, 0, (app->screen == OYK_SYSV_SCR_MENU));
+    /* Row 0: Menu bar (Node/Help highlighted only when menu is open) */
+    draw_menu_bar_row(cv, 0, (app->screen == OYK_SYSV_SCR_MENU) ? (app->active_menu + 1) : 0);
 
     /* Row 1: Status banner (incoming pill lives in bottom-right status bar) */
     oyk_sysv_format_callsign(&n->cfg.callsign, call_s, sizeof(call_s));
@@ -359,9 +360,24 @@ static void draw_dropdown_menu(OykSysvCanvas *cv, const OykSysvApp *app) {
     OykSysvRect r;
     int i;
     int row;
+    if (app->active_menu == 1) {
+        r.top = 1;
+        r.left = 8;
+        r.h = 5;
+        r.w = 32;
+        draw_modal(cv, &r, NULL, 0);
+        oyk_sysv_canvas_put_text(cv, r.top + 1, r.left + 1, r.w - 2,
+                                 (app->help_menu_sel == 0) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
+                                 "[H] Terminal Hotkey Help...   ");
+        oyk_sysv_canvas_put_hdiv(cv, r.top + 2, r.left, r.w, OYK_SYSV_ST_DLG_BORDER);
+        oyk_sysv_canvas_put_text(cv, r.top + 3, r.left + 1, r.w - 2,
+                                 (app->help_menu_sel == 1) ? OYK_SYSV_ST_DLG_SEL : OYK_SYSV_ST_DLG_FILL,
+                                 "[?] About OYK Node...         ");
+        return;
+    }
     r.top = 1;
     r.left = 1;
-    r.h = 13;
+    r.h = 12;
     r.w = 34;
     /* Dropdown Node Menu has NO [X] close button */
     draw_modal(cv, &r, NULL, 0);
@@ -878,7 +894,8 @@ void oyk_sysv_tui_render(OykSysvCanvas *cv, const OykSysvApp *app, int rows, int
     if (!cv || !app) return;
     oyk_sysv_canvas_init(cv, rows, cols);
 
-    if (app->screen == OYK_SYSV_SCR_TERMINAL || app->screen == OYK_SYSV_SCR_TERM_HELP) {
+    if (app->screen == OYK_SYSV_SCR_TERMINAL ||
+        (app->screen == OYK_SYSV_SCR_TERM_HELP && app->term_help_from_term)) {
         draw_terminal_view(cv, app);
         if (app->screen == OYK_SYSV_SCR_TERM_HELP) {
             draw_term_help_modal(cv);
@@ -888,6 +905,7 @@ void oyk_sysv_tui_render(OykSysvCanvas *cv, const OykSysvApp *app, int rows, int
 
     draw_main_console(cv, app);
     if (app->screen == OYK_SYSV_SCR_MENU) draw_dropdown_menu(cv, app);
+    else if (app->screen == OYK_SYSV_SCR_TERM_HELP) draw_term_help_modal(cv);
     else if (app->screen == OYK_SYSV_SCR_SETTINGS) draw_settings_modal(cv, app);
     else if (app->screen == OYK_SYSV_SCR_ADD_IFACE) draw_wizard_modal(cv, app);
     else if (app->screen == OYK_SYSV_SCR_THEME) {
@@ -1322,12 +1340,48 @@ int oyk_sysv_tui_handle_key(OykSysvApp *app, int key) {
         return 0;
     }
 
-    /* Dropdown Node Menu */
+    /* Dropdown Node / Help Menu */
     if (app->screen == OYK_SYSV_SCR_MENU) {
         int i;
         if (key == OYK_SYSV_KEY_ESC || key == OYK_SYSV_KEY_CTRL_N || key == OYK_SYSV_KEY_F10) {
             app->screen = OYK_SYSV_SCR_MAIN;
             return 1;
+        }
+        if (key == OYK_SYSV_KEY_ALT_N) {
+            if (app->active_menu != 0) { app->active_menu = 0; app->menu_sel = 0; }
+            else { app->screen = OYK_SYSV_SCR_MAIN; }
+            return 1;
+        }
+        if (key == OYK_SYSV_KEY_ALT_H) {
+            if (app->active_menu != 1) { app->active_menu = 1; app->help_menu_sel = 0; }
+            else { app->screen = OYK_SYSV_SCR_MAIN; }
+            return 1;
+        }
+        if (key == OYK_SYSV_KEY_LEFT || key == OYK_SYSV_KEY_RIGHT) {
+            app->active_menu = !app->active_menu;
+            if (app->active_menu) app->help_menu_sel = 0;
+            else app->menu_sel = 0;
+            return 1;
+        }
+        if (app->active_menu == 1) {
+            if (key == OYK_SYSV_KEY_UP || key == OYK_SYSV_KEY_DOWN) {
+                app->help_menu_sel = !app->help_menu_sel;
+                return 1;
+            }
+            if (key == OYK_SYSV_KEY_ENTER || key == '\n') {
+                oyk_sysv_app_exec_menu_action(app,
+                    app->help_menu_sel ? OYK_SYSV_ACT_ABOUT : OYK_SYSV_ACT_HELP_HOTKEYS);
+                return 1;
+            }
+            if (s_toupper_ascii(key) == 'H') {
+                oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_HELP_HOTKEYS);
+                return 1;
+            }
+            if (key == '?') {
+                oyk_sysv_app_exec_menu_action(app, OYK_SYSV_ACT_ABOUT);
+                return 1;
+            }
+            return 0;
         }
         if (key == OYK_SYSV_KEY_UP) { s_move_menu_sel(app, -1); return 1; }
         if (key == OYK_SYSV_KEY_DOWN) { s_move_menu_sel(app, 1); return 1; }
@@ -1430,8 +1484,15 @@ int oyk_sysv_tui_handle_key(OykSysvApp *app, int key) {
 
     /* Main Console (menu closed, no modal): ONLY Ctrl-N / F10 and Tab / F9!
      * Single-letter menu hotkeys are strictly disabled while menu is closed. */
-    if (key == OYK_SYSV_KEY_CTRL_N || key == OYK_SYSV_KEY_F10) {
+    if (key == OYK_SYSV_KEY_CTRL_N || key == OYK_SYSV_KEY_F10 || key == OYK_SYSV_KEY_ALT_N) {
+        app->active_menu = 0;
         app->menu_sel = 0;
+        app->screen = OYK_SYSV_SCR_MENU;
+        return 1;
+    }
+    if (key == OYK_SYSV_KEY_ALT_H) {
+        app->active_menu = 1;
+        app->help_menu_sel = 0;
         app->screen = OYK_SYSV_SCR_MENU;
         return 1;
     }

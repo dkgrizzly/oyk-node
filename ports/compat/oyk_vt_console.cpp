@@ -121,7 +121,7 @@ static void vt_init_default_ops(OykVtPlatformOps* ops) {
 OykVtConsole::OykVtConsole()
     : node_(NULL), tx_fn_(NULL), tx_ctx_(NULL),
       term_type_(OYK_VT_TERM_VT100), term_rows_(25), term_cols_(80), view_(OYK_VT_VIEW_CONSOLE),
-      prompt_kind_(OYK_VTP_NONE), menu_sel_(0), settings_tab_(0), settings_iface_field_(0),
+      prompt_kind_(OYK_VTP_NONE), active_menu_(0), menu_sel_(0), help_menu_sel_(0), settings_tab_(0), settings_iface_field_(0),
       rig_prompt_sub_(0), theme_scroll_(0), theme_preview_dirty_(0), about_scroll_(0),
       files_focus_btn_(0), fm_preview_active_(0), storage_sel_(0),
       reboot_pending_(0), reboot_poweroff_(0), reboot_ms_(0), now_ms_(0),
@@ -557,7 +557,7 @@ void OykVtConsole::render() {
              prompt_kind_ == OYK_VTP_FM_MKDIR ||
              prompt_kind_ == OYK_VTP_FM_RENAME ||
              prompt_kind_ == OYK_VTP_RIG_INPUT) render_text_prompt();
-    else if (view_ == OYK_VT_VIEW_LOCAL_TERM && lterm_help_open_) render_local_term_help_modal();
+    else if ((view_ == OYK_VT_VIEW_LOCAL_TERM || view_ == OYK_VT_VIEW_CONSOLE) && lterm_help_open_) render_local_term_help_modal();
 }
 
 OYK_NOINLINE void OykVtConsole::render_console() {
@@ -580,7 +580,7 @@ OYK_NOINLINE void OykVtConsole::render_console() {
     write_str("\033[H\033[2J");
     {
         OykTuiBackend mb = make_tui_backend();
-        oyk_tui_draw_menu_bar_ex(&mb, ncols, 0, (view_ == OYK_VT_VIEW_MENU) ? 1 : 0, NULL);
+        oyk_tui_draw_menu_bar_ex(&mb, ncols, 0, (view_ == OYK_VT_VIEW_MENU) ? (active_menu_ + 1) : 0, NULL);
     }
 
     if (al_s[0]) {
@@ -717,7 +717,6 @@ void OykVtConsole::build_menu_entries(const char* out_labels[16], int out_keys[1
     out_labels[n] = " [R] Radio Control...             "; out_keys[n] = 'r'; out_is_sep[n] = 0; ++n;
     out_labels[n] = " [S] Settings...                  "; out_keys[n] = 's'; out_is_sep[n] = 0; ++n;
     out_labels[n] = " [B] Kick / Ban Users...          "; out_keys[n] = 'b'; out_is_sep[n] = 0; ++n;
-    out_labels[n] = " [?] About OYK NODE...            "; out_keys[n] = '?'; out_is_sep[n] = 0; ++n;
     if (ops_.has_lora_view && ops_.menu_lora_label) {
         out_labels[n] = ops_.menu_lora_label;             out_keys[n] = 'k'; out_is_sep[n] = 0; ++n;
     }
@@ -741,6 +740,11 @@ void OykVtConsole::build_menu_entries(const char* out_labels[16], int out_keys[1
 }
 
 OYK_NOINLINE void OykVtConsole::render_menu() {
+    if (active_menu_ == 1) {
+        OykTuiBackend hb = make_tui_backend();
+        oyk_tui_draw_help_menu(&hb, help_menu_sel_);
+        return;
+    }
     const char* labels[16];
     int keys[16], seps[16];
     int total = 0, acts = 0;
@@ -2320,7 +2324,7 @@ OYK_NOINLINE void OykVtConsole::handle_mouse_event(int row1, int col1, int kind)
         return;
     }
 
-    if (view_ == OYK_VT_VIEW_LOCAL_TERM && lterm_help_open_) {
+    if ((view_ == OYK_VT_VIEW_LOCAL_TERM || view_ == OYK_VT_VIEW_CONSOLE) && lterm_help_open_) {
         if (kind == 2) { lterm_help_open_ = 0; render(); return; }
         if (kind == 0) {
             OykTuiRect mr;
@@ -2357,12 +2361,29 @@ OYK_NOINLINE void OykVtConsole::handle_mouse_event(int row1, int col1, int kind)
         OykTuiConsoleLayout lay;
         oyk_tui_compute_console_layout(term_rows_, term_cols_, &lay);
         if (row1 == 1) {
-            if (col1 <= 9 || col1 >= term_cols_ - 11) handle_key_code(OYK_VTK_F10);
+            if (col1 >= 2 && col1 <= 7) handle_key_code(OYK_VTK_ALT_N);
+            else if (col1 >= 9 && col1 <= 14) handle_key_code(OYK_VTK_ALT_H);
+            else if (col1 >= term_cols_ - 11) handle_key_code(OYK_VTK_F10);
             else if (col1 >= term_cols_ - 33) handle_key_code(OYK_VTK_TAB);
         } else if (r0 == lay.status_row && c0 >= lay.cols - 20) {
             exec_menu_hotkey(node_->accept_incoming() ? 'd' : 'a');
         }
     } else if (view_ == OYK_VT_VIEW_MENU) {
+        if (row1 == 1) {
+            if (col1 >= 2 && col1 <= 7) { handle_key_code(OYK_VTK_ALT_N); return; }
+            if (col1 >= 9 && col1 <= 14) { handle_key_code(OYK_VTK_ALT_H); return; }
+        }
+        if (active_menu_ == 1) {
+            OykTuiRect hrect;
+            hrect.top = 1; hrect.left = 8; hrect.h = 5; hrect.w = 32;
+            if (!oyk_tui_point_in_rect(&hrect, r0, c0)) {
+                handle_key_code(OYK_VTK_ESC);
+                return;
+            }
+            if (r0 == 2) { help_menu_sel_ = 0; handle_key_code(OYK_VTK_ENTER); }
+            else if (r0 == 4) { help_menu_sel_ = 1; handle_key_code(OYK_VTK_ENTER); }
+            return;
+        }
         const char* labels[15];
         int keys[15], seps[15], total = 0, acts = 0;
         build_menu_entries(labels, keys, seps, &total, &acts);
@@ -2477,6 +2498,8 @@ void OykVtConsole::handle_char(oyk_u8 ch, oyk_u32 now_ms) {
         if (ch == '[') { esc_state_ = 2; esc_len_ = 0; return; }
         if (ch == 'O') { esc_state_ = 3; esc_len_ = 0; return; }
         esc_state_ = 0;
+        if (ch == 'n' || ch == 'N') { handle_key_code(OYK_VTK_ALT_N); return; }
+        if (ch == 'h' || ch == 'H') { handle_key_code(OYK_VTK_ALT_H); return; }
         handle_key_code(OYK_VTK_ESC);
         if (ch == '\r' || ch == '\n') handle_key_code(OYK_VTK_ENTER);
         else if (ch == '\t') handle_key_code(OYK_VTK_TAB);
@@ -2646,8 +2669,17 @@ void OykVtConsole::exec_menu_hotkey(int key) {
 }
 
 void OykVtConsole::handle_console_key(int key) {
-    if (key == 0x0E || key == OYK_VTK_F10) {
-        view_ = OYK_VT_VIEW_MENU; menu_sel_ = 0; render();
+    if (lterm_help_open_) {
+        if (key == OYK_VTK_ESC || key == OYK_VTK_ENTER || key == ' ') {
+            lterm_help_open_ = 0;
+            render();
+        }
+        return;
+    }
+    if (key == 0x0E || key == OYK_VTK_F10 || key == OYK_VTK_ALT_N) {
+        active_menu_ = 0; view_ = OYK_VT_VIEW_MENU; menu_sel_ = 0; render();
+    } else if (key == OYK_VTK_ALT_H) {
+        active_menu_ = 1; view_ = OYK_VT_VIEW_MENU; help_menu_sel_ = 0; render();
     } else if (key == OYK_VTK_TAB || key == OYK_VTK_F9) {
         lterm_ctrl_a_ = 0; lterm_help_open_ = 0; view_ = OYK_VT_VIEW_LOCAL_TERM; render();
     } else if (key == 0x0C) {
@@ -2656,7 +2688,47 @@ void OykVtConsole::handle_console_key(int key) {
 }
 
 void OykVtConsole::handle_menu_key(int key) {
-    if (key == OYK_VTK_ESC || key == OYK_VTK_F10 || key == 0x0E || key == 'x' || key == 'X') {
+    if (key == OYK_VTK_ESC || key == OYK_VTK_F10 || key == 0x0E) {
+        view_ = OYK_VT_VIEW_CONSOLE; render(); return;
+    }
+    if (key == OYK_VTK_ALT_N) {
+        if (active_menu_ != 0) { active_menu_ = 0; menu_sel_ = 0; render(); }
+        else { view_ = OYK_VT_VIEW_CONSOLE; render(); }
+        return;
+    }
+    if (key == OYK_VTK_ALT_H) {
+        if (active_menu_ != 1) { active_menu_ = 1; help_menu_sel_ = 0; render(); }
+        else { view_ = OYK_VT_VIEW_CONSOLE; render(); }
+        return;
+    }
+    if (key == OYK_VTK_LEFT || key == OYK_VTK_RIGHT) {
+        active_menu_ = 1 - active_menu_;
+        if (active_menu_ == 0) menu_sel_ = 0; else help_menu_sel_ = 0;
+        render();
+        return;
+    }
+    if (active_menu_ == 1) {
+        if (key == OYK_VTK_UP || key == OYK_VTK_DOWN) {
+            help_menu_sel_ = 1 - help_menu_sel_; render(); return;
+        }
+        if (key == OYK_VTK_HOME) { help_menu_sel_ = 0; render(); return; }
+        if (key == OYK_VTK_END) { help_menu_sel_ = 1; render(); return; }
+        int hchosen = 0;
+        if (key == OYK_VTK_ENTER) hchosen = (help_menu_sel_ == 0) ? 'h' : '?';
+        else if (key == 'h' || key == 'H') hchosen = 'h';
+        else if (key == '?') hchosen = '?';
+        if (!hchosen) return;
+        view_ = OYK_VT_VIEW_CONSOLE;
+        if (hchosen == 'h') {
+            lterm_ctrl_a_ = 0;
+            lterm_help_open_ = 1;
+            render();
+        } else {
+            exec_menu_hotkey('?');
+        }
+        return;
+    }
+    if (key == 'x' || key == 'X') {
         view_ = OYK_VT_VIEW_CONSOLE; render(); return;
     }
     const char* labels[16];

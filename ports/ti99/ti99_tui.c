@@ -116,11 +116,12 @@ static void draw_menu_bar(Ti99VdpState *vdp, int cols, int term_active, int menu
         : (term_active ? "F9:Cons F10:Menu" : "F9:Term F10:Menu");
     int hlen = (int)strlen(hint);
     int hcol = cols - hlen;
-    if (hcol < 8) {
-        hcol = 8;
+    if (hcol < 16) {
+        hcol = 16;
     }
     ti99_vdp_fill(vdp, 0, 0, 1, cols, ' ', TI99_ATTR_MENUBAR);
-    ti99_vdp_puts(vdp, 0, 1, " Node ", menu_open ? TI99_ATTR_MENUSEL : TI99_ATTR_MENUBAR);
+    ti99_vdp_puts(vdp, 0, 1, " Node ", (menu_open == 1) ? TI99_ATTR_MENUSEL : TI99_ATTR_MENUBAR);
+    ti99_vdp_puts(vdp, 0, 8, " Help ", (menu_open == 2) ? TI99_ATTR_MENUSEL : TI99_ATTR_MENUBAR);
     ti99_vdp_puts(vdp, 0, hcol, hint, TI99_ATTR_MENUBAR);
 }
 
@@ -279,9 +280,7 @@ static void render_main_console_ex(Ti99VdpState *vdp, const Ti99App *app, int me
                            : ((app->node.status_level == 1U) ? "Warning!" : "Ready.");
         uint8_t st_attr = (app->node.status_level >= 2U) ? TI99_ATTR_ERR
                         : ((app->node.status_level == 1U) ? TI99_ATTR_WARN : TI99_ATTR_MENUBAR);
-        const char *inc = wide
-            ? (app->node.cfg.allow_incoming ? " INCOMING: ALLOW " : " INCOMING: DENY ")
-            : (app->node.cfg.allow_incoming ? " IN:ALLOW " : " IN:DENY ");
+        const char *inc = app->node.cfg.allow_incoming ? " INCOMING: ALLOW " : " INCOMING: DENY ";
         uint8_t inc_attr = app->node.cfg.allow_incoming ? TI99_ATTR_ALLOW : TI99_ATTR_DENY;
         int srow = (int)vdp->rows - 1;
         int inc_col = cols - (int)strlen(inc) - 1;
@@ -442,8 +441,17 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
     int i;
 
     if (app->screen == TI99_SCR_MENU) {
-        draw_box(vdp, 1, 0, 12, wide ? 34 : 30, "Node Menu", TI99_ATTR_DLG, 0);
-        draw_shadow(vdp, 1, 0, 12, wide ? 34 : 30);
+        if (app->active_menu) {
+            int hw = wide ? 32 : 30;
+            draw_box(vdp, 1, 8, 5, hw, "Help", TI99_ATTR_DLG, 0);
+            draw_shadow(vdp, 1, 8, 5, hw);
+            ti99_vdp_puts(vdp, 2, 9, wide ? " [H] Terminal Hotkey Help...  " : " [H] Terminal Hotkey Help...", TI99_ATTR_MENUSEL);
+            draw_hsep(vdp, 3, 8, hw, TI99_ATTR_DLG);
+            ti99_vdp_puts(vdp, 4, 9, wide ? " [?] About OYK Node...        " : " [?] About OYK Node...      ", TI99_ATTR_DLG);
+            return;
+        }
+        draw_box(vdp, 1, 0, 11, wide ? 34 : 30, "Node Menu", TI99_ATTR_DLG, 0);
+        draw_shadow(vdp, 1, 0, 11, wide ? 34 : 30);
         ti99_vdp_puts(vdp, 2, 1, " [A] Allow Incoming Connections ", TI99_ATTR_MENUSEL);
         ti99_vdp_puts(vdp, 3, 1, " [D] Deny Incoming Connections  ", TI99_ATTR_DLG);
         draw_hsep(vdp, 4, 0, wide ? 34 : 30, TI99_ATTR_DLG);
@@ -451,9 +459,8 @@ static void render_modal(Ti99VdpState *vdp, const Ti99App *app)
         ti99_vdp_puts(vdp, 6, 1, " [F] Manage Files Area...       ", TI99_ATTR_DLG);
         ti99_vdp_puts(vdp, 7, 1, " [S] Settings...                ", TI99_ATTR_DLG);
         ti99_vdp_puts(vdp, 8, 1, " [B] Kick / Ban Users...        ", TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, 9, 1, " [?] About OYK NODE...          ", TI99_ATTR_DLG);
-        draw_hsep(vdp, 10, 0, wide ? 34 : 30, TI99_ATTR_DLG);
-        ti99_vdp_puts(vdp, 11, 1, " [Q] Exit Node                  ", TI99_ATTR_DLG);
+        draw_hsep(vdp, 9, 0, wide ? 34 : 30, TI99_ATTR_DLG);
+        ti99_vdp_puts(vdp, 10, 1, " [Q] Exit Node                  ", TI99_ATTR_DLG);
         return;
     }
 
@@ -820,7 +827,7 @@ void ti99_tui_render(Ti99VdpState *vdp, const Ti99App *app)
         return;
     }
     if (app->screen == TI99_SCR_TERMINAL ||
-        app->screen == TI99_SCR_TERMINAL_HELP ||
+        (app->screen == TI99_SCR_TERMINAL_HELP && app->term_help_from_term) ||
         app->screen == TI99_SCR_YAPP_UPLOAD ||
         app->screen == TI99_SCR_YAPP_DOWNLOAD) {
         render_local_terminal(vdp, app);
@@ -829,7 +836,7 @@ void ti99_tui_render(Ti99VdpState *vdp, const Ti99App *app)
         }
         return;
     }
-    render_main_console_ex(vdp, app, (app->screen == TI99_SCR_MENU) ? 1 : 0);
+    render_main_console_ex(vdp, app, (app->screen == TI99_SCR_MENU) ? (app->active_menu ? 2 : 1) : 0);
     if (app->screen != TI99_SCR_MAIN) {
         render_modal(vdp, app);
     }

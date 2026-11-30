@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -235,8 +236,11 @@ fun ConsoleScreen(
                             color = pillColor,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier
+                                .widthIn(min = 148.dp)
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                 }

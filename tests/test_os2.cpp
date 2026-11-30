@@ -65,11 +65,14 @@ int main() {
             oyk_gui_node_menu_count_ex(1, 1) != 11 ||
             oyk_gui_node_menu_count_ex(1, 0) != 10 ||
             std::strcmp(oyk_gui_settings_tab_title(7), "Theme") != 0 ||
-            oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) != 1 ||
-            oyk_gui_is_modal_screen(OYK_SCR_BANS) != 1 ||
+            oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) != 0 ||
+            oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) != 1 ||
+            oyk_gui_is_modal_screen(OYK_SCR_BANS) != 0 ||
+            oyk_gui_is_modeless_tool_screen(OYK_SCR_BANS) != 1 ||
             oyk_gui_is_modal_screen(OYK_SCR_KICK) != 1 ||
             oyk_gui_is_modal_screen(OYK_SCR_BAN) != 1 ||
-            oyk_gui_is_modal_screen(OYK_SCR_TERM_HELP) != 1 ||
+            oyk_gui_is_modal_screen(OYK_SCR_TERM_HELP) != 0 ||
+            oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) != 1 ||
             oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) != 0 ||
             oyk_gui_global_hotkey_allowed(OYK_SCR_BANS, 0) != 0 ||
             oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) != 1 ||

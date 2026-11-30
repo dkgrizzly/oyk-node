@@ -341,6 +341,8 @@ typedef struct {
 typedef struct {
     OykSysvNode          node;
     int                  screen;
+    int                  active_menu;
+    int                  help_menu_sel;
     int                  settings_tab;
     int                  settings_row;
     int                  menu_sel;

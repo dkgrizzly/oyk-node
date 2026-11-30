@@ -29,6 +29,8 @@ if(RETRO68_68K_CXX AND RETRO68_PPC_CXX AND RETRO68_REZ AND RETRO68_MAKEPEF)
             "${CMAKE_CURRENT_SOURCE_DIR}/mac_ui.hpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/mac_net.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/mac_net.hpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/mac_fs.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/mac_fs.hpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/mac_capture.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/mac_capture.hpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/test_macclassic.cpp"

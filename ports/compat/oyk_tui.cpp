@@ -139,14 +139,18 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_menu_bar_ex(const OykTuiBackend* b, int cols,
     if (!b || !b->put_text || cols <= 0) return;
     b->put_text(b->ctx, 0, 0, cols, OYK_TUI_STYLE_MENU_BAR, "");
     b->put_text(b->ctx, 0, 1, 6,
-                menu_open ? OYK_TUI_STYLE_MENU_SEL : OYK_TUI_STYLE_MENU_BAR, " Node ");
+                (menu_open == 1) ? OYK_TUI_STYLE_MENU_SEL : OYK_TUI_STYLE_MENU_BAR, " Node ");
+    if (cols >= 15) {
+        b->put_text(b->ctx, 0, 8, 6,
+                    (menu_open == 2) ? OYK_TUI_STYLE_MENU_SEL : OYK_TUI_STYLE_MENU_BAR, " Help ");
+    }
     const char* hint = right_hint;
     if (!hint || !hint[0]) {
         hint = term_active ? "F9:Console   F10:Menu " : "F9:Terminal  F10:Menu ";
     }
     int hlen = static_cast<int>(strlen(hint));
     int start_col = cols - hlen - 1;
-    if (start_col < 8) start_col = 8;
+    if (start_col < 15) start_col = 15;
     if (start_col < cols) {
         b->put_text(b->ctx, 0, start_col, cols - start_col, OYK_TUI_STYLE_MENU_BAR, hint);
     }
@@ -175,15 +179,12 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_status_bar(const OykTuiBackend* b, int row,
 OYK_TUI_FLASHMEM void oyk_tui_draw_status_bar_ex(const OykTuiBackend* b, int row, int cols,
                                                  int status_level, const char* status_text,
                                                  int incoming_allow, int compact_pill) {
+    (void)compact_pill;
     if (!b || !b->put_text || row < 0 || cols <= 0) return;
     const int mono = b->is_monochrome ? 1 : 0;
     const char* pill = mono
-        ? (compact_pill
-               ? (incoming_allow ? " [IN:ALLOW] " : " [IN:DENY]  ")
-               : (incoming_allow ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  "))
-        : (compact_pill
-               ? (incoming_allow ? " IN:ALLOW " : " IN:DENY  ")
-               : (incoming_allow ? " INCOMING: ALLOW " : " INCOMING: DENY  "));
+        ? (incoming_allow ? "| INCOMING: ALLOW " : "| INCOMING: DENY  ")
+        : (incoming_allow ? " INCOMING: ALLOW " : " INCOMING: DENY  ");
     int plen = static_cast<int>(strlen(pill));
     int left_w = (cols > plen + 4) ? (cols - plen) : cols;
     const char* txt = (status_text && status_text[0])
@@ -196,7 +197,8 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_status_bar_ex(const OykTuiBackend* b, int row
     b->put_text(b->ctx, row, 1, (left_w > 1) ? (left_w - 1) : left_w, st_style, txt);
     if (cols > plen + 4) {
         b->put_text(b->ctx, row, cols - plen, plen,
-                    incoming_allow ? OYK_TUI_STYLE_ALLOW : OYK_TUI_STYLE_DENY, pill);
+                    mono ? OYK_TUI_STYLE_STATUS : (incoming_allow ? OYK_TUI_STYLE_ALLOW : OYK_TUI_STYLE_DENY),
+                    pill);
     }
 }
 
@@ -330,6 +332,17 @@ OYK_TUI_FLASHMEM void oyk_tui_draw_dropdown_menu(const OykTuiBackend* b, const O
     if (b->put_shadow) {
         b->put_shadow(b->ctx, rect->top, rect->left, rect->h, rect->w);
     }
+}
+
+OYK_TUI_FLASHMEM void oyk_tui_draw_help_menu(const OykTuiBackend* b, int sel_idx) {
+    static const char* const kHelpItems[2] = {
+        " [H] Terminal Hotkey Help... ",
+        " [?] About OYK Node...       "
+    };
+    static const int kHelpRows[2] = { 1, 3 };
+    static const int kHelpSeps[1] = { 2 };
+    const OykTuiRect mr = { 1, 8, 5, 32 };
+    oyk_tui_draw_dropdown_menu(b, &mr, kHelpItems, kHelpRows, 2, kHelpSeps, 1, sel_idx);
 }
 
 OYK_TUI_FLASHMEM int oyk_tui_button_width_ex(const char* label, int is_monochrome) {

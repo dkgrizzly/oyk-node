@@ -17,12 +17,17 @@
 #include <stdio.h>
 #include <string.h>
 
-static char            g_log_buf[4096];
-static size_t          g_log_len = 0U;
-static int             g_failures = 0;
-static OykGsosNode     g_test_node;
-static OykGsosNetState g_test_net;
-static OykGsosConfig   g_test_cfg;
+static char               g_log_buf[4096];
+static size_t             g_log_len = 0U;
+static int                g_failures = 0;
+static OykGsosNode        g_test_node;
+static OykGsosNetState    g_test_net;
+static OykGsosConfig      g_test_cfg;
+static char               g_check_buf[96];
+static OykGsosThemeCtrl   g_test_tctrl;
+static OykGsosAddIfaceWiz g_test_wiz;
+static OykGsosFileMgr     g_test_fm;
+static char               g_cfg_ser[512];
 
 static void gs_log_line(const char *line) {
     size_t n = strlen(line);
@@ -36,25 +41,21 @@ static void gs_log_line(const char *line) {
 
 #define GS_CHECK(cond, label) \
     do { \
-        char _lbuf[96]; \
         if (!(cond)) { \
             ++g_failures; \
-            sprintf(_lbuf, "FAIL: %s (line %d)", (label), __LINE__); \
+            sprintf(g_check_buf, "FAIL: %s (line %d)", (label), __LINE__); \
         } else { \
-            sprintf(_lbuf, "PASS: %s", (label)); \
+            sprintf(g_check_buf, "PASS: %s", (label)); \
         } \
-        gs_log_line(_lbuf); \
+        gs_log_line(g_check_buf); \
     } while (0)
 
 int main(void) {
     OykGsosCallsign cs, cs_bad;
     OykGsosThemeConfig nat;
-    OykGsosThemeCtrl tctrl;
-    OykGsosAddIfaceWiz wiz;
     OykGsosTermSpan spans[4];
     OykGsosTermEolParser eolp;
-    OykGsosFileMgr fm;
-    char out_eol[64], rig_buf[32], info_buf[128], hdr_buf[128], cfg_ser[512];
+    char out_eol[64], rig_buf[32], info_buf[128], hdr_buf[128];
     unsigned char prn_buf[64];
     int bg_ch = 0, fg_ch = 0, sc, en, di;
     size_t ser_n;
@@ -82,8 +83,8 @@ int main(void) {
     GS_CHECK(oyk_gsos_config_parse(cr_sample, strlen(cr_sample), &g_test_cfg) == 1 &&
              g_test_cfg.line_ending == OYK_GSOS_EOL_CR && g_test_cfg.accept_incoming == 0,
              "parity_config_eol_parse");
-    ser_n = oyk_gsos_config_serialize(&g_test_cfg, cfg_ser, sizeof(cfg_ser));
-    GS_CHECK(ser_n > 0U && strchr(cfg_ser, '\r') != NULL && strchr(cfg_ser, '\n') == NULL,
+    ser_n = oyk_gsos_config_serialize(&g_test_cfg, g_cfg_ser, sizeof(g_cfg_ser));
+    GS_CHECK(ser_n > 0U && strchr(g_cfg_ser, '\r') != NULL && strchr(g_cfg_ser, '\n') == NULL,
              "parity_config_eol_preserve");
 
     oyk_gsos_node_seed_demo(&g_test_node);
@@ -104,11 +105,14 @@ int main(void) {
              "gsos_theme_full_screen_preview");
     sprintf(info_buf, "INFO: ThemePreview bg_changes=%d fg_changes=%d", bg_ch, fg_ch);
     gs_log_line(info_buf);
+    GS_CHECK(oyk_gsos_ui_run_interactive_self_test(&g_test_node, &g_test_net) == 1,
+             "gsos_interactive_controls_and_help");
 
     /* 4. Canonical UI schema parity */
     GS_CHECK(oyk_gsos_settings_tab_count() == 8, "gui_tabs_8");
     GS_CHECK(strcmp(oyk_gsos_settings_tab_title(7), "Theme") == 0, "gui_tab_8_theme");
-    GS_CHECK(oyk_gsos_node_menu_count() == 11, "gui_menu_11");
+    GS_CHECK(oyk_gsos_node_menu_count() == 10, "gui_menu_10");
+    GS_CHECK(oyk_gsos_help_menu_count() == 3, "gui_help_menu_3");
     {
         int mi, dup = 0;
         for (mi = 0; mi < oyk_gsos_node_menu_count(); ++mi) {
@@ -122,7 +126,8 @@ int main(void) {
     }
     GS_CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_MAIN) == 0 &&
              oyk_gsos_is_modal_screen(OYK_GSOS_SCR_MENU) == 0 &&
-             oyk_gsos_is_modal_screen(OYK_GSOS_SCR_SETTINGS) == 1 &&
+             oyk_gsos_is_modal_screen(OYK_GSOS_SCR_SETTINGS) == 0 &&
+             oyk_gsos_is_modal_screen(OYK_GSOS_SCR_KICK) == 1 &&
              oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 0) == 1 &&
              oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_SETTINGS, 0) == 0 &&
              oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 1) == 0,
@@ -130,10 +135,10 @@ int main(void) {
     GS_CHECK(strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 0), "Callsign") == 0 &&
              strcmp(oyk_gsos_table_column(OYK_GSOS_TBL_KICK_BAN_USERS, 1), "Since") == 0,
              "gui_kick_ban_cols");
-    oyk_gsos_wiz_init(&wiz, &g_test_cfg);
+    oyk_gsos_wiz_init(&g_test_wiz, &g_test_cfg);
     GS_CHECK(oyk_gsos_wiz_driver_count() == 5, "gui_wiz_5_drivers");
     for (di = 0; di < 5; ++di) {
-        oyk_gsos_wiz_select_driver(&wiz, &g_test_cfg, di);
+        oyk_gsos_wiz_select_driver(&g_test_wiz, &g_test_cfg, di);
     }
     GS_CHECK(strcmp(oyk_gsos_wiz_driver_name(2), "kiss-serial") == 0 &&
              oyk_gsos_wiz_driver_desc(2)[0] != '\0', "parity_wiz_5_drivers_and_descs");
@@ -142,16 +147,16 @@ int main(void) {
              strcmp(oyk_gsos_format_incoming_pill(1), "INCOMING: ALLOW") == 0 &&
              strcmp(oyk_gsos_format_incoming_pill(0), "INCOMING: DENY") == 0,
              "parity_console_header_and_pill");
-    oyk_gsos_theme_init(&tctrl, &g_test_cfg, 1, 0);
-    oyk_gsos_theme_cycle(&tctrl, 1);
-    GS_CHECK(strcmp(tctrl.active_name, "native") != 0, "parity_theme_cycle");
-    oyk_gsos_theme_revert(&tctrl);
-    GS_CHECK(strcmp(tctrl.active_name, "native") == 0, "parity_theme_revert");
-    oyk_gsos_wiz_select_driver(&wiz, &g_test_cfg, 2);
-    GS_CHECK(strcmp(wiz.draft.type, "kiss-serial") == 0, "gui_wiz_kiss_serial");
-    GS_CHECK(oyk_gsos_wiz_advance(&wiz, &g_test_cfg) == 1 && wiz.step == 1 &&
-             oyk_gsos_wiz_advance(&wiz, &g_test_cfg) == 1 && wiz.step == 2 &&
-             oyk_gsos_wiz_advance(&wiz, &g_test_cfg) == 1 && wiz.step == 3,
+    oyk_gsos_theme_init(&g_test_tctrl, &g_test_cfg, 1, 0);
+    oyk_gsos_theme_cycle(&g_test_tctrl, 1);
+    GS_CHECK(strcmp(g_test_tctrl.active_name, "native") != 0, "parity_theme_cycle");
+    oyk_gsos_theme_revert(&g_test_tctrl);
+    GS_CHECK(strcmp(g_test_tctrl.active_name, "native") == 0, "parity_theme_revert");
+    oyk_gsos_wiz_select_driver(&g_test_wiz, &g_test_cfg, 2);
+    GS_CHECK(strcmp(g_test_wiz.draft.type, "kiss-serial") == 0, "gui_wiz_kiss_serial");
+    GS_CHECK(oyk_gsos_wiz_advance(&g_test_wiz, &g_test_cfg) == 1 && g_test_wiz.step == 1 &&
+             oyk_gsos_wiz_advance(&g_test_wiz, &g_test_cfg) == 1 && g_test_wiz.step == 2 &&
+             oyk_gsos_wiz_advance(&g_test_wiz, &g_test_cfg) == 1 && g_test_wiz.step == 3,
              "gui_wiz_4_steps");
     GS_CHECK(strcmp(oyk_gsos_format_learned_policy(0), "inherit") == 0 &&
              oyk_gsos_cycle_learned_policy(0, 1) == 1, "gui_learned_policy_cycle");
@@ -169,12 +174,12 @@ int main(void) {
     GS_CHECK(sc >= 2, "term_word_wrap");
 
     /* 5b. Jailed File Manager & conditional .. */
-    oyk_gsos_filemgr_init(&fm, "/OYK/INCOMING", "/OYK/FILES");
-    GS_CHECK(fm.inc.count >= 2 && strcmp(fm.inc.entries[0].name, "..") != 0, "fm_no_parent_at_root");
-    GS_CHECK(oyk_gsos_filemgr_up(&fm, 0) == 0, "fm_jail_blocks_up_at_root");
-    GS_CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, "../ESC") == 0, "fm_jail_blocks_traversal");
-    GS_CHECK(oyk_gsos_filemgr_enter_dir(&fm, 0, OYK_FIXTURE_INC_SUBDIR) == 1 && strcmp(fm.inc.entries[0].name, "..") == 0, "fm_parent_in_subdir");
-    GS_CHECK(oyk_gsos_filemgr_up(&fm, 0) == 1 && strcmp(fm.inc.entries[0].name, "..") != 0, "fm_return_to_root");
+    oyk_gsos_filemgr_init(&g_test_fm, "/OYK/INCOMING", "/OYK/FILES");
+    GS_CHECK(g_test_fm.inc.count >= 2 && strcmp(g_test_fm.inc.entries[0].name, "..") != 0, "fm_no_parent_at_root");
+    GS_CHECK(oyk_gsos_filemgr_up(&g_test_fm, 0) == 0, "fm_jail_blocks_up_at_root");
+    GS_CHECK(oyk_gsos_filemgr_enter_dir(&g_test_fm, 0, "../ESC") == 0, "fm_jail_blocks_traversal");
+    GS_CHECK(oyk_gsos_filemgr_enter_dir(&g_test_fm, 0, OYK_FIXTURE_INC_SUBDIR) == 1 && strcmp(g_test_fm.inc.entries[0].name, "..") == 0, "fm_parent_in_subdir");
+    GS_CHECK(oyk_gsos_filemgr_up(&g_test_fm, 0) == 1 && strcmp(g_test_fm.inc.entries[0].name, "..") != 0, "fm_return_to_root");
 
     /* 6. Rig & Printer */
     GS_CHECK(oyk_gsos_rigctl_build_set_freq(145050000UL, rig_buf, sizeof(rig_buf)) > 0,

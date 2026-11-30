@@ -302,6 +302,25 @@ int main() {
             std::printf("FAIL: TI-99 Ctrl-N did not open menu\n");
             ++failures;
         }
+        if (ti99_app_handle_key(&app, TI99_KEY_RIGHT) != 0 || app.screen != TI99_SCR_MENU || !app.active_menu) {
+            std::printf("FAIL: TI-99 Right arrow did not switch to Help menu\n");
+            ++failures;
+        }
+        if (ti99_app_handle_key(&app, 'h') != 0 || app.screen != TI99_SCR_TERMINAL_HELP) {
+            std::printf("FAIL: TI-99 Help menu 'h' did not open Terminal Hotkey Help\n");
+            ++failures;
+        }
+        if (ti99_app_handle_key(&app, TI99_KEY_ESC) != 0 || app.screen != TI99_SCR_MAIN) {
+            std::printf("FAIL: TI-99 Esc did not close Help->Terminal Hotkey Help\n");
+            ++failures;
+        }
+        if (ti99_app_handle_key(&app, TI99_KEY_ALT_H) != 0 || app.screen != TI99_SCR_MENU ||
+            ti99_app_handle_key(&app, '?') != 0 || app.screen != TI99_SCR_ABOUT) {
+            std::printf("FAIL: TI-99 Alt-H -> ? did not open About\n");
+            ++failures;
+        }
+        ti99_app_handle_key(&app, TI99_KEY_ESC);
+        ti99_app_handle_key(&app, TI99_KEY_CTRL_N);
         if (ti99_app_handle_key(&app, 'c') == 0 || app.screen != TI99_SCR_MENU) {
             std::printf("FAIL: TI-99 stale menu shortcut 'c' was not removed\n");
             ++failures;

@@ -17,6 +17,7 @@
 #define IDM_RIG_CONTROL     209
 #define IDM_ABOUT           212
 #define IDM_ADD_IFACE       213
+#define IDM_TERM_HELP       214
 #define IDM_WIN_MAIN        230
 #define IDM_WIN_TERM        231
 

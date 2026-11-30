@@ -336,9 +336,19 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
 
     NSMenuItem* helpItem = [[[NSMenuItem alloc] init] autorelease];
     NSMenu* helpMenu = [[[NSMenu alloc] initWithTitle:@"Help"] autorelease];
-    [helpMenu addItemWithTitle:[NSString stringWithUTF8String:oyk_gui_help_menu_label()]
-                        action:@selector(showAbout:)
-                 keyEquivalent:@""];
+    int hcnt = oyk_gui_help_menu_count(1);
+    for (int hi = 0; hi < hcnt; ++hi) {
+        const OykGuiMenuItem* hg = oyk_gui_help_menu_item(hi, 1);
+        if (!hg) continue;
+        if (hg->is_separator) {
+            [helpMenu addItem:[NSMenuItem separatorItem]];
+            continue;
+        }
+        SEL hsel = (hg->action == OYK_ACT_TERM_HELP) ? @selector(showHotkeys:) : @selector(showAbout:);
+        [helpMenu addItemWithTitle:[NSString stringWithUTF8String:hg->mac_label ? hg->mac_label : hg->label]
+                            action:hsel
+                     keyEquivalent:@""];
+    }
     [helpItem setSubmenu:helpMenu];
     [menubar addItem:helpItem];
 
@@ -467,13 +477,43 @@ static NSImage* oykCreateLogoImage(void) {
         }
     }
 
+    NSFont* mono = [NSFont userFixedPitchFontOfSize:11.0];
+    if (!mono) mono = [NSFont fontWithName:@"Monaco" size:11.0];
     NSTextView* tv = [[[NSTextView alloc] initWithFrame:NSMakeRect(tvLeft, 48, 644 - tvLeft, h - 68)] autorelease];
     [tv setEditable:NO];
     [tv setAlignment:NSLeftTextAlignment];
-    [tv setFont:[NSFont fontWithName:@"Monaco" size:11.0]];
+    [tv setFont:mono];
     [tv setTextColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_FG])];
     [tv setBackgroundColor:oyk_color_from_u32(activeTheme_.colors[OYK_TR_BG])];
-    [tv setString:text];
+    if (screenId == OYK_SCR_THEME) {
+        NSMutableAttributedString* astr = [[[NSMutableAttributedString alloc] init] autorelease];
+        NSDictionary* baseAttrs = [NSDictionary dictionaryWithObjectsAndKeys:
+            mono, NSFontAttributeName,
+            oyk_color_from_u32(activeTheme_.colors[OYK_TR_FG]), NSForegroundColorAttributeName,
+            nil];
+        NSString* hdr = [NSString stringWithFormat:@"Active Theme: %s\n\n%-20s  %-10s  %-8s\n",
+                                                   themeCtrl_.active_name,
+                                                   oyk_gui_table_column(OYK_TBL_THEME, 0),
+                                                   oyk_gui_table_column(OYK_TBL_THEME, 1),
+                                                   oyk_gui_table_column(OYK_TBL_THEME, 2)];
+        [astr appendAttributedString:[[[NSAttributedString alloc] initWithString:hdr attributes:baseAttrs] autorelease]];
+        for (int r = 0; r < OYK_THEME_COLOR_COUNT; ++r) {
+            char hx[12];
+            oyk_theme_format_hex(activeTheme_.colors[r], hx, sizeof(hx));
+            NSString* prefix = [NSString stringWithFormat:@"%-20s  %-10s  ", oyk_theme_role_label(r), hx];
+            [astr appendAttributedString:[[[NSAttributedString alloc] initWithString:prefix attributes:baseAttrs] autorelease]];
+            NSDictionary* swAttrs = [NSDictionary dictionaryWithObjectsAndKeys:
+                mono, NSFontAttributeName,
+                oyk_color_from_u32(activeTheme_.colors[r]), NSBackgroundColorAttributeName,
+                oyk_color_from_u32(activeTheme_.colors[r]), NSForegroundColorAttributeName,
+                nil];
+            [astr appendAttributedString:[[[NSAttributedString alloc] initWithString:@"      " attributes:swAttrs] autorelease]];
+            [astr appendAttributedString:[[[NSAttributedString alloc] initWithString:@"\n" attributes:baseAttrs] autorelease]];
+        }
+        [[tv textStorage] setAttributedString:astr];
+    } else {
+        [tv setString:text];
+    }
     [[w contentView] addSubview:tv];
 
     NSButton* closeBtn = [[[NSButton alloc] initWithFrame:NSMakeRect(556, 12, 88, 28)] autorelease];
@@ -589,7 +629,7 @@ static NSImage* oykCreateLogoImage(void) {
         for (int r = 0; r < OYK_THEME_COLOR_COUNT; ++r) {
             char hx[12];
             oyk_theme_format_hex(activeTheme_.colors[r], hx, sizeof(hx));
-            [s appendFormat:@"%-20s  %-10s  [####]\n",
+            [s appendFormat:@"%-20s  %-10s\n",
                             oyk_theme_role_label(r), hx];
         }
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
@@ -1001,7 +1041,7 @@ static void macos_theme_preview_trampoline(const OykThemeConfig* pal,
         const OykTermHelpEntry* e = oyk_term_help_entry(i);
         if (e) [s appendFormat:@"%-8s %s\n", e->key_label, e->action];
     }
-    NSWindow* w = [self presentDialogScreen:OYK_SCR_TERMINAL bodyText:s height:340.0];
+    NSWindow* w = [self presentDialogScreen:OYK_SCR_TERM_HELP bodyText:s height:340.0];
     (void)w;
 }
 - (void)openConfigPanel:(id)sender {

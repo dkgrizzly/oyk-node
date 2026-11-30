@@ -39,7 +39,9 @@ enum OykVtKeyCode {
     OYK_VTK_ENTER = 13,
     OYK_VTK_TAB = 9,
     OYK_VTK_BS = 127,
-    OYK_VTK_DEL = 1020
+    OYK_VTK_DEL = 1020,
+    OYK_VTK_ALT_N,
+    OYK_VTK_ALT_H
 };
 
 enum OykVtTermType {
@@ -318,7 +320,9 @@ private:
     int term_cols_;
     OykVtView view_;
     OykVtPromptKind prompt_kind_;
+    int active_menu_;
     int menu_sel_;
+    int help_menu_sel_;
     int settings_tab_;
     int settings_sel_[8];
     int settings_iface_field_;

@@ -23,5 +23,7 @@ int  oyk_amiga_ui_run_theme_preview_self_test(OykPortableNode* node,
                                               int* out_locked_low,
                                               int* out_bg_changes,
                                               int* out_fg_changes);
+int  oyk_amiga_ui_run_interactive_self_test(OykPortableNode* node,
+                                            OykAmigaNetState* net);
 
 #endif /* OYK_AMIGA_UI_HPP */

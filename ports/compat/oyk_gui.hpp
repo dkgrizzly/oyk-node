@@ -35,6 +35,7 @@ enum OykGuiAction {
     OYK_ACT_KICK,
     OYK_ACT_EXIT,
     OYK_ACT_HELP_HOTKEYS,
+    OYK_ACT_TERM_HELP = OYK_ACT_HELP_HOTKEYS,
     OYK_ACT_WIN_BASE = 100
 };
 
@@ -137,19 +138,26 @@ int                   oyk_gui_node_menu_count();
 const OykGuiMenuItem* oyk_gui_node_menu_item(int idx);
 int                   oyk_gui_node_menu_count_ex(int consolidated_bans, int include_about);
 const OykGuiMenuItem* oyk_gui_node_menu_item_ex(int idx, int consolidated_bans, int include_about);
+int                   oyk_gui_help_menu_count(int include_about);
+const OykGuiMenuItem* oyk_gui_help_menu_item(int idx, int include_about);
 const char*           oyk_gui_help_menu_label();
 int                   oyk_gui_window_menu_items(int has_term, int has_yapp_up, int has_yapp_dl,
                                                 int active_win_id,
                                                 OykGuiWindowItem* out_items, int max_items);
+int                   oyk_gui_window_menu_items_ex(unsigned long open_mask, int active_win_id,
+                                                   OykGuiWindowItem* out_items, int max_items);
 const char*          oyk_gui_screen_title(int screen_id);
 int                  oyk_gui_settings_tab_count();
 const char*          oyk_gui_settings_tab_title(int tab_idx);
 int                  oyk_gui_settings_tab_count_ex(int enable_printer);
+int                  oyk_gui_settings_tab_count_ex2(int enable_printer, int enable_theme);
 const char*          oyk_gui_settings_tab_title_ex(int tab_idx, int enable_printer,
                                                    int numbered, int compact);
 int                  oyk_gui_table_column_count(int table_id);
 const char*          oyk_gui_table_column(int table_id, int col_idx);
 int                  oyk_gui_is_modal_screen(int screen_id);
+int                  oyk_gui_is_modeless_tool_screen(int screen_id);
+int                  oyk_gui_menu_bar_allowed(int screen_id);
 int                  oyk_gui_global_hotkey_allowed(int screen_id, int menu_open);
 
 enum OykGuiControlKind {
@@ -161,6 +169,22 @@ int         oyk_gui_control_box_size(int char_h);
 int         oyk_gui_control_label_offset(int char_h);
 int         oyk_gui_vertical_text_offset(int box_h, int char_h);
 int         oyk_gui_control_height(int char_h, int pad_y);
+enum OykGuiChoiceKind {
+    OYK_CHOICE_LEARNED_NODE = 0,
+    OYK_CHOICE_LEARNED_IFACE,
+    OYK_CHOICE_FLOW_CONTROL,
+    OYK_CHOICE_RIG_PROTOCOL,
+    OYK_CHOICE_PRINTER_PROTOCOL
+};
+
+int         oyk_gui_choice_count(int kind);
+const char* oyk_gui_choice_label(int kind, int idx);
+int         oyk_gui_edit_key(char* buf, size_t cap, int ch, int numeric_only);
+int         oyk_gui_wiz_commit(const OykGuiAddIfaceWizard* w, OykConfig* cfg,
+                               char* err, size_t err_cap);
+int         oyk_gui_peer_commit(OykConfig* cfg, int edit_idx, const OykPeerConfig* draft,
+                                char* err, size_t err_cap);
+
 const char* oyk_gui_format_learned_policy(int policy);
 int         oyk_gui_cycle_learned_policy(int policy, int delta);
 const char* oyk_gui_format_flow_control(int flow);

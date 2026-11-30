@@ -86,7 +86,9 @@ enum OykSysvKey {
     OYK_SYSV_KEY_PGUP,
     OYK_SYSV_KEY_PGDN,
     OYK_SYSV_KEY_F9,
-    OYK_SYSV_KEY_F10
+    OYK_SYSV_KEY_F10,
+    OYK_SYSV_KEY_ALT_N,
+    OYK_SYSV_KEY_ALT_H
 };
 
 /* Canonical button & modal helpers */

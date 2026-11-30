@@ -566,6 +566,8 @@ const char* oyk_format_serial_flow(oyk_u8 flow);
 int oyk_is_serial_iface_type(const char* type_name);
 int oyk_first_peer_for_iface(const OykConfig* cfg, const char* iface_id,
                              oyk_u32* ip_out, oyk_u16* port_out);
+void oyk_mac_normalize_hfs_path(const char* in, char* out, size_t out_sz);
+void oyk_mac_join_hfs_path(const char* dir, const char* seg, char* out, size_t out_sz);
 
 /* BBS Files Area path validation & Sysop incoming file approval helpers */
 int oyk_bbs_resolve_safe_path(const char* files_root,

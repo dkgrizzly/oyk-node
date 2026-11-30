@@ -615,9 +615,26 @@ static void test_pico_ui_flows_and_captures() {
 #endif
     }
 
-    /* 8b2. About OYK-Node modal */
+    /* 8b2. Help menu switching & Terminal Hotkey Help / About OYK-Node modals */
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e\033[C"), 4);
+    assert(con->view_mode() == PICO_VIEW_MENU);
+    assert(strstr(cap->buf, "Terminal Hotkey Help") != NULL);
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\033[D"), 3);
+    assert(con->view_mode() == PICO_VIEW_MENU);
+    assert(strstr(cap->buf, "Allow Incoming Connections") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+    assert(con->view_mode() == PICO_VIEW_CONSOLE);
+
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bhh"), 3);
+    assert(strstr(cap->buf, "Terminal Hotkey Help") != NULL);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b\x1b"), 2);
+    assert(con->view_mode() == PICO_VIEW_CONSOLE);
+
+    cap->len = 0; cap->buf[0] = '\0';
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     assert(con->view_mode() == PICO_VIEW_ABOUT);
     pico_save_capture("about", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
@@ -933,7 +950,7 @@ static void test_picocalc_ui_flows_and_captures() {
 #endif
     }
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     picocalc_save_capture("about", con, pc);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
 
@@ -1486,7 +1503,7 @@ static void test_picoterm_ui_flows_and_captures() {
     }
 
     /* 23-25. About + Exit */
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     picoterm_save_capture("about", con, pt);
     con->feed_input(reinterpret_cast<const oyk_u8*>("\x1b"), 1);
 

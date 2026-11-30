@@ -30,6 +30,7 @@ APP_SRCS := \
 	mac_main.cpp \
 	mac_ui.cpp \
 	mac_net.cpp \
+	mac_fs.cpp \
 	mac_capture.cpp \
 	$(CORE_SRCS)
 
@@ -37,6 +38,7 @@ TEST_SRCS := \
 	test_macclassic.cpp \
 	mac_ui.cpp \
 	mac_net.cpp \
+	mac_fs.cpp \
 	mac_capture.cpp \
 	$(CORE_SRCS)
 

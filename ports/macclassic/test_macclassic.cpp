@@ -18,6 +18,7 @@
 #include "oyk_yapp.hpp"
 #include "oyk_port_parity_tests.hpp"
 #include "mac_net.hpp"
+#include "mac_fs.hpp"
 #include "mac_ui.hpp"
 #include "mac_capture.hpp"
 
@@ -28,6 +29,10 @@
 #include <Quickdraw.h>
 #include <Fonts.h>
 #include <Windows.h>
+#include <Menus.h>
+#include <TextEdit.h>
+#include <Dialogs.h>
+#include <Files.h>
 #include <Memory.h>
 
 static int g_failures = 0;
@@ -43,11 +48,18 @@ static int g_failures = 0;
     } while (0)
 
 int main() {
-    InitGraf(&qd.thePort);
-    InitFonts();
-    InitWindows();
+    SetApplLimit(reinterpret_cast<Ptr>(reinterpret_cast<char*>(LMGetApplLimit()) - 32768L));
     MaxApplZone();
     MoreMasters();
+    MoreMasters();
+    InitGraf(&qd.thePort);
+    InitFonts();
+    FlushEvents(everyEvent, 0);
+    InitWindows();
+    InitMenus();
+    TEInit();
+    InitDialogs(NULL);
+    InitCursor();
     oyk_mac_mount_all_drives(480UL);
 
     FILE* logf = fopen("OYKOUT:TESTLOG.TXT", "w");
@@ -106,8 +118,112 @@ int main() {
             fprintf(logf, "INFO: ThemePreview bg_changes=%d fg_changes=%d\n", bg_changes, fg_changes);
         }
 
+        int mw_ok = oyk_mac_ui_run_multiwindow_self_test(node, &mnet);
+        MC_CHECK(mw_ok == 1, "mac_multiwindow_zero_flicker");
+        int int_ok = oyk_mac_ui_run_interactive_self_test(node, &mnet);
+        MC_CHECK(int_ok == 1, "mac_interactive_controls_and_help");
+
         oyk_run_shared_port_parity_tests(node, logf, &g_failures);
         node->shutdown();
+    }
+
+    /* 2c. Verify native HFS path delimiters, folder creation & directory listing */
+    {
+        char jbuf[128];
+        oyk_mac_join_hfs_path("logs", "node.log", jbuf, sizeof(jbuf));
+        MC_CHECK(strcmp(jbuf, ":logs:node.log") == 0, "mac_hfs_join_colon");
+        MC_CHECK(oyk_mac_mkdir("OYKOUT:logs") == 0, "mac_hfs_mkdir_logs");
+        MC_CHECK(oyk_mac_is_directory("OYKOUT:logs") == 1, "mac_hfs_isdir_logs");
+
+        OykPortableNode* lnode = new OykPortableNode();
+        OykConfig* lcfg = new OykConfig();
+        if (lnode && lcfg) {
+            oyk_config_init_default(lcfg);
+            strcpy(lcfg->log_path, "OYKOUT:logs");
+            MC_CHECK(oyk_config_save(lcfg, "OYKOUT:NODE.CFG") == 1, "mac_hfs_cfg_save");
+            char lerr[64];
+            lerr[0] = '\0';
+            MC_CHECK(lnode->init(lcfg, NULL, NULL, lerr, sizeof(lerr)) == 1, "mac_hfs_lognode_init");
+            lnode->log_message(OYK_LOG_INFO, "HFS log folder verification line");
+            lnode->shutdown();
+        }
+        if (lcfg) delete lcfg;
+        if (lnode) delete lnode;
+
+        /* Verify default CR (\r) line endings and TeachText/SimpleText ('TEXT'/'ttxt') Finder info */
+        {
+            const char* tpaths[2] = { "OYKOUT:NODE.CFG", "OYKOUT:logs:node.log" };
+            int eol_ok = 1;
+            int finder_ok = 1;
+            for (int ti = 0; ti < 2; ++ti) {
+                FILE* tfp = fopen(tpaths[ti], "rb");
+                if (!tfp) {
+                    eol_ok = 0;
+                } else {
+                    int saw_cr = 0, saw_lf = 0, c = 0;
+                    while ((c = fgetc(tfp)) != EOF) {
+                        if (c == '\r') saw_cr = 1;
+                        if (c == '\n') saw_lf = 1;
+                    }
+                    fclose(tfp);
+                    if (!saw_cr || saw_lf) eol_ok = 0;
+                }
+                Str255 pname;
+                size_t pl = strlen(tpaths[ti]);
+                pname[0] = static_cast<unsigned char>(pl);
+                memcpy(pname + 1, tpaths[ti], pl);
+                HParamBlockRec fpb;
+                memset(&fpb, 0, sizeof(fpb));
+                fpb.fileParam.ioNamePtr = pname;
+                if (PBHGetFInfoSync(&fpb) != noErr ||
+                    fpb.fileParam.ioFlFndrInfo.fdType != 0x54455854UL ||
+                    fpb.fileParam.ioFlFndrInfo.fdCreator != 0x74747874UL) {
+                    finder_ok = 0;
+                }
+            }
+            MC_CHECK(eol_ok == 1, "mac_hfs_cr_eol_cfg_log");
+            MC_CHECK(finder_ok == 1, "mac_hfs_ttxt_finder_info");
+            remove("OYKOUT:NODE.CFG");
+        }
+
+        MC_CHECK(oyk_mac_is_regular_file("OYKOUT:logs:node.log") == 1, "mac_hfs_nodelog_exists");
+        {
+            FILE* slash_fp = fopen("OYKOUT:logs/node.log", "rb");
+            MC_CHECK(slash_fp == NULL, "mac_hfs_no_literal_slash_file");
+            if (slash_fp) fclose(slash_fp);
+        }
+
+        void* dh = oyk_mac_opendir("OYKOUT:logs");
+        MC_CHECK(dh != NULL, "mac_hfs_opendir_logs");
+        int found_nlog = 0;
+        if (dh) {
+            char ename[64];
+            int is_dir = 0;
+            oyk_u32 esz = 0;
+            while (oyk_mac_readdir(dh, ename, sizeof(ename), &is_dir, &esz)) {
+                if (strcmp(ename, "node.log") == 0 && !is_dir && esz > 0UL) {
+                    found_nlog = 1;
+                }
+            }
+            oyk_mac_closedir(dh);
+        }
+        MC_CHECK(found_nlog == 1, "mac_hfs_readdir_nodelog");
+
+        char fm_err[96];
+        fm_err[0] = '\0';
+        MC_CHECK(oyk_bbs_mkdir_safe("OYKOUT:logs", "", "sub", fm_err, sizeof(fm_err)) == 1 &&
+                 oyk_mac_is_directory("OYKOUT:logs:sub") == 1,
+                 "mac_hfs_bbs_mkdir_safe");
+        MC_CHECK(oyk_bbs_resolve_safe_path("OYKOUT:logs", "", "a:b", 0, NULL, 0, NULL, 0,
+                                           fm_err, sizeof(fm_err)) == 0 &&
+                 oyk_bbs_resolve_safe_path("OYKOUT:logs", "", "../esc", 0, NULL, 0, NULL, 0,
+                                           fm_err, sizeof(fm_err)) == 0,
+                 "mac_hfs_jail_blocks_escape");
+
+        oyk_mac_rmdir("OYKOUT:logs:sub");
+        remove("OYKOUT:logs:node.log");
+        remove("OYKOUT:logs:appeals.log");
+        oyk_mac_rmdir("OYKOUT:logs");
     }
     if (cfg) delete cfg;
     if (node) delete node;
@@ -115,9 +231,12 @@ int main() {
     /* 3. Verify shared oyk_gui schemas, wizard, theme controller, modal preemption, Esc revert */
     MC_CHECK(oyk_gui_settings_tab_count() == 8, "gui_tabs_8");
     MC_CHECK(oyk_gui_node_menu_count() == 11, "gui_menu_11");
-    MC_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 1 &&
+    MC_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0 &&
+             oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1 &&
+             oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1 &&
+             oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) == 0 &&
-             oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1, "mac_modal_preemption");
+             oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1, "mac_modeless_and_live_menu");
     for (int mi = 0; mi < oyk_gui_node_menu_count(); ++mi) {
         const OykGuiMenuItem* mitem = oyk_gui_node_menu_item(mi);
         MC_CHECK(!mitem || (mitem->action != OYK_ACT_PEERS && mitem->action != OYK_ACT_THEME),

@@ -31,7 +31,10 @@ int main() {
     char out_eol[64];
     int bg_ch = 0, fg_ch = 0;
 
-    CHECK(oyk_gsos_node_menu_count() == 11);
+    CHECK(oyk_gsos_node_menu_count() == 10);
+    CHECK(oyk_gsos_help_menu_count() == 3);
+    CHECK(oyk_gsos_help_menu_item(0)->action == OYK_GSOS_ACT_TERM_HELP);
+    CHECK(oyk_gsos_help_menu_item(2)->action == OYK_GSOS_ACT_ABOUT);
     for (int mi = 0; mi < oyk_gsos_node_menu_count(); ++mi) {
         const OykGsosMenuItem* item = oyk_gsos_node_menu_item(mi);
         CHECK(item != NULL);
@@ -42,8 +45,9 @@ int main() {
     CHECK(strcmp(oyk_gsos_settings_tab_title(7), "Theme") == 0);
     CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_MAIN) == 0);
     CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_MENU) == 0);
-    CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_SETTINGS) == 1);
-    CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_TERMINAL) == 1);
+    CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_SETTINGS) == 0);
+    CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_TERMINAL) == 0);
+    CHECK(oyk_gsos_is_modal_screen(OYK_GSOS_SCR_KICK) == 1);
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 0) == 1);
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_SETTINGS, 0) == 0);
     CHECK(oyk_gsos_global_hotkey_allowed(OYK_GSOS_SCR_MAIN, 1) == 0);
@@ -79,6 +83,7 @@ int main() {
     CHECK(strcmp(pal.name, "native") == 0 && pal.is_dark_base == 0);
     CHECK(oyk_gsos_ui_run_theme_preview_self_test(&node, &net, &bg_ch, &fg_ch) == 1);
     CHECK(bg_ch >= 4 && fg_ch >= 4);
+    CHECK(oyk_gsos_ui_run_interactive_self_test(&node, &net) == 1);
 
     /* Wizard + console header + theme cycle + terminal helpers */
     oyk_gsos_wiz_init(&wiz, &cfg);

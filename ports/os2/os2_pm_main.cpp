@@ -19,13 +19,27 @@ static OykPortableNode* g_pm_node = NULL;
 static OykConfig*       g_pm_cfg  = NULL;
 static OykGuiThemeCtrl  g_pm_theme;
 static HPOINTER         g_pm_icon = NULLHANDLE;
-static int              g_pm_modal_depth = 0;
+static HWND             g_pm_about_hwnd = NULLHANDLE;
+static HWND             g_pm_thelp_hwnd = NULLHANDLE;
+static HWND             g_pm_settings_hwnd = NULLHANDLE;
+static HWND             g_pm_term_hwnd = NULLHANDLE;
+static HWND             g_pm_bans_hwnd = NULLHANDLE;
 
-static ULONG pm_run_modal_dlg(HWND hwnd, PFNWP pfnwp, ULONG idDlg) {
-    ++g_pm_modal_depth;
-    ULONG rc = WinDlgBox(HWND_DESKTOP, hwnd, pfnwp, NULLHANDLE, idDlg, NULL);
-    if (g_pm_modal_depth > 0) --g_pm_modal_depth;
-    return rc;
+static void pm_open_modeless_dlg(HWND hwnd, PFNWP pfnwp, ULONG idDlg, HWND* slot) {
+    if (!slot) return;
+    if (*slot != NULLHANDLE && WinIsWindow(WinQueryAnchorBlock(hwnd), *slot)) {
+        WinSetFocus(HWND_DESKTOP, *slot);
+        return;
+    }
+    *slot = WinLoadDlg(HWND_DESKTOP, hwnd, pfnwp, NULLHANDLE, idDlg, NULL);
+}
+
+static void pm_clear_modeless_slot(HWND hwnd) {
+    if (hwnd == g_pm_about_hwnd)    g_pm_about_hwnd = NULLHANDLE;
+    if (hwnd == g_pm_thelp_hwnd)    g_pm_thelp_hwnd = NULLHANDLE;
+    if (hwnd == g_pm_settings_hwnd) g_pm_settings_hwnd = NULLHANDLE;
+    if (hwnd == g_pm_term_hwnd)     g_pm_term_hwnd = NULLHANDLE;
+    if (hwnd == g_pm_bans_hwnd)     g_pm_bans_hwnd = NULLHANDLE;
 }
 
 static MRESULT EXPENTRY OykPmModalDlgProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2) {
@@ -34,12 +48,31 @@ static MRESULT EXPENTRY OykPmModalDlgProc(HWND hwnd, ULONG msg, MPARAM mp1, MPAR
         USHORT ch = SHORT1FROMMP(mp2);
         if (!(fs & KC_KEYUP) && (ch & 0xFF) == 0x1B) {
             oyk_gui_theme_init(&g_pm_theme, g_pm_cfg, 1, 0);
-            WinDismissDlg(hwnd, DID_CANCEL);
+            if (hwnd == g_pm_about_hwnd || hwnd == g_pm_thelp_hwnd || hwnd == g_pm_settings_hwnd ||
+                hwnd == g_pm_term_hwnd || hwnd == g_pm_bans_hwnd) {
+                pm_clear_modeless_slot(hwnd);
+                WinDestroyWindow(hwnd);
+            } else {
+                WinDismissDlg(hwnd, DID_CANCEL);
+            }
             return (MRESULT)TRUE;
         }
-    } else if (msg == WM_COMMAND && SHORT1FROMMP(mp1) == DID_CANCEL) {
+    } else if (msg == WM_CLOSE) {
+        if (hwnd == g_pm_about_hwnd || hwnd == g_pm_thelp_hwnd || hwnd == g_pm_settings_hwnd ||
+            hwnd == g_pm_term_hwnd || hwnd == g_pm_bans_hwnd) {
+            pm_clear_modeless_slot(hwnd);
+            WinDestroyWindow(hwnd);
+            return (MRESULT)TRUE;
+        }
+    } else if (msg == WM_COMMAND && (SHORT1FROMMP(mp1) == DID_CANCEL || SHORT1FROMMP(mp1) == DID_OK)) {
         oyk_gui_theme_init(&g_pm_theme, g_pm_cfg, 1, 0);
-        WinDismissDlg(hwnd, DID_CANCEL);
+        if (hwnd == g_pm_about_hwnd || hwnd == g_pm_thelp_hwnd || hwnd == g_pm_settings_hwnd ||
+            hwnd == g_pm_term_hwnd || hwnd == g_pm_bans_hwnd) {
+            pm_clear_modeless_slot(hwnd);
+            WinDestroyWindow(hwnd);
+        } else {
+            WinDismissDlg(hwnd, SHORT1FROMMP(mp1));
+        }
         return (MRESULT)TRUE;
     }
     return WinDefDlgProc(hwnd, msg, mp1, mp2);
@@ -103,24 +136,24 @@ static MRESULT EXPENTRY MainWndProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2
         }
         return (MRESULT)0;
     case WM_COMMAND:
-        if (g_pm_modal_depth > 0) {
-            return (MRESULT)0;
-        }
         switch (SHORT1FROMMP(mp1)) {
+        case IDM_TERM_HELP:
+            pm_open_modeless_dlg(hwnd, OykPmModalDlgProc, IDD_TERM_HELP, &g_pm_thelp_hwnd);
+            return (MRESULT)0;
         case IDM_ABOUT:
-            pm_run_modal_dlg(hwnd, AboutDlgProc, IDD_ABOUT);
+            pm_open_modeless_dlg(hwnd, AboutDlgProc, IDD_ABOUT, &g_pm_about_hwnd);
             return (MRESULT)0;
         case IDM_SETTINGS:
-            pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_SETTINGS);
+            pm_open_modeless_dlg(hwnd, OykPmModalDlgProc, IDD_SETTINGS, &g_pm_settings_hwnd);
             return (MRESULT)0;
         case IDM_ADD_IFACE:
-            pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_ADD_IFACE);
+            WinDlgBox(HWND_DESKTOP, hwnd, OykPmModalDlgProc, NULLHANDLE, IDD_ADD_IFACE, NULL);
             return (MRESULT)0;
         case IDM_TERMINAL:
-            pm_run_modal_dlg(hwnd, OykPmModalDlgProc, IDD_TERMINAL);
+            pm_open_modeless_dlg(hwnd, OykPmModalDlgProc, IDD_TERMINAL, &g_pm_term_hwnd);
             return (MRESULT)0;
         case IDM_BANS:
-            pm_run_modal_dlg(hwnd, BansDlgProc, IDD_BANS);
+            pm_open_modeless_dlg(hwnd, BansDlgProc, IDD_BANS, &g_pm_bans_hwnd);
             return (MRESULT)0;
         case IDM_WIN_MAIN:
             WinSetActiveWindow(HWND_DESKTOP, WinQueryWindow(hwnd, QW_PARENT));
@@ -163,9 +196,22 @@ static MRESULT EXPENTRY MainWndProc(HWND hwnd, ULONG msg, MPARAM mp1, MPARAM mp2
             pt.y = 10;
             GpiSetColor(hps, (slvl >= 2) ? CLR_RED : ((slvl == 1) ? CLR_BROWN : CLR_BLACK));
             GpiCharStringAt(hps, &pt, (LONG)strlen(stxt), (PCH)stxt);
-            pt.x = (rc.xRight > 160) ? (rc.xRight - 150) : 120;
-            GpiSetColor(hps, g_pm_node->accept_incoming() ? CLR_DARKGREEN : CLR_RED);
-            GpiCharStringAt(hps, &pt, (LONG)strlen(pill), (PCH)pill);
+            {
+                int pill_len = static_cast<int>(strlen(pill));
+                LONG pill_w = 152;
+                LONG bx = (rc.xRight > pill_w + 16) ? (rc.xRight - pill_w - 8) : 120;
+                RECTL prc;
+                prc.xLeft = bx;
+                prc.yBottom = 6;
+                prc.xRight = bx + pill_w;
+                prc.yTop = 24;
+                WinFillRect(hps, &prc, CLR_PALEGRAY);
+                WinDrawBorder(hps, &prc, 1, 1, CLR_BLACK, CLR_PALEGRAY, DB_STANDARD);
+                pt.x = bx + (pill_w - static_cast<LONG>(pill_len) * 8L) / 2L;
+                pt.y = 10;
+                GpiSetColor(hps, g_pm_node->accept_incoming() ? CLR_DARKGREEN : CLR_RED);
+                GpiCharStringAt(hps, &pt, (LONG)pill_len, (PCH)pill);
+            }
         }
         WinEndPaint(hps);
         return (MRESULT)0;

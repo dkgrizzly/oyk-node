@@ -27,7 +27,9 @@ BEGIN
     END
     SUBMENU "~Help", 20
     BEGIN
-        MENUITEM "~About...",                    IDM_ABOUT
+        MENUITEM "~Terminal Hotkey Help...",     IDM_TERM_HELP
+        MENUITEM SEPARATOR
+        MENUITEM "~About OYK Node...",           IDM_ABOUT
     END
 END
 

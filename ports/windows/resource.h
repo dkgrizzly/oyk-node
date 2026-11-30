@@ -16,10 +16,17 @@
 #define IDM_BANS            205
 #define IDM_EXIT            206
 #define IDM_ABOUT           212
+#define IDM_TERM_HELP       214
 #define IDM_WIN_MAIN        230
 #define IDM_WIN_TERM        231
 #define IDM_WIN_YAPP_UP     232
 #define IDM_WIN_YAPP_DL     233
+#define IDM_WIN_SETTINGS    234
+#define IDM_WIN_FILES       235
+#define IDM_WIN_RIG         236
+#define IDM_WIN_BANS        237
+#define IDM_WIN_TERM_HELP   238
+#define IDM_WIN_ABOUT       239
 
 /* Main Window Control IDs */
 #define IDC_HEADER_TEXT     301
@@ -61,7 +68,6 @@
 #define IDC_LTERM_SEND      430
 #define IDC_LTERM_LBL_PORT  431
 #define IDC_LTERM_LBL_TGT   432
-#define IDC_LTERM_HELP      433
 
 #define IDD_APPROVE           440
 #define IDC_APP_TAB_INC       441

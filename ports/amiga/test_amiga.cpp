@@ -90,7 +90,9 @@ int main() {
         }
 
         oyk_run_shared_port_parity_tests(node, logf, &g_failures);
-    oyk_amiga_net_shutdown(&net);
+        AM_CHECK(oyk_amiga_ui_run_interactive_self_test(node, &net) == 1,
+                 "amiga_interactive_controls_and_help");
+        oyk_amiga_net_shutdown(&net);
         node->shutdown();
     }
     if (cfg) delete cfg;
@@ -99,7 +101,10 @@ int main() {
     /* 4. Shared GUI / Term / Rig / Printer / Modal Preemption */
     AM_CHECK(oyk_gui_settings_tab_count() == 8, "gui_tabs_8");
     AM_CHECK(oyk_gui_node_menu_count() == 11, "gui_menu_11");
-    AM_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 1 &&
+    AM_CHECK(oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0 &&
+             oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1 &&
+             oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1 &&
+             oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_SETTINGS, 0) == 0 &&
              oyk_gui_global_hotkey_allowed(OYK_SCR_MAIN, 0) == 1, "amiga_modal_preemption");
     for (int mi = 0; mi < oyk_gui_node_menu_count(); ++mi) {

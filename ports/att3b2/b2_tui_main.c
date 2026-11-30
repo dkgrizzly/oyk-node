@@ -83,6 +83,8 @@ static int map_3b2_key(int ch) {
             c2 = getch();
         }
         if (c2 == ERR) return OYK_SYSV_KEY_ESC;
+        if (c2 == 'n' || c2 == 'N') return OYK_SYSV_KEY_ALT_N;
+        if (c2 == 'h' || c2 == 'H') return OYK_SYSV_KEY_ALT_H;
         if (c2 == '[' || c2 == 'O') {
             c3 = getch();
             if (c3 == ERR) {

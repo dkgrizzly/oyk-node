@@ -1645,7 +1645,7 @@ static void render_dos_terminal(const char* input_buf) {
     vid_flush();
 }
 
-static int dos_show_term_help_modal() {
+static int dos_show_term_help_modal(int from_console = 0) {
     if (!g_vid) return OYK_TCMD_NONE;
     DosTuiCtx dc;
     OykTuiBackend tb;
@@ -1660,7 +1660,8 @@ static int dos_show_term_help_modal() {
         g_node.tick();
         if (dirty) {
             dirty = 0;
-            render_dos_terminal_body(g_dterm_in_buf);
+            if (from_console) draw_dos_console_to_back(0);
+            else render_dos_terminal_body(g_dterm_in_buf);
             oyk_tui_draw_term_help_modal(&tb, g_vid->rows, g_vid->cols);
             vid_flush();
         }
@@ -4663,6 +4664,8 @@ static void run_dos_menu_action(int chosen, int* running) {
         run_dos_settings(0);
     } else if (chosen == OYK_DACT_BANS) {
         run_dos_bans_dialog();
+    } else if (chosen == OYK_DACT_TERM_HELP) {
+        (void)dos_show_term_help_modal(1);
     } else if (chosen == OYK_DACT_ABOUT) {
         run_dos_about_modal();
     } else if (chosen == OYK_DACT_EXIT) {
@@ -4672,8 +4675,8 @@ static void run_dos_menu_action(int chosen, int* running) {
     }
 }
 
-static void open_dos_node_menu(int* running) {
-    static const char* ITEMS[9] = {
+static void open_dos_node_menu(int* running, int initial_menu = 0) {
+    static const char* NODE_ITEMS[8] = {
         " [A] Allow Incoming Connections ",
         " [D] Deny Incoming Connections  ",
         " [L] Local Terminal...          ",
@@ -4681,30 +4684,39 @@ static void open_dos_node_menu(int* running) {
         " [R] Radio Control...           ",
         " [S] Settings...                ",
         " [B] Kick / Ban Users...        ",
-        " [?] About OYK NODE...          ",
         " [X] Exit                       "
     };
-    static const int ITEM_ROWS_REL[9] = { 1, 2, 4, 5, 6, 7, 8, 9, 11 };
-    static const int SEPS[2] = { 3, 10 };
-    static const int ITEM_ACTS[9] = {
+    static const int NODE_ROWS_REL[8] = { 1, 2, 4, 5, 6, 7, 8, 10 };
+    static const int NODE_SEPS[2] = { 3, 9 };
+    static const int NODE_ACTS[8] = {
         OYK_DACT_ALLOW_IN, OYK_DACT_DENY_IN, OYK_DACT_TERM, OYK_DACT_FILES,
-        OYK_DACT_RIG, OYK_DACT_SETTINGS, OYK_DACT_BANS, OYK_DACT_ABOUT, OYK_DACT_EXIT
+        OYK_DACT_RIG, OYK_DACT_SETTINGS, OYK_DACT_BANS, OYK_DACT_EXIT
     };
-    const OykTuiRect mrect = { 1, 1, 13, 34 };
+    static const int HELP_ROWS_REL[2] = { 1, 3 };
+    static const int HELP_ACTS[2] = { OYK_DACT_TERM_HELP, OYK_DACT_ABOUT };
+    const OykTuiRect nrect = { 1, 1, 12, 34 };
+    const OykTuiRect hrect = { 1, 8, 5, 32 };
 
+    int active_menu = (initial_menu == 1) ? 1 : 0;
     int sel = 0;
     int chosen = OYK_DACT_NONE;
     int dirty = 1;
     while (chosen == OYK_DACT_NONE && !g_break_flag) {
         dos_pump_network();
         g_node.tick();
+        const int count = (active_menu == 0) ? 8 : 2;
+        const OykTuiRect& mrect = (active_menu == 0) ? nrect : hrect;
         if (dirty) {
             dirty = 0;
-            draw_dos_console_to_back(1);
+            draw_dos_console_to_back(active_menu + 1);
             DosTuiCtx dc;
             OykTuiBackend tb;
             dos_init_tui_backend(NULL, &dc, &tb);
-            oyk_tui_draw_dropdown_menu(&tb, &mrect, ITEMS, ITEM_ROWS_REL, 9, SEPS, 2, sel);
+            if (active_menu == 0) {
+                oyk_tui_draw_dropdown_menu(&tb, &nrect, NODE_ITEMS, NODE_ROWS_REL, 8, NODE_SEPS, 2, sel);
+            } else {
+                oyk_tui_draw_help_menu(&tb, sel);
+            }
             vid_flush();
         }
 
@@ -4715,14 +4727,28 @@ static void open_dos_node_menu(int* running) {
         dirty = 1;
         if (inp == 2) {
             if (mev.kind == OYK_MOUSE_WHEEL) {
-                sel = (mev.wheel_delta < 0) ? ((sel + 8) % 9) : ((sel + 1) % 9);
+                sel = (mev.wheel_delta < 0) ? ((sel + count - 1) % count) : ((sel + 1) % count);
                 continue;
             }
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_RIGHT)) break;
             if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_LEFT)) {
+                if (mev.row == 0 && mev.col >= 1 && mev.col <= 6) {
+                    if (active_menu == 0) break;
+                    active_menu = 0;
+                    sel = 0;
+                    continue;
+                }
+                if (mev.row == 0 && mev.col >= 8 && mev.col <= 13) {
+                    if (active_menu == 1) break;
+                    active_menu = 1;
+                    sel = 0;
+                    continue;
+                }
                 if (!oyk_tui_point_in_rect(&mrect, mev.row, mev.col)) break;
-                for (int i = 0; i < 9; ++i) {
-                    if (mev.row == mrect.top + ITEM_ROWS_REL[i]) { chosen = ITEM_ACTS[i]; break; }
+                const int* rrows = (active_menu == 0) ? NODE_ROWS_REL : HELP_ROWS_REL;
+                const int* racts = (active_menu == 0) ? NODE_ACTS : HELP_ACTS;
+                for (int i = 0; i < count; ++i) {
+                    if (mev.row == mrect.top + rrows[i]) { chosen = racts[i]; break; }
                 }
             }
             continue;
@@ -4730,13 +4756,31 @@ static void open_dos_node_menu(int* running) {
         int ext = 0;
         if (ch == 0 || ch == 0xE0) {
             ext = getch();
-            if (ext == 72) { sel = (sel + 8) % 9; continue; }      /* Up arrow */
-            if (ext == 80) { sel = (sel + 1) % 9; continue; }      /* Down arrow */
+            if (ext == 72) { sel = (sel + count - 1) % count; continue; } /* Up */
+            if (ext == 80) { sel = (sel + 1) % count; continue; }         /* Down */
+            if (ext == 75 || ext == 77) {                                 /* Left/Right */
+                active_menu = 1 - active_menu;
+                sel = 0;
+                continue;
+            }
+            if (ext == 49) { /* Alt-N */
+                if (active_menu == 0) break;
+                active_menu = 0;
+                sel = 0;
+                continue;
+            }
+            if (ext == 35) { /* Alt-H */
+                if (active_menu == 1) break;
+                active_menu = 1;
+                sel = 0;
+                continue;
+            }
         } else if (ch == '\r' || ch == '\n') {
-            chosen = ITEM_ACTS[sel];
+            chosen = (active_menu == 0) ? NODE_ACTS[sel] : HELP_ACTS[sel];
             continue;
         }
-        int mapped = oyk_dos_map_menu_key(ch, ext);
+        int mapped = (active_menu == 0) ? oyk_dos_map_menu_key(ch, ext)
+                                        : oyk_dos_map_help_menu_key(ch, ext);
         if (mapped == OYK_DACT_CLOSE) break;
         if (mapped >= 0) chosen = mapped;
     }
@@ -5090,12 +5134,14 @@ int main(int argc, char* argv[]) {
                     open_dos_node_menu(&running);
                 } else if (mev.kind == OYK_MOUSE_DOWN && (mev.button & OYK_MOUSE_BTN_LEFT)) {
                     const int ncols = g_vid ? g_vid->cols : 80;
-                    if (mev.row == 0 && mev.col <= 8) {
-                        open_dos_node_menu(&running);
+                    if (mev.row == 0 && mev.col >= 1 && mev.col <= 6) {
+                        open_dos_node_menu(&running, 0);
+                    } else if (mev.row == 0 && mev.col >= 8 && mev.col <= 13) {
+                        open_dos_node_menu(&running, 1);
                     } else if (mev.row == 0 && mev.col >= ncols - 36 && mev.col < ncols - 12) {
                         run_dos_local_terminal();
                     } else if (mev.row == 0 && mev.col >= ncols - 12) {
-                        open_dos_node_menu(&running);
+                        open_dos_node_menu(&running, 0);
                     } else if (mev.row == (g_vid ? g_vid->rows - 1 : 24) && mev.col >= ncols - 19) {
                         run_dos_menu_action(g_node.accept_incoming() ? OYK_DACT_DENY_IN : OYK_DACT_ALLOW_IN, &running);
                     }
@@ -5109,7 +5155,9 @@ int main(int argc, char* argv[]) {
                 }
                 int dact = oyk_dos_map_main_key(ch, ext, 0);
                 if (dact == OYK_DACT_OPEN_MENU) {
-                    open_dos_node_menu(&running);
+                    open_dos_node_menu(&running, 0);
+                } else if (dact == OYK_DACT_OPEN_HELP) {
+                    open_dos_node_menu(&running, 1);
                 } else if (dact >= 0) {
                     run_dos_menu_action(dact, &running);
                 }

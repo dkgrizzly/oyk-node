@@ -111,7 +111,7 @@ static void test_23_tui_screens() {
         } else if (strcmp(screens[i], "menu") == 0) {
             CHECK(oyk_sysv_canvas_find_text(cv, "Allow Incoming") == 1);
             CHECK(oyk_sysv_canvas_find_text(cv, "Kick / Ban Users...") == 1);
-            CHECK(oyk_sysv_canvas_find_text(cv, "About OYK NODE...") == 1);
+            CHECK(oyk_sysv_canvas_find_text(cv, "About OYK NODE...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "Peers...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "Theme...") == 0);
             CHECK(oyk_sysv_canvas_find_text(cv, "[X]") == 0); /* dropdown has NO [X] */
@@ -166,11 +166,12 @@ static void test_23_tui_screens() {
 static void test_clean_startup_and_hotkey_preemption() {
     CHECK(oyk_sysv_settings_tab_count() == 8);
     CHECK(strcmp(oyk_sysv_settings_tab_title(7), "8:Theme") == 0);
-    CHECK(oyk_sysv_node_menu_count() == 11);
+    CHECK(oyk_sysv_node_menu_count() == 10);
     for (int i = 0; i < oyk_sysv_node_menu_count(); ++i) {
         const OykSysvMenuItem* it = oyk_sysv_node_menu_item(i);
         CHECK(it != NULL);
-        CHECK(it->action != OYK_SYSV_ACT_PEERS && it->action != OYK_SYSV_ACT_THEME);
+        CHECK(it->action != OYK_SYSV_ACT_PEERS && it->action != OYK_SYSV_ACT_THEME &&
+              it->action != OYK_SYSV_ACT_ABOUT);
     }
 
     OykSysvApp* app = new OykSysvApp;
@@ -194,15 +195,27 @@ static void test_clean_startup_and_hotkey_preemption() {
         CHECK(app->running == 1);
     }
 
-    /* Ctrl-N opens Node Menu, arrow keys navigate, 's' works inside open menu */
+    /* Ctrl-N opens Node Menu, Left/Right switches to Help Menu, 's' works inside Node menu */
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_CTRL_N) == 1);
-    CHECK(app->screen == OYK_SYSV_SCR_MENU);
+    CHECK(app->screen == OYK_SYSV_SCR_MENU && app->active_menu == 0);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_RIGHT) == 1);
+    CHECK(app->screen == OYK_SYSV_SCR_MENU && app->active_menu == 1);
+    oyk_sysv_tui_render(cv, app, 24, 80);
+    CHECK(oyk_sysv_canvas_find_text(cv, "Terminal Hotkey Help...") == 1);
+    CHECK(oyk_sysv_canvas_find_text(cv, "About OYK Node...") == 1);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_LEFT) == 1);
+    CHECK(app->screen == OYK_SYSV_SCR_MENU && app->active_menu == 0);
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_DOWN) == 1);
     CHECK(app->menu_sel == 1);
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_UP) == 1);
     CHECK(app->menu_sel == 0);
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ESC) == 1);
     CHECK(app->screen == OYK_SYSV_SCR_MAIN);
+
+    /* Alt-H opens Help menu -> 'h' opens Terminal Hotkey Help from Console */
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ALT_H) == 1 && app->screen == OYK_SYSV_SCR_MENU && app->active_menu == 1);
+    CHECK(oyk_sysv_tui_handle_key(app, 'h') == 1 && app->screen == OYK_SYSV_SCR_TERM_HELP && app->term_help_from_term == 0);
+    CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_ESC) == 1 && app->screen == OYK_SYSV_SCR_MAIN);
 
     /* F10 alias also opens Node Menu when on Main Console */
     CHECK(oyk_sysv_tui_handle_key(app, OYK_SYSV_KEY_F10) == 1);

@@ -422,17 +422,27 @@ def main() -> int:
             assert "[A] Allow Incoming" not in main_txt, f"Closed-menu 'm' opened menu:\n{main_txt}"
             assert "Auto-Learned Peers" not in main_txt, f"Closed-menu 'q' opened Exit:\n{main_txt}"
 
-            # 1b. Node Dropdown Menu via Ctrl-N
+            # 1b. Node Dropdown Menu via Ctrl-N and switching to Help menu via Right/Left arrows
             os.write(master_fd, b"\x0e")
             drain_and_wait(master_fd, scr, "[A] Allow Incoming")
             drain_quiet(master_fd, scr, 0.1)
             assert "[P] Peers" not in scr.text() and "[H] Theme" not in scr.text(), (
                 f"Duplicated Peers/Theme shortcuts still in Node menu:\n{scr.text()}"
             )
-            assert "[B] Kick / Ban Users..." in scr.text() and "[?] About OYK NODE..." in scr.text(), (
-                f"Consolidated Kick/Ban or About OYK NODE missing in menu:\n{scr.text()}"
+            assert "[B] Kick / Ban Users..." in scr.text(), (
+                f"Consolidated Kick/Ban missing in menu:\n{scr.text()}"
+            )
+            assert "[?] About" not in scr.text(), (
+                f"About should live in Help menu, not Node menu:\n{scr.text()}"
             )
             save_cap(cap_dir, "menu", scr)
+            os.write(master_fd, b"\x1bOC")
+            drain_and_wait(master_fd, scr, "[H] Terminal Hotkey Help...")
+            assert "[?] About OYK Node..." in scr.text(), (
+                f"About item missing in Help menu:\n{scr.text()}"
+            )
+            os.write(master_fd, b"\x1bOD")
+            drain_and_wait(master_fd, scr, "[A] Allow Incoming")
             os.write(master_fd, b"\x1b")
             drain_and_wait(master_fd, scr, "Radio Interfaces")
 
@@ -641,8 +651,12 @@ def main() -> int:
             os.write(master_fd, b"\x1b")
             drain_and_wait(master_fd, scr, "F9:Terminal")
 
-            # 8f. About OYK-Node modal (via Ctrl-N -> ?)
-            os.write(master_fd, b"\x0e?")
+            # 8f. About OYK-Node modal & Console Help->H (via Help menu: Alt-H -> h / ?)
+            os.write(master_fd, b"\x1bhh")
+            drain_and_wait(master_fd, scr, "Terminal Hotkey Help")
+            os.write(master_fd, b"\x1b")
+            drain_and_wait(master_fd, scr, "F9:Terminal")
+            os.write(master_fd, b"\x1bh?")
             drain_and_wait(master_fd, scr, "About OYK")
             drain_quiet(master_fd, scr, 0.1)
             save_cap(cap_dir, "about", scr)

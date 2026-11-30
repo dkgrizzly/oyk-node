@@ -1168,6 +1168,7 @@ fun NodeMenuDrawerContent(
         "Radio Control...",
         "Settings...",
         "Kick / Ban Users...",
+        "Terminal Hotkey Help...",
         "About OYK NODE...",
         "Exit"
     )
@@ -1184,7 +1185,7 @@ fun NodeMenuDrawerContent(
         )
         Spacer(Modifier.height(8.dp))
         entries.forEachIndexed { idx, label ->
-            if (idx == 2 || idx == 8) {
+            if (idx == 2 || idx == 7 || idx == 9) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
             TextButton(

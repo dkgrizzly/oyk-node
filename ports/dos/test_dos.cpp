@@ -127,6 +127,8 @@ static void test_dos_keymap_discipline() {
     CHECK(oyk_dos_map_main_key('q', 0, 0) == OYK_DACT_NONE, "Closed menu ignores 'q'");
     CHECK(oyk_dos_map_main_key('?', 0, 0) == OYK_DACT_NONE, "Closed menu ignores '?'");
     CHECK(oyk_dos_map_main_key(0x0E, 0, 0) == OYK_DACT_OPEN_MENU, "Ctrl-N opens menu");
+    CHECK(oyk_dos_map_main_key(0, 49, 0) == OYK_DACT_OPEN_MENU, "Alt-N opens menu");
+    CHECK(oyk_dos_map_main_key(0, 35, 0) == OYK_DACT_OPEN_HELP, "Alt-H opens help menu");
     CHECK(oyk_dos_map_main_key(0, 68, 0) == OYK_DACT_OPEN_MENU, "F10 opens menu");
     CHECK(oyk_dos_map_main_key('\t', 0, 0) == OYK_DACT_TERM, "Tab opens terminal");
     /* Modal preemption & Esc dismissal */
@@ -139,8 +141,10 @@ static void test_dos_keymap_discipline() {
     CHECK(oyk_dos_map_menu_key('p', 0) == OYK_DACT_NONE, "Menu drops Peers");
     CHECK(oyk_dos_map_menu_key('h', 0) == OYK_DACT_NONE, "Menu drops Theme");
     CHECK(oyk_dos_map_menu_key('t', 0) == OYK_DACT_NONE, "Menu consolidates Terminate into Kick/Ban");
-    CHECK(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BAN, "Menu maps B to Kick / Ban Users");
-    CHECK(oyk_dos_map_menu_key('?', 0) == OYK_DACT_ABOUT, "Menu maps ? to About");
+    CHECK(oyk_dos_map_menu_key('b', 0) == OYK_DACT_BANS, "Menu maps B to Kick / Ban Users");
+    CHECK(oyk_dos_map_menu_key('?', 0) == OYK_DACT_NONE, "Node menu omits About");
+    CHECK(oyk_dos_map_help_menu_key('h', 0) == OYK_DACT_TERM_HELP, "Help menu maps H to Terminal Hotkey Help");
+    CHECK(oyk_dos_map_help_menu_key('?', 0) == OYK_DACT_ABOUT, "Help menu maps ? to About");
     printf("[PASS] test_dos_keymap_discipline\n");
 }
 

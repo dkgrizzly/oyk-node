@@ -196,6 +196,7 @@ struct GtkAppState {
     GtkWidget* win_menu = nullptr;
     int modal_open = 0;
     GtkWidget* header_info_label = nullptr;
+    GtkWidget* incoming_badge_box = nullptr;
     GtkWidget* incoming_badge_label = nullptr;
     GtkWidget* sessions_frame = nullptr;
     GtkWidget* status_label = nullptr;
@@ -210,6 +211,12 @@ struct GtkAppState {
     GtkTextBuffer* log_buffer = nullptr;
     std::string last_rendered_logs;
     GtkWidget* term_window = nullptr;
+    GtkWidget* settings_win = nullptr;
+    GtkWidget* files_win = nullptr;
+    GtkWidget* rig_win = nullptr;
+    GtkWidget* bans_win = nullptr;
+    GtkWidget* thelp_win = nullptr;
+    GtkWidget* about_win = nullptr;
 };
 
 void set_status_text(GtkAppState* st, const std::string& msg) {
@@ -245,14 +252,13 @@ void refresh_ui(GtkAppState* st) {
         }
     }
 
-    std::string pill = "  ";
-    pill += oyk_gui_format_incoming_pill(snap.accept_incoming ? 1 : 0, 0);
-    if (snap.accept_incoming) {
-        std::string mk = "<span background=\"#1e7e34\" foreground=\"#ffffff\" weight=\"bold\">" + pill + "  </span>";
-        gtk_label_set_markup(GTK_LABEL(st->incoming_badge_label), mk.c_str());
-    } else {
-        std::string mk = "<span background=\"#b71c1c\" foreground=\"#ffffff\" weight=\"bold\">" + pill + "  </span>";
-        gtk_label_set_markup(GTK_LABEL(st->incoming_badge_label), mk.c_str());
+    std::string pill = oyk_gui_format_incoming_pill(snap.accept_incoming ? 1 : 0, 0);
+    std::string mk = "<span foreground=\"#ffffff\" weight=\"bold\">" + pill + "</span>";
+    gtk_label_set_markup(GTK_LABEL(st->incoming_badge_label), mk.c_str());
+    if (st->incoming_badge_box) {
+        GdkColor bbg{};
+        gdk_color_parse(snap.accept_incoming ? "#1e7e34" : "#b71c1c", &bbg);
+        gtk_widget_modify_bg(st->incoming_badge_box, GTK_STATE_NORMAL, &bbg);
     }
 
     // Radio Interfaces table
@@ -387,7 +393,6 @@ struct GtkTermWindowState {
     GtkWidget* btn_disc = nullptr;
     GtkWidget* btn_upload = nullptr;
     GtkWidget* btn_abort = nullptr;
-    GtkWidget* btn_help = nullptr;
     GtkWidget* text_view = nullptr;
     GtkTextBuffer* text_buf = nullptr;
     GtkWidget* input_entry = nullptr;
@@ -757,13 +762,18 @@ void exec_gtk_term_cmd(GtkTermWindowState* ts, int cmd) {
     }
 }
 
-int show_gtk_term_help_dialog(GtkTermWindowState* ts) {
+int show_gtk_term_help_dialog_for(GtkAppState* app, GtkWindow* parent) {
+    if (app && app->thelp_win) {
+        gtk_window_present(GTK_WINDOW(app->thelp_win));
+        return OYK_TCMD_NONE;
+    }
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         "Terminal Hotkey Help",
-        GTK_WINDOW(ts->win),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        parent,
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE,
         static_cast<const char*>(nullptr));
+    if (app) app->thelp_win = dlg;
 
     std::string body = "Command prefix: Ctrl+A (press Ctrl+A, then hotkey)\n";
     body += "----------------------------------------------------------------\n";
@@ -808,14 +818,20 @@ int show_gtk_term_help_dialog(GtkTermWindowState* ts) {
     GtkSimpleCapCtx cap_ctx{dlg, "terminal_help", GTK_RESPONSE_CLOSE, 0};
     if (g_gtk_test.enabled) g_timeout_add(160, on_gtk_simple_dlg_cap, &cap_ctx);
     gint resp = gtk_dialog_run(GTK_DIALOG(dlg));
+    if (app && app->thelp_win == dlg) app->thelp_win = nullptr;
     gtk_widget_destroy(dlg);
     return (resp >= 1000) ? static_cast<int>(resp - 1000) : OYK_TCMD_NONE;
 }
 
-void on_gtk_term_help_clicked(GtkWidget*, gpointer user_data) {
-    auto* ts = static_cast<GtkTermWindowState*>(user_data);
-    int cmd = show_gtk_term_help_dialog(ts);
-    if (cmd != OYK_TCMD_NONE) exec_gtk_term_cmd(ts, cmd);
+int show_gtk_term_help_dialog(GtkTermWindowState* ts) {
+    return show_gtk_term_help_dialog_for(ts ? ts->app : nullptr,
+                                         ts ? GTK_WINDOW(ts->win) : nullptr);
+}
+
+void on_gtk_term_help_menu_clicked(GtkWidget*, gpointer user_data) {
+    auto* st = static_cast<GtkAppState*>(user_data);
+    if (!st) return;
+    show_gtk_term_help_dialog_for(st, GTK_WINDOW(st->window));
 }
 
 gboolean on_gtk_term_key_press(GtkWidget*, GdkEventKey* kev, gpointer user_data) {
@@ -899,7 +915,7 @@ void on_gtk_term_destroy(GtkWidget*, gpointer user_data) {
 
 void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
+    if (!st) return;
     if (st->term_window != nullptr) {
         gtk_window_present(GTK_WINDOW(st->term_window));
         return;
@@ -947,19 +963,16 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
     ts->btn_disc = gtk_button_new_with_label("Disconnect");
     ts->btn_upload = gtk_button_new_with_label("YAPP Upload...");
     ts->btn_abort = gtk_button_new_with_label("Abort YAPP");
-    ts->btn_help = gtk_button_new_with_label("Help");
     g_signal_connect(ts->btn_connect, "clicked", G_CALLBACK(on_gtk_term_connect), ts);
     g_signal_connect(ts->btn_disc, "clicked", G_CALLBACK(on_gtk_term_disconnect), ts);
     g_signal_connect(ts->btn_upload, "clicked", G_CALLBACK(on_gtk_term_upload), ts);
     g_signal_connect(ts->btn_abort, "clicked", G_CALLBACK(on_gtk_term_abort_yapp), ts);
-    g_signal_connect(ts->btn_help, "clicked", G_CALLBACK(on_gtk_term_help_clicked), ts);
     g_signal_connect(ts->call_entry, "activate", G_CALLBACK(on_gtk_term_connect), ts);
 
     gtk_box_pack_start(GTK_BOX(top_bar), ts->btn_connect, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(top_bar), ts->btn_disc, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(top_bar), ts->btn_upload, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(top_bar), ts->btn_abort, FALSE, FALSE, 2);
-    gtk_box_pack_start(GTK_BOX(top_bar), ts->btn_help, FALSE, FALSE, 2);
     gtk_box_pack_start(GTK_BOX(vbox), top_bar, FALSE, FALSE, 2);
 
     ts->text_view = gtk_text_view_new();
@@ -1016,6 +1029,11 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
     GtkWidget* in_bar = gtk_hbox_new(FALSE, 4);
     gtk_box_pack_start(GTK_BOX(in_bar), gtk_label_new(">"), FALSE, FALSE, 2);
     ts->input_entry = gtk_entry_new();
+    {
+        PangoFontDescription* imono = pango_font_description_from_string("Monospace 9");
+        gtk_widget_modify_font(ts->input_entry, imono);
+        pango_font_description_free(imono);
+    }
     GtkWidget* btn_send = gtk_button_new_with_label("Send");
     g_signal_connect(ts->input_entry, "activate", G_CALLBACK(on_gtk_term_send_line), ts);
     g_signal_connect(btn_send, "clicked", G_CALLBACK(on_gtk_term_send_line), ts);
@@ -1031,7 +1049,7 @@ void on_local_terminal_clicked(GtkWidget*, gpointer user_data) {
         ts,
         "*** Local Packet Terminal (YAPP / YAPP-C enabled)\n"
         "*** Incoming files save to incoming/<CALLSIGN-SSID>/<filename>\n"
-        "*** Press Ctrl-A Z (or click Help) for hotkeys; typed / commands go to remote BBS/CHAT.\n");
+        "*** Press Ctrl-A Z or Help -> Terminal Hotkey Help for hotkeys; typed / commands go to remote BBS/CHAT.\n");
 
     ts->timer_id = g_timeout_add(50, on_gtk_term_tick, ts);
     if (g_gtk_test.enabled) {
@@ -1303,19 +1321,23 @@ void populate_ban_dialog_store(node::NodeEngine* engine, GtkListStore* store) {
 
 void on_bans_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
-    struct ModalGuard { GtkAppState* a; ModalGuard(GtkAppState* x) : a(x) { if (a) ++a->modal_open; } ~ModalGuard() { if (a && a->modal_open > 0) --a->modal_open; } } mg(st);
+    if (!st) return;
+    if (st->bans_win) {
+        gtk_window_present(GTK_WINDOW(st->bans_win));
+        return;
+    }
 
     enum { RESP_UNBAN = 10, RESP_KICK = 11, RESP_BAN = 12 };
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         oyk_gui_screen_title(OYK_SCR_BANS),
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         "Unban", RESP_UNBAN,
         "Kick...", RESP_KICK,
         "Ban...", RESP_BAN,
         GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE,
         static_cast<const char*>(nullptr));
+    st->bans_win = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 560, 320);
     gtk_attach_esc_close(dlg, GTK_RESPONSE_CLOSE);
 
@@ -1395,6 +1417,7 @@ void on_bans_clicked(GtkWidget*, gpointer user_data) {
     }
 
     g_object_unref(ban_store);
+    if (st->bans_win == dlg) st->bans_win = nullptr;
     gtk_widget_destroy(dlg);
 }
 
@@ -1416,7 +1439,7 @@ void show_gtk_yapp_test_captures(GtkAppState* st) {
     GtkWidget* dd = gtk_dialog_new_with_buttons(
         oyk_gui_screen_title(OYK_SCR_YAPP_DOWNLOAD),
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
         static_cast<const char*>(nullptr));
     gtk_window_set_default_size(GTK_WINDOW(dd), 420, 140);
@@ -1463,16 +1486,20 @@ static std::string gtk_prompt_input_text(GtkWidget* parent, const char* title,
 
 void on_approve_files_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
-    struct ModalGuard { GtkAppState* a; ModalGuard(GtkAppState* x) : a(x) { if (a) ++a->modal_open; } ~ModalGuard() { if (a && a->modal_open > 0) --a->modal_open; } } mg(st);
+    if (!st) return;
+    if (st->files_win) {
+        gtk_window_present(GTK_WINDOW(st->files_win));
+        return;
+    }
 
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         oyk_gui_screen_title(OYK_SCR_FILES),
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         "Refresh", 3,
         GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE,
         static_cast<const char*>(nullptr));
+    st->files_win = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 780, 470);
     gtk_attach_esc_close(dlg, GTK_RESPONSE_CLOSE);
 
@@ -1858,22 +1885,27 @@ void on_approve_files_clicked(GtkWidget*, gpointer user_data) {
 
     g_object_unref(inc_store);
     g_object_unref(files_store);
+    if (st->files_win == dlg) st->files_win = nullptr;
     gtk_widget_destroy(dlg);
 }
 
 void on_rig_control_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
-    struct ModalGuard { GtkAppState* a; ModalGuard(GtkAppState* x) : a(x) { if (a) ++a->modal_open; } ~ModalGuard() { if (a && a->modal_open > 0) --a->modal_open; } } mg(st);
+    if (!st) return;
+    if (st->rig_win) {
+        gtk_window_present(GTK_WINDOW(st->rig_win));
+        return;
+    }
     auto& rig = st->engine->rig_controller();
     auto rc = rig.config();
 
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         "Radio / Rig Control",
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE,
         static_cast<const char*>(nullptr));
+    st->rig_win = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 500, 340);
     gtk_attach_esc_close(dlg, GTK_RESPONSE_CLOSE);
 
@@ -2154,6 +2186,7 @@ void on_rig_control_clicked(GtkWidget*, gpointer user_data) {
 
     gtk_widget_show_all(dlg);
     gtk_dialog_run(GTK_DIALOG(dlg));
+    if (st->rig_win == dlg) st->rig_win = nullptr;
     gtk_widget_destroy(dlg);
 }
 
@@ -3443,12 +3476,11 @@ void gtk_attach_esc_close(GtkWidget* dlg, gint response_id) {
 }
 
 void open_settings_dialog(GtkAppState* st, int initial_page) {
-    if (st && st->modal_open > 0) return;
-    struct ModalGuard {
-        GtkAppState* app;
-        explicit ModalGuard(GtkAppState* a) : app(a) { if (app) ++app->modal_open; }
-        ~ModalGuard() { if (app && app->modal_open > 0) --app->modal_open; }
-    } modal_guard(st);
+    if (!st) return;
+    if (st->settings_win) {
+        gtk_window_present(GTK_WINDOW(st->settings_win));
+        return;
+    }
     node::NodeConfig draft = st->engine->config();
     std::string active_theme = normalized_port_theme_name(draft.theme_name, true);
     const bool os_dark = gtk_os_prefers_dark();
@@ -3456,10 +3488,11 @@ void open_settings_dialog(GtkAppState* st, int initial_page) {
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         oyk_gui_screen_title(OYK_SCR_SETTINGS),
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL,
         "Save & Apply", GTK_RESPONSE_ACCEPT,
         static_cast<const char*>(nullptr));
+    st->settings_win = dlg;
     gtk_window_set_default_size(GTK_WINDOW(dlg), 620, 460);
     gtk_attach_esc_close(dlg, GTK_RESPONSE_CANCEL);
 
@@ -4041,10 +4074,8 @@ void open_settings_dialog(GtkAppState* st, int initial_page) {
                     return TRUE;
                 case 10:
                     gtk_capture_window_png(c->dlg, "settings_theme");
-                    // Preview a different theme and verify Esc reverts cleanly and modal blocks Alt-N
-                    if (c->st && c->st->modal_open > 0) {
-                        gtk_combo_box_set_active(GTK_COMBO_BOX(c->cb_theme), 1);
-                    }
+                    // Preview a different theme and verify Esc reverts cleanly
+                    gtk_combo_box_set_active(GTK_COMBO_BOX(c->cb_theme), 1);
                     {
                         GdkEventKey kev{};
                         kev.type = GDK_KEY_PRESS;
@@ -4242,12 +4273,13 @@ void open_settings_dialog(GtkAppState* st, int initial_page) {
     g_object_unref(if_store);
     g_object_unref(peer_store);
     g_object_unref(th_store);
+    if (st->settings_win == dlg) st->settings_win = nullptr;
     gtk_widget_destroy(dlg);
 }
 
 void on_settings_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
+    if (!st) return;
     open_settings_dialog(st, 0);
 }
 
@@ -4284,7 +4316,7 @@ GdkColor gdk_from_rgb(uint32_t rgb) {
 }
 
 void apply_gtk_theme_recursive(GtkWidget* w, const ThemeConfig* t) {
-    if (!w) return;
+    if (!w || g_object_get_data(G_OBJECT(w), "oyk_no_theme") != nullptr) return;
     if (!t) {
         gtk_widget_modify_bg(w, GTK_STATE_NORMAL, nullptr);
         gtk_widget_modify_bg(w, GTK_STATE_PRELIGHT, nullptr);
@@ -4479,14 +4511,18 @@ GdkPixbuf* create_oyk_pixbuf(const unsigned char* rgba, int w, int h) {
 
 void on_about_clicked(GtkWidget*, gpointer user_data) {
     auto* st = static_cast<GtkAppState*>(user_data);
-    if (st && st->modal_open > 0) return;
-    struct ModalGuard { GtkAppState* a; ModalGuard(GtkAppState* x) : a(x) { if (a) ++a->modal_open; } ~ModalGuard() { if (a && a->modal_open > 0) --a->modal_open; } } mg(st);
+    if (!st) return;
+    if (st->about_win) {
+        gtk_window_present(GTK_WINDOW(st->about_win));
+        return;
+    }
     GtkWidget* dlg = gtk_dialog_new_with_buttons(
         oyk_gui_screen_title(OYK_SCR_ABOUT),
         GTK_WINDOW(st->window),
-        static_cast<GtkDialogFlags>(GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT),
+        GTK_DIALOG_DESTROY_WITH_PARENT,
         GTK_STOCK_OK, GTK_RESPONSE_OK,
         static_cast<const char*>(nullptr));
+    st->about_win = dlg;
     gtk_attach_esc_close(dlg, GTK_RESPONSE_OK);
     GtkWidget* hbox = gtk_hbox_new(FALSE, 14);
     gtk_container_set_border_width(GTK_CONTAINER(hbox), 16);
@@ -4519,6 +4555,7 @@ void on_about_clicked(GtkWidget*, gpointer user_data) {
     GtkSimpleCapCtx cap_ctx{dlg, "about", GTK_RESPONSE_OK, 0};
     if (g_gtk_test.enabled) g_timeout_add(160, on_gtk_simple_dlg_cap, &cap_ctx);
     gtk_dialog_run(GTK_DIALOG(dlg));
+    if (st->about_win == dlg) st->about_win = nullptr;
     gtk_widget_destroy(dlg);
 }
 
@@ -4625,9 +4662,16 @@ bool Gtk2UI::run(int& argc, char**& argv) {
                          GList* kids = gtk_container_get_children(GTK_CONTAINER(app->win_menu));
                          for (GList* l = kids; l; l = l->next) gtk_widget_destroy(GTK_WIDGET(l->data));
                          g_list_free(kids);
-                         OykGuiWindowItem witems[8];
-                         int wc = oyk_gui_window_menu_items(app->term_window ? 1 : 0, 0, 0,
-                                                            OYK_SCR_MAIN, witems, 8);
+                         unsigned long mask = 0UL;
+                         if (app->term_window)  mask |= (1UL << OYK_SCR_TERMINAL);
+                         if (app->settings_win) mask |= (1UL << OYK_SCR_SETTINGS);
+                         if (app->files_win)    mask |= (1UL << OYK_SCR_FILES);
+                         if (app->rig_win)      mask |= (1UL << OYK_SCR_RIG);
+                         if (app->bans_win)     mask |= (1UL << OYK_SCR_BANS);
+                         if (app->thelp_win)    mask |= (1UL << OYK_SCR_TERM_HELP);
+                         if (app->about_win)    mask |= (1UL << OYK_SCR_ABOUT);
+                         OykGuiWindowItem witems[12];
+                         int wc = oyk_gui_window_menu_items_ex(mask, OYK_SCR_MAIN, witems, 12);
                          for (int i = 0; i < wc; ++i) {
                              GtkWidget* wi = gtk_menu_item_new_with_label(witems[i].label);
                              g_object_set_data(G_OBJECT(wi), "oyk_wid", GINT_TO_POINTER(witems[i].id));
@@ -4635,11 +4679,14 @@ bool Gtk2UI::run(int& argc, char**& argv) {
                                               G_CALLBACK(+[](GtkMenuItem* mi, gpointer ap) {
                                                   auto* a = static_cast<GtkAppState*>(ap);
                                                   int id = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(mi), "oyk_wid"));
-                                                  if (id == OYK_SCR_TERMINAL && a->term_window) {
-                                                      gtk_window_present(GTK_WINDOW(a->term_window));
-                                                  } else if (a->window) {
-                                                      gtk_window_present(GTK_WINDOW(a->window));
-                                                  }
+                                                  if      (id == OYK_SCR_TERMINAL  && a->term_window)  gtk_window_present(GTK_WINDOW(a->term_window));
+                                                  else if (id == OYK_SCR_SETTINGS  && a->settings_win) gtk_window_present(GTK_WINDOW(a->settings_win));
+                                                  else if (id == OYK_SCR_FILES     && a->files_win)    gtk_window_present(GTK_WINDOW(a->files_win));
+                                                  else if (id == OYK_SCR_RIG       && a->rig_win)      gtk_window_present(GTK_WINDOW(a->rig_win));
+                                                  else if (id == OYK_SCR_BANS      && a->bans_win)     gtk_window_present(GTK_WINDOW(a->bans_win));
+                                                  else if (id == OYK_SCR_TERM_HELP && a->thelp_win)    gtk_window_present(GTK_WINDOW(a->thelp_win));
+                                                  else if (id == OYK_SCR_ABOUT     && a->about_win)    gtk_window_present(GTK_WINDOW(a->about_win));
+                                                  else if (a->window)                                  gtk_window_present(GTK_WINDOW(a->window));
                                               }),
                                               app);
                              gtk_widget_show(wi);
@@ -4652,9 +4699,22 @@ bool Gtk2UI::run(int& argc, char**& argv) {
     GtkWidget* help_menu = gtk_menu_new();
     GtkWidget* help_root = gtk_menu_item_new_with_mnemonic("_Help");
     gtk_menu_item_set_submenu(GTK_MENU_ITEM(help_root), help_menu);
-    GtkWidget* about_item = gtk_menu_item_new_with_mnemonic("_About...");
-    g_signal_connect(about_item, "activate", G_CALLBACK(on_about_clicked), &st);
-    gtk_menu_shell_append(GTK_MENU_SHELL(help_menu), about_item);
+    const int help_cnt = oyk_gui_help_menu_count(1);
+    for (int hi = 0; hi < help_cnt; ++hi) {
+        const OykGuiMenuItem* hitem = oyk_gui_help_menu_item(hi, 1);
+        if (!hitem) continue;
+        if (hitem->is_separator) {
+            gtk_menu_shell_append(GTK_MENU_SHELL(help_menu), gtk_separator_menu_item_new());
+            continue;
+        }
+        GtkWidget* hw = gtk_menu_item_new_with_mnemonic(hitem->gtk_label ? hitem->gtk_label : hitem->label);
+        if (hitem->action == OYK_ACT_TERM_HELP) {
+            g_signal_connect(hw, "activate", G_CALLBACK(on_gtk_term_help_menu_clicked), &st);
+        } else if (hitem->action == OYK_ACT_ABOUT) {
+            g_signal_connect(hw, "activate", G_CALLBACK(on_about_clicked), &st);
+        }
+        gtk_menu_shell_append(GTK_MENU_SHELL(help_menu), hw);
+    }
     gtk_menu_shell_append(GTK_MENU_SHELL(menubar), help_root);
     st.menubar = menubar;
     st.node_root = node_root;
@@ -4745,9 +4805,23 @@ bool Gtk2UI::run(int& argc, char**& argv) {
     st.status_label = gtk_label_new(OYK_STATUS_TEXT_READY);
     gtk_misc_set_alignment(GTK_MISC(st.status_label), 0.0f, 0.5f);
     gtk_misc_set_padding(GTK_MISC(st.status_label), 6, 4);
+    st.incoming_badge_box = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(st.incoming_badge_box), TRUE);
+    g_object_set_data(G_OBJECT(st.incoming_badge_box), "oyk_no_theme", GINT_TO_POINTER(1));
     st.incoming_badge_label = gtk_label_new("");
+    gtk_misc_set_alignment(GTK_MISC(st.incoming_badge_label), 0.5f, 0.5f);
+    gtk_misc_set_padding(GTK_MISC(st.incoming_badge_label), 8, 3);
+    gtk_container_add(GTK_CONTAINER(st.incoming_badge_box), st.incoming_badge_label);
+    {
+        PangoLayout* lay = gtk_widget_create_pango_layout(st.incoming_badge_label, nullptr);
+        pango_layout_set_markup(lay, "<span weight=\"bold\"> INCOMING: ALLOW </span>", -1);
+        int pill_pw = 0;
+        pango_layout_get_pixel_size(lay, &pill_pw, nullptr);
+        g_object_unref(lay);
+        gtk_widget_set_size_request(st.incoming_badge_box, pill_pw + 16, -1);
+    }
     gtk_box_pack_start(GTK_BOX(status_hbox), st.status_label, TRUE, TRUE, 0);
-    gtk_box_pack_end(GTK_BOX(status_hbox), st.incoming_badge_label, FALSE, FALSE, 4);
+    gtk_box_pack_end(GTK_BOX(status_hbox), st.incoming_badge_box, FALSE, FALSE, 4);
     gtk_box_pack_start(GTK_BOX(root_vbox), status_hbox, FALSE, FALSE, 0);
 
     refresh_ui(&st);

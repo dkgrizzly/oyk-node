@@ -205,67 +205,123 @@ const OykGuiMenuItem* oyk_gui_node_menu_item_ex(int idx, int consolidated_bans, 
     return &kNodeMenuItemsBansNoAbout[idx];
 }
 
-const char* oyk_gui_help_menu_label() {
-    return "About...";
+static const OykGuiMenuItem kHelpMenuItemsNoAbout[1] = {
+    { OYK_ACT_TERM_HELP, "Terminal Hotkey Help...", "_Terminal Hotkey Help...", "Terminal Hotkey Help...", 'H', 0 }
+};
+
+static const OykGuiMenuItem kHelpMenuItemsFull[3] = {
+    { OYK_ACT_TERM_HELP, "Terminal Hotkey Help...", "_Terminal Hotkey Help...", "Terminal Hotkey Help...", 'H', 0 },
+    { OYK_ACT_NONE,      "-",                       "-",                        "-",                       0,   1 },
+    { OYK_ACT_ABOUT,     "About OYK Node...",       "_About OYK Node...",       "About OYK Node...",       '?', 0 }
+};
+
+int oyk_gui_help_menu_count(int include_about) {
+    return include_about ? 3 : 1;
 }
 
-int oyk_gui_window_menu_items(int has_term, int has_yapp_up, int has_yapp_dl,
-                              int active_win_id,
-                              OykGuiWindowItem* out_items, int max_items) {
+const OykGuiMenuItem* oyk_gui_help_menu_item(int idx, int include_about) {
+    if (!include_about) {
+        if (idx < 0 || idx >= 1) return NULL;
+        return &kHelpMenuItemsNoAbout[idx];
+    }
+    if (idx < 0 || idx >= 3) return NULL;
+    return &kHelpMenuItemsFull[idx];
+}
+
+const char* oyk_gui_help_menu_label() {
+    return "About OYK Node...";
+}
+
+int oyk_gui_window_menu_items_ex(unsigned long open_mask, int active_win_id,
+                                 OykGuiWindowItem* out_items, int max_items) {
     if (!out_items || max_items <= 0) return 0;
+    struct WinSpec {
+        int         id;
+        const char* label;
+    };
+    static const WinSpec kSpecs[9] = {
+        { OYK_SCR_TERMINAL,      "Local Terminal"         },
+        { OYK_SCR_SETTINGS,      "Node Settings"          },
+        { OYK_SCR_FILES,         "Manage BBS Files Area"  },
+        { OYK_SCR_RIG,           "Radio Control"          },
+        { OYK_SCR_BANS,          "Existing Bans"          },
+        { OYK_SCR_TERM_HELP,     "Terminal Hotkey Help"   },
+        { OYK_SCR_YAPP_UPLOAD,   "YAPP Upload"            },
+        { OYK_SCR_YAPP_DOWNLOAD, "YAPP Download"          },
+        { OYK_SCR_ABOUT,         OYK_ABOUT_TITLE          }
+    };
     int n = 0;
     out_items[n].id = OYK_SCR_MAIN;
     gui_copy(out_items[n].label, sizeof(out_items[n].label), "Operator Console");
     out_items[n].active = (active_win_id == OYK_SCR_MAIN) ? 1 : 0;
     ++n;
-    if (has_term && n < max_items) {
-        out_items[n].id = OYK_SCR_TERMINAL;
-        gui_copy(out_items[n].label, sizeof(out_items[n].label), "Local Terminal");
-        out_items[n].active = (active_win_id == OYK_SCR_TERMINAL) ? 1 : 0;
-        ++n;
-    }
-    if (has_yapp_up && n < max_items) {
-        out_items[n].id = OYK_SCR_YAPP_UPLOAD;
-        gui_copy(out_items[n].label, sizeof(out_items[n].label), "YAPP Upload");
-        out_items[n].active = (active_win_id == OYK_SCR_YAPP_UPLOAD) ? 1 : 0;
-        ++n;
-    }
-    if (has_yapp_dl && n < max_items) {
-        out_items[n].id = OYK_SCR_YAPP_DOWNLOAD;
-        gui_copy(out_items[n].label, sizeof(out_items[n].label), "YAPP Download");
-        out_items[n].active = (active_win_id == OYK_SCR_YAPP_DOWNLOAD) ? 1 : 0;
-        ++n;
+    for (int i = 0; i < 9 && n < max_items; ++i) {
+        unsigned long bit = 1UL << kSpecs[i].id;
+        if ((open_mask & bit) != 0UL) {
+            out_items[n].id = kSpecs[i].id;
+            gui_copy(out_items[n].label, sizeof(out_items[n].label), kSpecs[i].label);
+            out_items[n].active = (active_win_id == kSpecs[i].id) ? 1 : 0;
+            ++n;
+        }
     }
     return n;
 }
 
+int oyk_gui_window_menu_items(int has_term, int has_yapp_up, int has_yapp_dl,
+                              int active_win_id,
+                              OykGuiWindowItem* out_items, int max_items) {
+    unsigned long mask = 0UL;
+    if (has_term)    mask |= (1UL << OYK_SCR_TERMINAL);
+    if (has_yapp_up) mask |= (1UL << OYK_SCR_YAPP_UPLOAD);
+    if (has_yapp_dl) mask |= (1UL << OYK_SCR_YAPP_DOWNLOAD);
+    return oyk_gui_window_menu_items_ex(mask, active_win_id, out_items, max_items);
+}
+
 int oyk_gui_is_modal_screen(int screen_id) {
+    /* Blocking modal prompts strictly reserved for short child forms / exit confirmation. */
     switch (screen_id) {
-        case OYK_SCR_SETTINGS:
         case OYK_SCR_ADD_IFACE:
         case OYK_SCR_EDIT_IFACE:
-        case OYK_SCR_PEERS:
         case OYK_SCR_EDIT_PEER:
-        case OYK_SCR_BANS:
         case OYK_SCR_KICK:
         case OYK_SCR_BAN:
         case OYK_SCR_EXIT_PEERS:
-        case OYK_SCR_THEME:
-        case OYK_SCR_FILES:
-        case OYK_SCR_RIG:
-        case OYK_SCR_ABOUT:
-        case OYK_SCR_TERM_HELP:
-        case OYK_SCR_YAPP_UPLOAD:
-        case OYK_SCR_YAPP_DOWNLOAD:
             return 1;
         default:
             return 0;
     }
 }
 
+int oyk_gui_is_modeless_tool_screen(int screen_id) {
+    switch (screen_id) {
+        case OYK_SCR_SETTINGS:
+        case OYK_SCR_PEERS:
+        case OYK_SCR_THEME:
+        case OYK_SCR_BANS:
+        case OYK_SCR_TERMINAL:
+        case OYK_SCR_TERM_HELP:
+        case OYK_SCR_FILES:
+        case OYK_SCR_RIG:
+        case OYK_SCR_YAPP_UPLOAD:
+        case OYK_SCR_YAPP_DOWNLOAD:
+        case OYK_SCR_ABOUT:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+int oyk_gui_menu_bar_allowed(int screen_id) {
+    (void)screen_id;
+    return 1;
+}
+
 int oyk_gui_global_hotkey_allowed(int screen_id, int menu_open) {
     if (menu_open) return 0;
-    return oyk_gui_is_modal_screen(screen_id) ? 0 : 1;
+    if (oyk_gui_is_modal_screen(screen_id) || oyk_gui_is_modeless_tool_screen(screen_id)) {
+        return 0;
+    }
+    return 1;
 }
 
 const char* oyk_gui_screen_title(int screen_id) {
@@ -322,6 +378,13 @@ const char* oyk_gui_settings_tab_title(int tab_idx) {
 
 int oyk_gui_settings_tab_count_ex(int enable_printer) {
     return enable_printer ? 8 : 7;
+}
+
+int oyk_gui_settings_tab_count_ex2(int enable_printer, int enable_theme) {
+    int c = 6;
+    if (enable_printer) ++c;
+    if (enable_theme) ++c;
+    return c;
 }
 
 const char* oyk_gui_settings_tab_title_ex(int tab_idx, int enable_printer,
@@ -392,6 +455,115 @@ int oyk_gui_control_height(int char_h, int pad_y) {
     int ch = (char_h > 0) ? char_h : 8;
     int py = (pad_y > 0) ? pad_y : 0;
     return ch + (py * 2);
+}
+
+int oyk_gui_choice_count(int kind) {
+    switch (kind) {
+        case OYK_CHOICE_LEARNED_NODE:     return 4;
+        case OYK_CHOICE_LEARNED_IFACE:    return 5;
+        case OYK_CHOICE_FLOW_CONTROL:     return 3;
+        case OYK_CHOICE_RIG_PROTOCOL:     return 5;
+        case OYK_CHOICE_PRINTER_PROTOCOL: return 3;
+        default:                          return 0;
+    }
+}
+
+const char* oyk_gui_choice_label(int kind, int idx) {
+    static const char* const kLearnedNode[4] = {
+        "none", "inbound", "outbound", "both"
+    };
+    static const char* const kLearnedIface[5] = {
+        "inherit", "none", "inbound", "outbound", "both"
+    };
+    static const char* const kFlow[3] = {
+        "Hardware", "XON/XOFF", "None"
+    };
+    static const char* const kRigProto[5] = {
+        "rigctl", "rigctld", "icom-civ", "kenwood", "yaesu"
+    };
+    static const char* const kPrnProto[3] = {
+        "generic", "mx80", "escp2"
+    };
+    if (idx < 0 || idx >= oyk_gui_choice_count(kind)) return "";
+    switch (kind) {
+        case OYK_CHOICE_LEARNED_NODE:     return kLearnedNode[idx];
+        case OYK_CHOICE_LEARNED_IFACE:    return kLearnedIface[idx];
+        case OYK_CHOICE_FLOW_CONTROL:     return kFlow[idx];
+        case OYK_CHOICE_RIG_PROTOCOL:     return kRigProto[idx];
+        case OYK_CHOICE_PRINTER_PROTOCOL: return kPrnProto[idx];
+        default:                          return "";
+    }
+}
+
+int oyk_gui_edit_key(char* buf, size_t cap, int ch, int numeric_only) {
+    if (!buf || cap == 0U) return 0;
+    size_t len = strlen(buf);
+    if (ch == 0x15) { /* Ctrl-U: clear */
+        if (len == 0U) return 0;
+        buf[0] = '\0';
+        return 1;
+    }
+    if (ch == '\b' || ch == 0x7F) {
+        if (len == 0U) return 0;
+        buf[len - 1U] = '\0';
+        return 1;
+    }
+    if (ch < 0x20 || ch > 0x7E) return 0;
+    if (numeric_only && (ch < '0' || ch > '9')) return 0;
+    if (len + 1U >= cap) return 0;
+    buf[len] = static_cast<char>(ch);
+    buf[len + 1U] = '\0';
+    return 1;
+}
+
+int oyk_gui_wiz_commit(const OykGuiAddIfaceWizard* w, OykConfig* cfg,
+                       char* err, size_t err_cap) {
+    if (!w || !cfg) {
+        gui_copy(err, err_cap, "Invalid interface wizard state.");
+        return 0;
+    }
+    if (!oyk_gui_validate_iface_draft(cfg, -1, &w->draft, err, err_cap)) {
+        return 0;
+    }
+    if (cfg->iface_count >= OYK_MAX_INTERFACES) {
+        gui_copy(err, err_cap, "Maximum interface limit reached.");
+        return 0;
+    }
+    cfg->ifaces[cfg->iface_count] = w->draft;
+    ++cfg->iface_count;
+    return 1;
+}
+
+int oyk_gui_peer_commit(OykConfig* cfg, int edit_idx, const OykPeerConfig* draft,
+                        char* err, size_t err_cap) {
+    if (!cfg || !draft) {
+        gui_copy(err, err_cap, "Invalid peer draft.");
+        return 0;
+    }
+    if (!oyk_gui_validate_peer_draft(draft, err, err_cap)) {
+        return 0;
+    }
+    if (edit_idx < 0) {
+        for (int i = 0; i < cfg->peer_count; ++i) {
+            if (gui_strieq(cfg->peers[i].id, draft->id)) {
+                gui_copy(err, err_cap, "A peer with that ID already exists.");
+                return 0;
+            }
+        }
+        if (cfg->peer_count >= OYK_MAX_CONFIG_PEERS) {
+            gui_copy(err, err_cap, "Maximum peer limit reached.");
+            return 0;
+        }
+        cfg->peers[cfg->peer_count] = *draft;
+        ++cfg->peer_count;
+        return 1;
+    }
+    if (edit_idx >= cfg->peer_count) {
+        gui_copy(err, err_cap, "Invalid peer index.");
+        return 0;
+    }
+    cfg->peers[edit_idx] = *draft;
+    return 1;
 }
 
 const char* oyk_gui_format_learned_policy(int policy) {
@@ -522,9 +694,7 @@ void oyk_gui_format_duration(oyk_u32 secs, char* dst, size_t cap) {
 }
 
 const char* oyk_gui_format_incoming_pill(int accept_in, int compact) {
-    if (compact) {
-        return accept_in ? "IN:ALLOW" : "IN:DENY";
-    }
+    (void)compact;
     return accept_in ? "INCOMING: ALLOW" : "INCOMING: DENY";
 }
 

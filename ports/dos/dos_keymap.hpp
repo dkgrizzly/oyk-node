@@ -20,7 +20,9 @@ enum OykDosKeyAction {
     OYK_DACT_ABOUT     = 8,
     OYK_DACT_EXIT      = 9,
     OYK_DACT_OPEN_MENU = 10,
-    OYK_DACT_CLOSE     = 11
+    OYK_DACT_CLOSE     = 11,
+    OYK_DACT_OPEN_HELP = 12,
+    OYK_DACT_TERM_HELP = 13
 };
 
 inline int oyk_dos_map_main_key(int ch, int ext, int modal_open) {
@@ -28,6 +30,8 @@ inline int oyk_dos_map_main_key(int ch, int ext, int modal_open) {
         return (ch == 27) ? OYK_DACT_CLOSE : OYK_DACT_NONE;
     }
     if (ch == 0 || ch == 0xE0) {
+        if (ext == 35) return OYK_DACT_OPEN_HELP; /* Alt-H */
+        if (ext == 49) return OYK_DACT_OPEN_MENU; /* Alt-N */
         if (ext == 59) return OYK_DACT_ABOUT;     /* F1 */
         if (ext == 67) return OYK_DACT_TERM;      /* F9 */
         if (ext == 68) return OYK_DACT_OPEN_MENU; /* F10 */
@@ -52,8 +56,18 @@ inline int oyk_dos_map_menu_key(int ch, int ext) {
     if (ch == 'r' || ch == 'R') return OYK_DACT_RIG;
     if (ch == 's' || ch == 'S') return OYK_DACT_SETTINGS;
     if (ch == 'b' || ch == 'B') return OYK_DACT_BANS;
-    if (ch == '?')              return OYK_DACT_ABOUT;
     if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') return OYK_DACT_EXIT;
+    return OYK_DACT_NONE;
+}
+
+inline int oyk_dos_map_help_menu_key(int ch, int ext) {
+    if (ch == 0 || ch == 0xE0) {
+        if (ext == 68) return OYK_DACT_CLOSE;
+        return OYK_DACT_NONE;
+    }
+    if (ch == 27 || ch == 0x0E) return OYK_DACT_CLOSE;
+    if (ch == 'h' || ch == 'H') return OYK_DACT_TERM_HELP;
+    if (ch == '?')              return OYK_DACT_ABOUT;
     return OYK_DACT_NONE;
 }
 

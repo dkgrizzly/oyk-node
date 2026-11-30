@@ -458,13 +458,13 @@ static void test_picocalc_cross_port_ui_parity() {
     lcon->render(); lpc->flush();
     pcon->render(); ppc->flush();
     assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 95);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 104, 319, 111);
-    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 120, 319, 319);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 16, 319, 87);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 96, 319, 103);
+    assert_pixel_box_equal("menu", lpc->lcd(), ppc->lcd(), 0, 112, 319, 319);
     char mrow[81];
     read_vt_row(lpc->vt(), 6, mrow); assert(strstr(mrow, "[V] VT100 Pass-Thru...") != NULL);
-    read_vt_row(lpc->vt(), 12, mrow); assert(strstr(mrow, "[P] Hardware & SMP Diag...") != NULL);
-    read_vt_row(lpc->vt(), 14, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
+    read_vt_row(lpc->vt(), 11, mrow); assert(strstr(mrow, "[P] Hardware & SMP Diag...") != NULL);
+    read_vt_row(lpc->vt(), 13, mrow); assert(strstr(mrow, "[U] Reboot / Power Off...") != NULL);
     lcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
     pcon->feed_input(reinterpret_cast<const oyk_u8*>("x"), 1);
 
@@ -610,8 +610,8 @@ static void test_picocalc_cross_port_ui_parity() {
 #endif
 
     /* 22. about (identical frame and left 15x10 ASCII emblem; standardized OYK NODE body) */
-    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
-    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    lcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
+    pcon->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     lcon->render(); lpc->flush();
     pcon->render(); ppc->flush();
     assert_pixel_box_equal("about_row0", lpc->lcd(), ppc->lcd(), 0, 0, 319, 7);
@@ -799,7 +799,7 @@ static void test_lyra_standalone_ui_parity() {
 #endif
     }
 
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     lyra_save_ansi("about", cap, con);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);
 

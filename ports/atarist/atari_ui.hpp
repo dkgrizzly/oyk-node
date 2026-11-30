@@ -20,5 +20,7 @@ int  oyk_atari_ui_run_theme_preview_self_test(OykPortableNode* node,
                                               int colors,
                                               int* out_bg_changes,
                                               int* out_fg_changes);
+int  oyk_atari_ui_run_interactive_self_test(OykPortableNode* node,
+                                            OykAtariNetState* net);
 
 #endif /* OYK_ATARI_UI_HPP */

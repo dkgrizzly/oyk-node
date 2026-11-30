@@ -154,13 +154,23 @@ static inline int oyk_run_shared_port_parity_tests(OykPortableNode* node,
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_FILES, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_RIG, 0) == 0 &&
                                 oyk_gui_global_hotkey_allowed(OYK_SCR_ABOUT, 0) == 0 &&
-                                oyk_gui_global_hotkey_allowed(OYK_SCR_TERM_HELP, 0) == 0) ? 1 : 0;
+                                oyk_gui_global_hotkey_allowed(OYK_SCR_TERM_HELP, 0) == 0 &&
+                                oyk_gui_is_modal_screen(OYK_SCR_SETTINGS) == 0 &&
+                                oyk_gui_is_modeless_tool_screen(OYK_SCR_SETTINGS) == 1 &&
+                                oyk_gui_is_modal_screen(OYK_SCR_KICK) == 1 &&
+                                oyk_gui_is_modal_screen(OYK_SCR_BAN) == 1 &&
+                                oyk_gui_menu_bar_allowed(OYK_SCR_SETTINGS) == 1) ? 1 : 0;
+        int badge_ok = (strcmp(oyk_gui_format_incoming_pill(1, 0), "INCOMING: ALLOW") == 0 &&
+                        strcmp(oyk_gui_format_incoming_pill(0, 0), "INCOMING: DENY") == 0 &&
+                        strcmp(oyk_gui_format_incoming_pill(1, 1), "INCOMING: ALLOW") == 0 &&
+                        strcmp(oyk_gui_format_incoming_pill(0, 1), "INCOMING: DENY") == 0) ? 1 : 0;
         oyk_parity_record(logf, &fails,
                           oyk_gui_settings_tab_count() == 8 &&
                           strcmp(oyk_gui_settings_tab_title(7), "Theme") == 0 &&
                           oyk_gui_node_menu_count() == 11 &&
                           no_dups == 1 &&
                           modal_preempt_ok == 1 &&
+                          badge_ok == 1 &&
                           oyk_gui_control_box_size(12) >= 10 &&
                           oyk_gui_control_label_offset(12) > oyk_gui_control_box_size(12),
                           "parity_gui_schema_and_modal_preemption");

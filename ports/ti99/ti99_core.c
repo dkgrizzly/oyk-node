@@ -802,6 +802,10 @@ int ti99_app_exec_action(Ti99App *app, int action)
     case TI99_ACT_TOGGLE_IN:
         app->node.cfg.allow_incoming = app->node.cfg.allow_incoming ? 0U : 1U;
         return 0;
+    case TI99_ACT_TERM_HELP:
+        app->term_help_from_term = (app->screen == TI99_SCR_TERMINAL) ? 1U : 0U;
+        app->screen = TI99_SCR_TERMINAL_HELP;
+        return 0;
     default:
         return -1;
     }
@@ -815,10 +819,16 @@ int ti99_app_handle_key(Ti99App *app, int key)
     }
     ch = (key >= 'A' && key <= 'Z') ? (key + ('a' - 'A')) : key;
 
-    /* Main console: only Ctrl-N/F10 opens Node Menu; Tab/F9 switches to Terminal.
-     * Single-letter menu hotkeys are strictly disabled while Node Menu is closed. */
+    /* Main console: only Ctrl-N/F10/Alt-N opens Node Menu; Alt-H opens Help Menu;
+     * Tab/F9 switches to Terminal. Single-letter menu hotkeys are strictly disabled. */
     if (app->screen == TI99_SCR_MAIN) {
-        if (key == TI99_KEY_CTRL_N || key == TI99_KEY_F10) {
+        if (key == TI99_KEY_CTRL_N || key == TI99_KEY_F10 || key == TI99_KEY_ALT_N) {
+            app->active_menu = 0U;
+            app->screen = TI99_SCR_MENU;
+            return 0;
+        }
+        if (key == TI99_KEY_ALT_H) {
+            app->active_menu = 1U;
             app->screen = TI99_SCR_MENU;
             return 0;
         }
@@ -829,11 +839,30 @@ int ti99_app_handle_key(Ti99App *app, int key)
         return -1;
     }
 
-    /* Dropdown Node Menu */
+    /* Dropdown Node / Help Menu */
     if (app->screen == TI99_SCR_MENU) {
         if (key == TI99_KEY_ESC || key == TI99_KEY_CTRL_N || key == TI99_KEY_F10) {
             app->screen = TI99_SCR_MAIN;
             return 0;
+        }
+        if (key == TI99_KEY_ALT_N) {
+            if (app->active_menu != 0U) { app->active_menu = 0U; }
+            else { app->screen = TI99_SCR_MAIN; }
+            return 0;
+        }
+        if (key == TI99_KEY_ALT_H) {
+            if (app->active_menu != 1U) { app->active_menu = 1U; }
+            else { app->screen = TI99_SCR_MAIN; }
+            return 0;
+        }
+        if (key == TI99_KEY_LEFT || key == TI99_KEY_RIGHT) {
+            app->active_menu = app->active_menu ? 0U : 1U;
+            return 0;
+        }
+        if (app->active_menu) {
+            if (ch == 'h') return ti99_app_exec_action(app, TI99_ACT_TERM_HELP);
+            if (ch == '?') return ti99_app_exec_action(app, TI99_ACT_ABOUT);
+            return -1;
         }
         switch (ch) {
         case 's': return ti99_app_exec_action(app, TI99_ACT_SETTINGS);
@@ -841,7 +870,6 @@ int ti99_app_handle_key(Ti99App *app, int key)
         case 'b': return ti99_app_exec_action(app, TI99_ACT_BANS);
         case 't': return ti99_app_exec_action(app, TI99_ACT_TERM);
         case 'f': return ti99_app_exec_action(app, TI99_ACT_FILES);
-        case '?': return ti99_app_exec_action(app, TI99_ACT_ABOUT);
         case 'q': return ti99_app_exec_action(app, TI99_ACT_EXIT);
         default:  return -1;
         }
@@ -856,10 +884,11 @@ int ti99_app_handle_key(Ti99App *app, int key)
         return -1;
     }
 
-    /* Terminal Hotkey Help modal preempts Ctrl-N/F10/Tab/F9; Esc returns to Terminal */
+    /* Terminal Hotkey Help modal preempts Ctrl-N/F10/Tab/F9 */
     if (app->screen == TI99_SCR_TERMINAL_HELP) {
         if (key == TI99_KEY_ESC) {
-            app->screen = TI99_SCR_TERMINAL;
+            app->screen = app->term_help_from_term ? TI99_SCR_TERMINAL : TI99_SCR_MAIN;
+            app->term_help_from_term = 0U;
             return 0;
         }
         return -1;

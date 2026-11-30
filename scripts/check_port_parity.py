@@ -106,11 +106,19 @@ def check_gallery_completeness(errors):
         suffixes = [
             s for s in GALLERY_SUFFIXES
             if not (s == "settings_printer" and prefix in ("picocalc", "picoterm", "android"))
+            and not (s == "settings_theme" and prefix == "macclassic_bw")
         ]
         if prefix in ("picocalc", "picoterm", "android"):
             stale_prn = os.path.join(img_dir, f"{prefix}_settings_printer.png")
             if os.path.exists(stale_prn):
                 errors.append(f"Disabled printer screenshot still present: {os.path.relpath(stale_prn, ROOT)}")
+        if prefix == "macclassic_bw":
+            for stale_path in (
+                os.path.join(img_dir, "macclassic_bw_settings_theme.png"),
+                os.path.join(thumbs_dir, "macclassic_bw_settings_theme.png"),
+            ):
+                if os.path.exists(stale_path):
+                    errors.append(f"1-bit Classic Mac must omit Theme screenshot: {os.path.relpath(stale_path, ROOT)}")
         if prefix == "android":
             suffixes.extend(ANDROID_EXTRA_SUFFIXES)
         for suffix in suffixes:
@@ -137,8 +145,12 @@ def check_retro_gui_parity(errors):
             errors.append(f"{rel_path}: missing 4-button Exit action 'Review Peers'")
         if "learned_peer_policy" not in src and "Learned Policy" not in src:
             errors.append(f"{rel_path}: missing Learned Peer Policy UI control")
+        if "Add Peer" not in src:
+            errors.append(f"{rel_path}: missing 'Add Peer' button in Peers tab")
         if "allow_same_interface" not in src:
             errors.append(f"{rel_path}: missing allow_same_interface control")
+        if rel_path == "ports/macclassic/mac_ui.cpp" and "oyk_gui_settings_tab_count_ex2" not in src:
+            errors.append("ports/macclassic/mac_ui.cpp: missing oyk_gui_settings_tab_count_ex2 1-bit Theme omission")
         if rel_path == "ports/gsos/gsos_ui.c" and '"[X]"' in src:
             errors.append("ports/gsos/gsos_ui.c: forbidden '[X]' string in GS/OS Platinum title bar")
         if rel_path == "ports/atarist/atari_ui.cpp" and "oyk_gui_vertical_text_offset" not in src:
@@ -193,12 +205,41 @@ def check_native_and_android_parity(errors):
         errors.append("ports/windows/oyk_win.rc: missing IDD_TERM_HELP modal")
     if "IDI_OYK_NODE" not in win_rc or "WM_SETICON" not in win_src:
         errors.append("ports/windows: missing native IDI_OYK_NODE / WM_SETICON icon wiring")
-    if '"&Node"' not in win_rc or "g_win_modal_depth" not in win_src:
-        errors.append("ports/windows: missing '&Node' Alt-N mnemonic or g_win_modal_depth preemption")
+    if '"&Node"' not in win_rc or "g_settings_hwnd" not in win_src or "WM_DRAWITEM" not in win_src:
+        errors.append("ports/windows: missing '&Node' Alt-N mnemonic, modeless g_settings_hwnd, or WM_DRAWITEM swatches")
     if "IDM_PEERS" in win_rc or "IDM_THEME" in win_rc:
         errors.append("ports/windows/oyk_win.rc: duplicated IDM_PEERS/IDM_THEME menu items still present")
     if "EM_SETSEL" not in win_src:
-        errors.append("ports/windows/win_main.cpp: missing EM_SETSEL deselect in About dialog")
+        errors.append("ports/windows/win_main.cpp: missing EM_SETSEL deselect in About/TermHelp dialogs")
+    for swatch_src in (
+        "ports/windows/win_main.cpp",
+        "ports/macos/macos_main.mm",
+        "src/ui/gtk2_ui.cpp",
+        "ports/macclassic/mac_ui.cpp",
+        "ports/atarist/atari_ui.cpp",
+        "ports/amiga/amiga_ui.cpp",
+        "ports/sysv/sysv_motif_ui.c",
+    ):
+        if "[####]" in read_text(swatch_src):
+            errors.append(f"{swatch_src}: forbidden '[####]' theme swatch placeholder")
+    for fake_overlay_file, fake_tok in (
+        ("ports/atarist/atari_ui.cpp", "at_draw_menu_overlay"),
+        ("ports/amiga/amiga_ui.cpp", "am_draw_menu_overlay"),
+        ("ports/macclassic/mac_ui.cpp", "mc_draw_menu_overlay"),
+    ):
+        if fake_tok in read_text(fake_overlay_file):
+            errors.append(f"{fake_overlay_file}: forbidden fake menu overlay '{fake_tok}'")
+    for abbr_file in (
+        "ports/compat/oyk_gui.cpp",
+        "ports/ti99/ti99_tui.c",
+        "ports/sysv/sysv_core.c",
+    ):
+        txt = read_text(abbr_file)
+        if "IN:ALLOW" in txt or "IN:DENY" in txt:
+            errors.append(f"{abbr_file}: forbidden abbreviated 'IN:ALLOW'/'IN:DENY' badge")
+    for mono_tui_file in ("ports/compat/oyk_tui.cpp", "src/ui/ncurses_ui.cpp"):
+        if "[INCOMING:" in read_text(mono_tui_file):
+            errors.append(f"{mono_tui_file}: forbidden bracketed '[INCOMING:' monochrome badge")
 
     motif_src = read_text("ports/sysv/sysv_motif_ui.c")
     for req_xm in ("XmCreateToggleButton", "XmCreatePushButton", "XmCreateMainWindow", "XmATTACH_WIDGET"):
@@ -220,11 +261,11 @@ def check_native_and_android_parity(errors):
             errors.append(f"ports/os2/oyk_os2.rc: missing native PM resource '{req_rc}'")
     if "IDM_PEERS" in os2_rc or "IDM_THEME" in os2_rc:
         errors.append("ports/os2/oyk_os2.rc: duplicated IDM_PEERS/IDM_THEME menu items still present")
-    if "WM_SETICON" not in os2_pm or "FCF_TITLEBAR" not in os2_pm or "g_pm_modal_depth" not in os2_pm:
-        errors.append("ports/os2/os2_pm_main.cpp: missing PM WM_SETICON / FCF_TITLEBAR / g_pm_modal_depth wiring")
+    if "WM_SETICON" not in os2_pm or "FCF_TITLEBAR" not in os2_pm or "pm_open_modeless_dlg" not in os2_pm:
+        errors.append("ports/os2/os2_pm_main.cpp: missing PM WM_SETICON / FCF_TITLEBAR / pm_open_modeless_dlg wiring")
 
     native_bar_checks = (
-        ("ports/macclassic/mac_ui.cpp", ("MenuSelect", "ui->active_screen == OYK_SCR_MAIN")),
+        ("ports/macclassic/mac_ui.cpp", ("MenuSelect", "mc_draw_native_menu_for_capture")),
         ("ports/macos/macos_main.mm", ("NSMenu", "modalWindow_")),
         ("ports/gsos/gsos_ui.c", ("MenuSelect", "oyk_gsos_global_hotkey_allowed")),
         ("ports/amiga/amiga_ui.cpp", ("SetMenuStrip", "IDCMP_MENUPICK")),
@@ -329,8 +370,50 @@ def check_unit_test_parity(errors):
         errors.append("tests/test_ncurses_ui.py: missing modal preemption UI verification")
 
     win_src = read_text("ports/windows/win_main.cpp")
-    if "g_win_modal_depth = 1" not in win_src:
-        errors.append("ports/windows/win_main.cpp: missing --unit-test modal preemption verification")
+    if "IDC_LTERM_HELP" in win_src:
+        errors.append("ports/windows/win_main.cpp: stale bottom-left Terminal Help button IDC_LTERM_HELP still present")
+    if "oyk_gui_is_modeless_tool_screen" not in win_src:
+        errors.append("ports/windows/win_main.cpp: missing --unit-test modeless/live-menu verification")
+
+    # Standardized Help menu & TUI Row 1 Help entry parity
+    for gui_help_path in (
+        "src/ui/gtk2_ui.cpp",
+        "ports/windows/oyk_win.rc",
+        "ports/macos/macos_main.mm",
+        "ports/sysv/sysv_motif_ui.c",
+        "ports/os2/oyk_os2.rc",
+        "ports/android/app/src/main/java/com/kr4oyk/oyknode/OykDialogs.kt",
+        "ports/macclassic/mac_ui.cpp",
+        "ports/amiga/amiga_ui.cpp",
+        "ports/atarist/atari_ui.cpp",
+        "ports/gsos/gsos_ui.c",
+    ):
+        gsrc = read_text(gui_help_path)
+        if ("Terminal Hotkey Help" not in gsrc and
+                "oyk_gui_help_menu" not in gsrc and
+                "oyk_gsos_help_menu" not in gsrc):
+            errors.append(f"{gui_help_path}: Help menu missing 'Terminal Hotkey Help...' item")
+
+    for tui_bar_path in (
+        "ports/compat/oyk_tui.cpp",
+        "src/ui/ncurses_ui.cpp",
+        "ports/sysv/sysv_tui.c",
+        "ports/ti99/ti99_tui.c",
+    ):
+        if '" Help "' not in read_text(tui_bar_path):
+            errors.append(f"{tui_bar_path}: Row 1 TUI menu bar missing ' Help ' entry")
+
+    for test_path, fn_name in (
+        ("ports/macclassic/test_macclassic.cpp", "oyk_mac_ui_run_interactive_self_test"),
+        ("ports/amiga/test_amiga.cpp", "oyk_amiga_ui_run_interactive_self_test"),
+        ("ports/atarist/test_atarist.cpp", "oyk_atari_ui_run_interactive_self_test"),
+        ("ports/gsos/test_gsos.c", "oyk_gsos_ui_run_interactive_self_test"),
+    ):
+        if fn_name not in read_text(test_path):
+            errors.append(f"{test_path}: missing call to interactive UI self-test '{fn_name}'")
+
+    if "0x74747874" not in read_text("ports/macclassic/mac_fs.cpp"):
+        errors.append("ports/macclassic/mac_fs.cpp: missing TeachText/SimpleText ('ttxt') Finder creator assignment")
 
 
 def check_native_window_framing(errors):

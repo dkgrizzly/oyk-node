@@ -366,6 +366,7 @@ class MainActivity : ComponentActivity() {
                                 "Radio Control..." -> { settingsTab = SettingsTab.RIG; activeScreen = "settings" }
                                 "Settings..." -> { settingsTab = SettingsTab.NODE; activeScreen = "settings" }
                                 "Kick / Ban Users..." -> showBans = true
+                                "Terminal Hotkey Help..." -> showTermHelp = true
                                 "About OYK NODE..." -> showAbout = true
                                 "Exit" -> showExit = true
                             }

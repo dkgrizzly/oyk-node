@@ -44,6 +44,42 @@ struct AmHitZone {
     int action;
 };
 
+enum AmFieldId {
+    AMF_NONE = -1,
+    AMF_CALLSIGN = 0,
+    AMF_ALIAS,
+    AMF_TERM_SSID,
+    AMF_BBS_SSID,
+    AMF_BBS_MAIL_DIR,
+    AMF_BBS_FILES_DIR,
+    AMF_CHAT_SSID,
+    AMF_CHAT_TOPIC,
+    AMF_RIG_HOST,
+    AMF_RIG_PORT,
+    AMF_RIG_POLL,
+    AMF_PRN_DEV,
+    AMF_PRN_BAUD,
+    AMF_WIZ_ID,
+    AMF_WIZ_DESC,
+    AMF_WIZ_DEV,
+    AMF_WIZ_BAUD,
+    AMF_WIZ_HOST,
+    AMF_WIZ_PORT,
+    AMF_WIZ_MASK,
+    AMF_EDIT_HOST,
+    AMF_EDIT_PORT,
+    AMF_EDIT_MASK,
+    AMF_EDIT_DEV,
+    AMF_EDIT_BAUD,
+    AMF_PEER_ID,
+    AMF_PEER_CALL,
+    AMF_PEER_EP,
+    AMF_KB_CALL,
+    AMF_KB_REASON,
+    AMF_KB_DUR,
+    AMF_TERM_INPUT
+};
+
 struct OykAmigaUiState {
     OykPortableNode*   node;
     OykAmigaNetState*  net;
@@ -68,12 +104,43 @@ struct OykAmigaUiState {
     int                sel_ban;
     int                running;
     int                hit_count;
-    AmHitZone          hits[32];
+    AmHitZone          hits[64];
     OykConfig          draft_cfg;
+    OykIfaceConfig     draft_iface;
+    OykPeerConfig      draft_peer;
+    int                peer_is_add;
     OykGuiAddIfaceWizard wiz;
     OykGuiThemeCtrl    theme_ctrl;
     OykThemeConfig     os_native_pal;
     OykThemeConfig     active_theme;
+    int                focus_field;
+    int                dd_open;
+    int                dd_kind;
+    int                dd_x;
+    int                dd_y;
+    int                dd_w;
+    int                dd_sel;
+    char               callsign_str[16];
+    char               alias_str[16];
+    char               term_ssid_str[8];
+    char               bbs_ssid_str[8];
+    char               chat_ssid_str[8];
+    char               rig_port_str[8];
+    char               rig_poll_str[8];
+    char               prn_baud_str[16];
+    char               wiz_port_str[8];
+    char               wiz_baud_str[16];
+    char               edit_port_str[8];
+    char               edit_baud_str[16];
+    char               peer_ep_str[80];
+    char               kb_call[16];
+    char               kb_reason[48];
+    char               kb_dur[16];
+    int                kb_hard;
+    int                kb_sel;
+    int                kb_no_auto;
+    char               term_input[64];
+    char               err_msg[96];
     int                console_draw_count;
     int                modal_draw_count;
     oyk_u32            last_console_bg;
@@ -103,32 +170,35 @@ struct OykAmigaUiState {
 };
 
 #ifdef __AMIGA__
-static struct NewMenu s_am_newmenu[20];
-static char s_am_item_labels[14][36];
+static struct NewMenu s_am_newmenu[24];
+static char s_am_item_labels[18][36];
 static struct Menu s_am_ks13_menus[3];
-static struct MenuItem s_am_ks13_items[14];
-static struct IntuiText s_am_ks13_texts[14];
+static struct MenuItem s_am_ks13_items[18];
+static struct IntuiText s_am_ks13_texts[18];
 
 static void am_install_menus(OykAmigaUiState* ui) {
     if (!ui || !ui->win || ui->menu_strip) return;
     const int n_cnt = oyk_gui_node_menu_count_ex(1, 0);
+    const int h_cnt = oyk_gui_help_menu_count(1);
     if (ui->has_gadtools && ui->gt_lib && ui->scr) {
         ui->vi = GetVisualInfoA(ui->scr, NULL);
         if (ui->vi) {
             memset(s_am_newmenu, 0, sizeof(s_am_newmenu));
             int idx = 0;
+            int lbl_idx = 0;
             s_am_newmenu[idx].nm_Type = NM_TITLE;
             s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Node");
             ++idx;
-            for (int i = 0; i < n_cnt && i < 11 && idx < 13; ++i) {
+            for (int i = 0; i < n_cnt && i < 11 && idx < 15; ++i) {
                 const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
                 if (!mi) continue;
                 s_am_newmenu[idx].nm_Type = NM_ITEM;
                 if (mi->is_separator) {
                     s_am_newmenu[idx].nm_Label = NM_BARLABEL;
                 } else {
-                    am_copy(s_am_item_labels[i], sizeof(s_am_item_labels[i]), mi->label);
-                    s_am_newmenu[idx].nm_Label = reinterpret_cast<STRPTR>(s_am_item_labels[i]);
+                    am_copy(s_am_item_labels[lbl_idx], sizeof(s_am_item_labels[lbl_idx]), mi->label);
+                    s_am_newmenu[idx].nm_Label = reinterpret_cast<STRPTR>(s_am_item_labels[lbl_idx]);
+                    ++lbl_idx;
                 }
                 s_am_newmenu[idx].nm_UserData = reinterpret_cast<APTR>(static_cast<LONG>(mi->action));
                 ++idx;
@@ -143,10 +213,20 @@ static void am_install_menus(OykAmigaUiState* ui) {
             s_am_newmenu[idx].nm_Type = NM_TITLE;
             s_am_newmenu[idx].nm_Label = const_cast<STRPTR>("Help");
             ++idx;
-            s_am_newmenu[idx].nm_Type = NM_ITEM;
-            s_am_newmenu[idx].nm_Label = const_cast<STRPTR>(oyk_gui_help_menu_label());
-            s_am_newmenu[idx].nm_UserData = reinterpret_cast<APTR>(static_cast<LONG>(OYK_ACT_ABOUT));
-            ++idx;
+            for (int h = 0; h < h_cnt && idx < 23; ++h) {
+                const OykGuiMenuItem* hi = oyk_gui_help_menu_item(h, 1);
+                if (!hi) continue;
+                s_am_newmenu[idx].nm_Type = NM_ITEM;
+                if (hi->is_separator) {
+                    s_am_newmenu[idx].nm_Label = NM_BARLABEL;
+                } else {
+                    am_copy(s_am_item_labels[lbl_idx], sizeof(s_am_item_labels[lbl_idx]), hi->label);
+                    s_am_newmenu[idx].nm_Label = reinterpret_cast<STRPTR>(s_am_item_labels[lbl_idx]);
+                    ++lbl_idx;
+                }
+                s_am_newmenu[idx].nm_UserData = reinterpret_cast<APTR>(static_cast<LONG>(hi->action));
+                ++idx;
+            }
             s_am_newmenu[idx].nm_Type = NM_END;
 
             struct Menu* m = CreateMenusA(s_am_newmenu, NULL);
@@ -194,14 +274,22 @@ static void am_install_menus(OykAmigaUiState* ui) {
     s_am_ks13_items[11].Flags = ITEMTEXT | ITEMENABLED | HIGHCOMP;
     s_am_ks13_items[11].ItemFill = reinterpret_cast<APTR>(&s_am_ks13_texts[11]);
 
-    s_am_ks13_texts[12].FrontPen = 0;
-    s_am_ks13_texts[12].BackPen = 1;
-    s_am_ks13_texts[12].DrawMode = JAM1;
-    s_am_ks13_texts[12].IText = const_cast<char*>(oyk_gui_help_menu_label());
-    s_am_ks13_items[12].Width = 152;
-    s_am_ks13_items[12].Height = 10;
-    s_am_ks13_items[12].Flags = ITEMTEXT | ITEMENABLED | HIGHCOMP;
-    s_am_ks13_items[12].ItemFill = reinterpret_cast<APTR>(&s_am_ks13_texts[12]);
+    for (int h = 0; h < h_cnt && h < 4; ++h) {
+        const OykGuiMenuItem* hi = oyk_gui_help_menu_item(h, 1);
+        int slot = 12 + h;
+        am_copy(s_am_item_labels[slot], sizeof(s_am_item_labels[slot]),
+                (hi && !hi->is_separator) ? hi->label : "------------------------");
+        s_am_ks13_texts[slot].FrontPen = 0;
+        s_am_ks13_texts[slot].BackPen = 1;
+        s_am_ks13_texts[slot].DrawMode = JAM1;
+        s_am_ks13_texts[slot].IText = s_am_item_labels[slot];
+        s_am_ks13_items[slot].NextItem = (h + 1 < h_cnt && h + 1 < 4) ? &s_am_ks13_items[slot + 1] : NULL;
+        s_am_ks13_items[slot].TopEdge = static_cast<WORD>(h * 10);
+        s_am_ks13_items[slot].Width = 224;
+        s_am_ks13_items[slot].Height = 10;
+        s_am_ks13_items[slot].Flags = ITEMTEXT | HIGHCOMP | ((hi && hi->is_separator) ? 0 : ITEMENABLED);
+        s_am_ks13_items[slot].ItemFill = reinterpret_cast<APTR>(&s_am_ks13_texts[slot]);
+    }
 
     s_am_ks13_menus[0].NextMenu = &s_am_ks13_menus[1];
     s_am_ks13_menus[0].LeftEdge = 4;
@@ -466,7 +554,7 @@ static void am_reset_hits(OykAmigaUiState* ui) {
 }
 
 static void am_add_hit(OykAmigaUiState* ui, int x, int y, int w, int h, int action) {
-    if (!ui || ui->hit_count >= 32 || w <= 0 || h <= 0) return;
+    if (!ui || ui->hit_count >= 64 || w <= 0 || h <= 0) return;
     AmHitZone& z = ui->hits[ui->hit_count++];
     z.x = x;
     z.y = y;
@@ -535,17 +623,52 @@ static void am_draw_radio(const OykAmigaUiState* ui, int x, int y, int selected,
     }
 }
 
-static void am_draw_field_row(const OykAmigaUiState* ui, int x, int y, const char* label,
-                              const char* value, int label_w, int box_w) {
+static void am_draw_field_row_ex(OykAmigaUiState* ui, int x, int y, const char* label,
+                                 const char* value, int label_w, int box_w, int field_id) {
     if (label && label[0]) {
         am_draw_text(ui, x, y + 2, label, ui->pen_fg, ui->pen_panel, label_w / 8);
     }
     int bx = x + label_w;
+    int focused = (ui && field_id != AMF_NONE && ui->focus_field == field_id);
     am_fill_rect(ui, bx, y, box_w, 12, ui->pen_bg);
     am_bevel_box(ui, bx, y, box_w, 12, 1);
-    if (value && value[0]) {
-        am_draw_text(ui, bx + 4, y + 2, value, ui->pen_fg, ui->pen_bg, (box_w - 8) / 8);
+    if (focused) {
+        am_bevel_box(ui, bx + 1, y + 1, box_w - 2, 10, 0);
     }
+    char disp[96];
+    am_copy(disp, sizeof(disp), value ? value : "");
+    if (focused && strlen(disp) + 1U < sizeof(disp)) {
+        strcat(disp, "_");
+    }
+    if (disp[0]) {
+        am_draw_text(ui, bx + 4, y + 2, disp, ui->pen_fg, ui->pen_bg, (box_w - 8) / 8);
+    }
+    if (ui && field_id != AMF_NONE) {
+        am_add_hit(ui, bx, y, box_w, 12, 600 + field_id);
+    }
+}
+
+static void am_draw_field_row(const OykAmigaUiState* ui, int x, int y, const char* label,
+                              const char* value, int label_w, int box_w) {
+    am_draw_field_row_ex(const_cast<OykAmigaUiState*>(ui), x, y, label, value,
+                         label_w, box_w, AMF_NONE);
+}
+
+static void am_draw_dropdown_row(OykAmigaUiState* ui, int x, int y, const char* label,
+                                 const char* value, int label_w, int box_w,
+                                 int dd_id, int kind) {
+    if (label && label[0]) {
+        am_draw_text(ui, x, y + 2, label, ui->pen_fg, ui->pen_panel, label_w / 8);
+    }
+    int bx = x + label_w;
+    am_fill_rect(ui, bx, y, box_w, 12, ui->pen_panel);
+    am_bevel_box(ui, bx, y, box_w, 12, 0);
+    if (value && value[0]) {
+        am_draw_text(ui, bx + 4, y + 2, value, ui->pen_fg, ui->pen_panel, (box_w - 18) / 8);
+    }
+    am_draw_text(ui, bx + box_w - 12, y + 2, "v", ui->pen_fg, ui->pen_panel, 1);
+    am_add_hit(ui, bx, y, box_w, 12, 700 + dd_id);
+    (void)kind;
 }
 
 static int am_swatch_pen_for_role(const OykAmigaUiState* ui, int role_idx) {
@@ -590,9 +713,31 @@ static void am_draw_button(const OykAmigaUiState* ui, int x, int y, int w, int h
     int bg = is_primary ? ui->pen_accent : ui->pen_panel;
     int fg = is_primary ? ui->pen_accent_fg : ui->pen_fg;
     am_fill_rect(ui, x, y, w, h, bg);
+#ifdef __AMIGA__
+    if (ui && ui->has_gadtools && ui->gt_lib && ui->vi && ui->rp) {
+        struct TagItem btags[2];
+        btags[0].ti_Tag = GT_VisualInfo;
+        btags[0].ti_Data = reinterpret_cast<ULONG>(ui->vi);
+        btags[1].ti_Tag = TAG_DONE;
+        btags[1].ti_Data = 0;
+        DrawBevelBoxA(ui->rp, static_cast<WORD>(x), static_cast<WORD>(y),
+                      static_cast<WORD>(w), static_cast<WORD>(h), btags);
+    } else {
+        am_bevel_box(ui, x, y, w, h, 0);
+    }
+#else
     am_bevel_box(ui, x, y, w, h, 0);
+#endif
     if (label && label[0]) {
-        am_draw_text(ui, x + 6, y + 3, label, fg, bg, (w - 10) / 8);
+        int max_c = (w - 8) / 8;
+        if (max_c < 1) max_c = 1;
+        int len = static_cast<int>(strlen(label));
+        if (len > max_c) len = max_c;
+        int tx = x + (w - len * 8) / 2;
+        if (tx < x + 4) tx = x + 4;
+        int ty = y + (h - 8) / 2;
+        if (ty < y + 1) ty = y + 1;
+        am_draw_text(ui, tx, ty, label, fg, bg, max_c);
     }
 }
 
@@ -740,11 +885,15 @@ static void am_draw_console(OykAmigaUiState* ui) {
                  ui->pen_fg, ui->pen_bg, 44);
     {
         const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
-        int pill_w = static_cast<int>(strlen(pill)) * 8 + 8;
-        am_fill_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, 13, ui->pen_panel);
-        am_bevel_box(ui, bx + bw - pill_w, bar_y + 1, pill_w, 13, 0);
-        am_draw_text(ui, bx + bw - pill_w + 4, bar_y + 3, pill, ui->pen_fg, ui->pen_panel,
-                     static_cast<int>(strlen(pill)));
+        int pill_len = static_cast<int>(strlen(pill));
+        int ref_w = static_cast<int>(strlen(" INCOMING: ALLOW ")) * 8 + 4;
+        int pill_w = pill_len * 8 + 16;
+        if (pill_w < ref_w) pill_w = ref_w;
+        int pill_x = bx + bw - pill_w;
+        int pill_tx = pill_x + (pill_w - pill_len * 8) / 2;
+        am_fill_rect(ui, pill_x, bar_y + 1, pill_w, 13, ui->pen_panel);
+        am_bevel_box(ui, pill_x, bar_y + 1, pill_w, 13, 0);
+        am_draw_text(ui, pill_tx, bar_y + 3, pill, ui->pen_fg, ui->pen_panel, pill_len);
     }
 }
 
@@ -754,6 +903,7 @@ static void am_sync_modal_window(OykAmigaUiState* ui) {
 #ifdef __AMIGA__
     if (scr == OYK_SCR_MAIN || scr == OYK_SCR_MENU) {
         if (ui->modal_win) {
+            ClearMenuStrip(ui->modal_win);
             CloseWindow(ui->modal_win);
             ui->modal_win = NULL;
             ui->modal_rp = NULL;
@@ -765,6 +915,7 @@ static void am_sync_modal_window(OykAmigaUiState* ui) {
         return;
     }
     if (ui->modal_win) {
+        ClearMenuStrip(ui->modal_win);
         CloseWindow(ui->modal_win);
         ui->modal_win = NULL;
         ui->modal_rp = NULL;
@@ -792,7 +943,7 @@ static void am_sync_modal_window(OykAmigaUiState* ui) {
     mnw.Height = static_cast<WORD>(mh);
     mnw.DetailPen = 0;
     mnw.BlockPen = 1;
-    mnw.IDCMPFlags = IDCMP_CLOSEWINDOW | IDCMP_VANILLAKEY | IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW;
+    mnw.IDCMPFlags = IDCMP_CLOSEWINDOW | IDCMP_VANILLAKEY | IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW | IDCMP_MENUPICK;
     mnw.Flags = WFLG_DRAGBAR | WFLG_DEPTHGADGET | WFLG_CLOSEGADGET | WFLG_ACTIVATE | WFLG_SMART_REFRESH;
     mnw.Title = reinterpret_cast<STRPTR>(ui->modal_title);
     mnw.Screen = ui->scr;
@@ -803,10 +954,660 @@ static void am_sync_modal_window(OykAmigaUiState* ui) {
     if (ui->modal_win) {
         ui->modal_rp = ui->modal_win->RPort;
         ui->modal_scr = scr;
+        if (ui->menu_strip) SetMenuStrip(ui->modal_win, ui->menu_strip);
     }
 #else
     (void)scr;
 #endif
+}
+
+static void am_sync_draft_to_strs(OykAmigaUiState* ui) {
+    if (!ui) return;
+    oyk_format_callsign(&ui->draft_cfg.callsign, ui->callsign_str, sizeof(ui->callsign_str));
+    oyk_format_callsign(&ui->draft_cfg.alias, ui->alias_str, sizeof(ui->alias_str));
+    sprintf(ui->term_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.terminal_ssid));
+    sprintf(ui->bbs_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.bbs_ssid));
+    sprintf(ui->chat_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.chat_ssid));
+    sprintf(ui->rig_port_str, "%u", static_cast<unsigned int>(ui->draft_cfg.rig_port));
+    sprintf(ui->rig_poll_str, "%d", ui->draft_cfg.rig_poll_sec);
+    sprintf(ui->prn_baud_str, "%lu", static_cast<unsigned long>(ui->draft_cfg.printer_baud));
+}
+
+static void am_sync_wiz_strs(OykAmigaUiState* ui) {
+    if (!ui) return;
+    sprintf(ui->wiz_baud_str, "%lu",
+            static_cast<unsigned long>(ui->wiz.draft.baud ? ui->wiz.draft.baud : 9600UL));
+    sprintf(ui->wiz_port_str, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
+}
+
+static void am_sync_edit_iface_strs(OykAmigaUiState* ui) {
+    if (!ui) return;
+    sprintf(ui->edit_port_str, "%u", static_cast<unsigned int>(ui->draft_iface.port));
+    sprintf(ui->edit_baud_str, "%lu", static_cast<unsigned long>(ui->draft_iface.baud));
+}
+
+static void am_sync_peer_strs(OykAmigaUiState* ui) {
+    if (!ui) return;
+    if (ui->draft_peer.host[0]) {
+        sprintf(ui->peer_ep_str, "%s:%u", ui->draft_peer.host,
+                static_cast<unsigned int>(ui->draft_peer.port));
+    } else {
+        ui->peer_ep_str[0] = '\0';
+    }
+}
+
+static void am_open_screen(OykAmigaUiState* ui, int scr, int tab) {
+    if (!ui || !ui->node) return;
+    ui->dd_open = 0;
+    ui->focus_field = AMF_NONE;
+    ui->err_msg[0] = '\0';
+    ui->active_screen = scr;
+    if (scr == OYK_SCR_SETTINGS || scr == OYK_SCR_PEERS || scr == OYK_SCR_THEME) {
+        ui->draft_cfg = ui->node->config();
+        am_sync_draft_to_strs(ui);
+        ui->settings_tab = (scr == OYK_SCR_PEERS) ? 4 : ((scr == OYK_SCR_THEME) ? 7 : tab);
+        if (ui->settings_tab == 0) ui->focus_field = AMF_CALLSIGN;
+        else if (ui->settings_tab == 1) ui->focus_field = AMF_BBS_SSID;
+        else if (ui->settings_tab == 2) ui->focus_field = AMF_CHAT_SSID;
+        else if (ui->settings_tab == 5) ui->focus_field = AMF_RIG_HOST;
+        else if (ui->settings_tab == 6) ui->focus_field = AMF_PRN_DEV;
+    } else if (scr == OYK_SCR_ADD_IFACE) {
+        ui->draft_cfg = ui->node->config();
+        oyk_gui_wiz_init(&ui->wiz, &ui->draft_cfg, OYK_DRV_ALL);
+        am_sync_wiz_strs(ui);
+    } else if (scr == OYK_SCR_EDIT_IFACE) {
+        ui->draft_cfg = ui->node->config();
+        if (ui->draft_cfg.iface_count > 0) {
+            int idx = (ui->sel_iface >= 0 && ui->sel_iface < ui->draft_cfg.iface_count) ? ui->sel_iface : 0;
+            ui->sel_iface = idx;
+            ui->draft_iface = ui->draft_cfg.ifaces[idx];
+            am_sync_edit_iface_strs(ui);
+            ui->focus_field = AMF_EDIT_HOST;
+        }
+    } else if (scr == OYK_SCR_EDIT_PEER) {
+        ui->draft_cfg = ui->node->config();
+        if (ui->peer_is_add) {
+            memset(&ui->draft_peer, 0, sizeof(ui->draft_peer));
+            if (ui->draft_cfg.iface_count > 0) {
+                am_copy(ui->draft_peer.interface_id, sizeof(ui->draft_peer.interface_id),
+                        ui->draft_cfg.ifaces[0].id);
+            }
+            ui->draft_peer.allow_inbound = 1;
+            ui->draft_peer.allow_outbound = 1;
+        } else if (ui->draft_cfg.peer_count > 0) {
+            int idx = (ui->sel_peer >= 0 && ui->sel_peer < ui->draft_cfg.peer_count) ? ui->sel_peer : 0;
+            ui->sel_peer = idx;
+            ui->draft_peer = ui->draft_cfg.peers[idx];
+        } else {
+            memset(&ui->draft_peer, 0, sizeof(ui->draft_peer));
+        }
+        am_sync_peer_strs(ui);
+        ui->focus_field = AMF_PEER_ID;
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (scr == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        ui->kb_sel = (kbp.user_count > 0) ? 0 : -1;
+        ui->kb_no_auto = 0;
+        if (kbp.user_count > 0) {
+            oyk_kb_base_callsign(kbp.users[0].callsign, ui->kb_call, sizeof(ui->kb_call));
+        } else {
+            ui->kb_call[0] = '\0';
+        }
+        am_copy(ui->kb_reason, sizeof(ui->kb_reason),
+                (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR");
+        am_copy(ui->kb_dur, sizeof(ui->kb_dur), "permanent");
+        ui->kb_hard = 0;
+        ui->focus_field = AMF_KB_CALL;
+    } else if (scr == OYK_SCR_TERMINAL) {
+        ui->focus_field = AMF_TERM_INPUT;
+    }
+}
+
+static void am_flush_draft_strs(OykAmigaUiState* ui) {
+    if (!ui) return;
+    OykCallsign c;
+    if (oyk_parse_callsign(ui->callsign_str, &c)) ui->draft_cfg.callsign = c;
+    if (oyk_parse_callsign(ui->alias_str, &c)) ui->draft_cfg.alias = c;
+    unsigned long v = strtoul(ui->term_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.terminal_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->bbs_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.bbs_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->chat_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.chat_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->rig_port_str, NULL, 10);
+    if (v > 0UL && v <= 65535UL) ui->draft_cfg.rig_port = static_cast<oyk_u16>(v);
+    int p = atoi(ui->rig_poll_str);
+    if (p > 0) ui->draft_cfg.rig_poll_sec = p;
+    v = strtoul(ui->prn_baud_str, NULL, 10);
+    if (v > 0UL) ui->draft_cfg.printer_baud = static_cast<oyk_u32>(v);
+}
+
+static int am_field_ptr(OykAmigaUiState* ui, int fid, char** out_buf, size_t* out_cap, int* out_num) {
+    if (!ui || fid < 0) return 0;
+    int num = 0;
+    char* b = NULL;
+    size_t cap = 0;
+    switch (fid) {
+    case AMF_CALLSIGN:      b = ui->callsign_str; cap = sizeof(ui->callsign_str); break;
+    case AMF_ALIAS:         b = ui->alias_str; cap = sizeof(ui->alias_str); break;
+    case AMF_TERM_SSID:     b = ui->term_ssid_str; cap = sizeof(ui->term_ssid_str); num = 1; break;
+    case AMF_BBS_SSID:      b = ui->bbs_ssid_str; cap = sizeof(ui->bbs_ssid_str); num = 1; break;
+    case AMF_BBS_MAIL_DIR:  b = ui->draft_cfg.bbs_mail_path; cap = sizeof(ui->draft_cfg.bbs_mail_path); break;
+    case AMF_BBS_FILES_DIR: b = ui->draft_cfg.bbs_files_path; cap = sizeof(ui->draft_cfg.bbs_files_path); break;
+    case AMF_CHAT_SSID:     b = ui->chat_ssid_str; cap = sizeof(ui->chat_ssid_str); num = 1; break;
+    case AMF_CHAT_TOPIC:    b = ui->draft_cfg.chat_topic; cap = sizeof(ui->draft_cfg.chat_topic); break;
+    case AMF_RIG_HOST:      b = ui->draft_cfg.rig_host; cap = sizeof(ui->draft_cfg.rig_host); break;
+    case AMF_RIG_PORT:      b = ui->rig_port_str; cap = sizeof(ui->rig_port_str); num = 1; break;
+    case AMF_RIG_POLL:      b = ui->rig_poll_str; cap = sizeof(ui->rig_poll_str); num = 1; break;
+    case AMF_PRN_DEV:       b = ui->draft_cfg.printer_device; cap = sizeof(ui->draft_cfg.printer_device); break;
+    case AMF_PRN_BAUD:      b = ui->prn_baud_str; cap = sizeof(ui->prn_baud_str); num = 1; break;
+    case AMF_WIZ_ID:        b = ui->wiz.draft.id; cap = sizeof(ui->wiz.draft.id); break;
+    case AMF_WIZ_DESC:      b = ui->wiz.draft.description; cap = sizeof(ui->wiz.draft.description); break;
+    case AMF_WIZ_DEV:       b = ui->wiz.draft.device; cap = sizeof(ui->wiz.draft.device); break;
+    case AMF_WIZ_BAUD:      b = ui->wiz_baud_str; cap = sizeof(ui->wiz_baud_str); num = 1; break;
+    case AMF_WIZ_HOST:      b = ui->wiz.draft.host; cap = sizeof(ui->wiz.draft.host); break;
+    case AMF_WIZ_PORT:      b = ui->wiz_port_str; cap = sizeof(ui->wiz_port_str); num = 1; break;
+    case AMF_WIZ_MASK:      b = ui->wiz.draft.netmask; cap = sizeof(ui->wiz.draft.netmask); break;
+    case AMF_EDIT_HOST:     b = ui->draft_iface.host; cap = sizeof(ui->draft_iface.host); break;
+    case AMF_EDIT_PORT:     b = ui->edit_port_str; cap = sizeof(ui->edit_port_str); num = 1; break;
+    case AMF_EDIT_MASK:     b = ui->draft_iface.netmask; cap = sizeof(ui->draft_iface.netmask); break;
+    case AMF_EDIT_DEV:      b = ui->draft_iface.device; cap = sizeof(ui->draft_iface.device); break;
+    case AMF_EDIT_BAUD:     b = ui->edit_baud_str; cap = sizeof(ui->edit_baud_str); num = 1; break;
+    case AMF_PEER_ID:       b = ui->draft_peer.id; cap = sizeof(ui->draft_peer.id); break;
+    case AMF_PEER_CALL:     b = ui->draft_peer.callsign; cap = sizeof(ui->draft_peer.callsign); break;
+    case AMF_PEER_EP:       b = ui->peer_ep_str; cap = sizeof(ui->peer_ep_str); break;
+    case AMF_KB_CALL:       b = ui->kb_call; cap = sizeof(ui->kb_call); break;
+    case AMF_KB_REASON:     b = ui->kb_reason; cap = sizeof(ui->kb_reason); break;
+    case AMF_KB_DUR:        b = ui->kb_dur; cap = sizeof(ui->kb_dur); break;
+    case AMF_TERM_INPUT:    b = ui->term_input; cap = sizeof(ui->term_input); break;
+    default: return 0;
+    }
+    if (out_buf) *out_buf = b;
+    if (out_cap) *out_cap = cap;
+    if (out_num) *out_num = num;
+    return 1;
+}
+
+static int am_dd_count(const OykAmigaUiState* ui, int dd_id) {
+    if (dd_id == 7) {
+        return (ui && ui->draft_cfg.iface_count > 0) ? ui->draft_cfg.iface_count : 1;
+    }
+    int kind = OYK_CHOICE_LEARNED_NODE;
+    if (dd_id == 1) kind = OYK_CHOICE_RIG_PROTOCOL;
+    else if (dd_id == 2) kind = OYK_CHOICE_PRINTER_PROTOCOL;
+    else if (dd_id == 3 || dd_id == 5) kind = OYK_CHOICE_FLOW_CONTROL;
+    else if (dd_id == 4 || dd_id == 6) kind = OYK_CHOICE_LEARNED_IFACE;
+    return oyk_gui_choice_count(kind);
+}
+
+static const char* am_dd_label(const OykAmigaUiState* ui, int dd_id, int idx) {
+    if (dd_id == 7) {
+        if (ui && idx >= 0 && idx < ui->draft_cfg.iface_count) {
+            return ui->draft_cfg.ifaces[idx].id;
+        }
+        return "axudp0";
+    }
+    int kind = OYK_CHOICE_LEARNED_NODE;
+    if (dd_id == 1) kind = OYK_CHOICE_RIG_PROTOCOL;
+    else if (dd_id == 2) kind = OYK_CHOICE_PRINTER_PROTOCOL;
+    else if (dd_id == 3 || dd_id == 5) kind = OYK_CHOICE_FLOW_CONTROL;
+    else if (dd_id == 4 || dd_id == 6) kind = OYK_CHOICE_LEARNED_IFACE;
+    return oyk_gui_choice_label(kind, idx);
+}
+
+static int am_dd_current_idx(const OykAmigaUiState* ui, int dd_id) {
+    if (!ui) return 0;
+    if (dd_id == 0) {
+        return (ui->draft_cfg.learned_peer_policy >= OYK_LEARN_NONE &&
+                ui->draft_cfg.learned_peer_policy <= OYK_LEARN_BOTH)
+                   ? static_cast<int>(ui->draft_cfg.learned_peer_policy - OYK_LEARN_NONE)
+                   : 0;
+    }
+    if (dd_id == 1) {
+        for (int i = 0; i < oyk_gui_choice_count(OYK_CHOICE_RIG_PROTOCOL); ++i) {
+            if (strcmp(ui->draft_cfg.rig_protocol, oyk_gui_choice_label(OYK_CHOICE_RIG_PROTOCOL, i)) == 0) return i;
+        }
+        return 0;
+    }
+    if (dd_id == 2) {
+        for (int i = 0; i < oyk_gui_choice_count(OYK_CHOICE_PRINTER_PROTOCOL); ++i) {
+            if (strcmp(ui->draft_cfg.printer_protocol, oyk_gui_choice_label(OYK_CHOICE_PRINTER_PROTOCOL, i)) == 0) return i;
+        }
+        return 0;
+    }
+    if (dd_id == 3) return static_cast<int>(ui->wiz.draft.flow_control);
+    if (dd_id == 4) return static_cast<int>(ui->wiz.draft.learned_peer_policy);
+    if (dd_id == 5) return static_cast<int>(ui->draft_iface.flow_control);
+    if (dd_id == 6) return static_cast<int>(ui->draft_iface.learned_peer_policy);
+    if (dd_id == 7) {
+        for (int i = 0; i < ui->draft_cfg.iface_count; ++i) {
+            if (strcmp(ui->draft_peer.interface_id, ui->draft_cfg.ifaces[i].id) == 0) return i;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static void am_dd_apply(OykAmigaUiState* ui, int dd_id, int idx) {
+    if (!ui) return;
+    if (dd_id == 0) {
+        if (idx >= 0 && idx < 4) {
+            ui->draft_cfg.learned_peer_policy = static_cast<oyk_u8>(OYK_LEARN_NONE + idx);
+        }
+    } else if (dd_id == 1) {
+        am_copy(ui->draft_cfg.rig_protocol, sizeof(ui->draft_cfg.rig_protocol),
+                oyk_gui_choice_label(OYK_CHOICE_RIG_PROTOCOL, idx));
+    } else if (dd_id == 2) {
+        am_copy(ui->draft_cfg.printer_protocol, sizeof(ui->draft_cfg.printer_protocol),
+                oyk_gui_choice_label(OYK_CHOICE_PRINTER_PROTOCOL, idx));
+    } else if (dd_id == 3) {
+        ui->wiz.draft.flow_control = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 4) {
+        ui->wiz.draft.learned_peer_policy = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 5) {
+        ui->draft_iface.flow_control = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 6) {
+        ui->draft_iface.learned_peer_policy = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 7) {
+        if (idx >= 0 && idx < ui->draft_cfg.iface_count) {
+            am_copy(ui->draft_peer.interface_id, sizeof(ui->draft_peer.interface_id),
+                    ui->draft_cfg.ifaces[idx].id);
+        }
+    }
+}
+
+static void am_apply_cfg_to_node(OykAmigaUiState* ui, int close_to_main) {
+    if (!ui || !ui->node) return;
+    OykConfigApplyResult* res = new OykConfigApplyResult();
+    if (!res) return;
+    memset(res, 0, sizeof(*res));
+    if (ui->theme_ctrl.active_name[0]) {
+        am_copy(ui->draft_cfg.theme_name, sizeof(ui->draft_cfg.theme_name),
+                ui->theme_ctrl.active_name);
+    }
+    ui->node->apply_config(&ui->draft_cfg, ui->draft_cfg.source_path[0] ? 1 : 0, res);
+    if (!res->applied) {
+        am_copy(ui->err_msg, sizeof(ui->err_msg),
+                res->error[0] ? res->error : "Configuration update failed.");
+    } else {
+        ui->err_msg[0] = '\0';
+        if (close_to_main) {
+            ui->active_screen = OYK_SCR_MAIN;
+        }
+    }
+    delete res;
+}
+
+static void am_tab_next_field(OykAmigaUiState* ui) {
+    if (!ui) return;
+    static const int kTab0[] = { AMF_CALLSIGN, AMF_ALIAS, AMF_TERM_SSID };
+    static const int kTab1[] = { AMF_BBS_SSID, AMF_BBS_MAIL_DIR, AMF_BBS_FILES_DIR };
+    static const int kTab2[] = { AMF_CHAT_SSID, AMF_CHAT_TOPIC };
+    static const int kTab5[] = { AMF_RIG_HOST, AMF_RIG_PORT, AMF_RIG_POLL };
+    static const int kTab6[] = { AMF_PRN_DEV, AMF_PRN_BAUD };
+    static const int kWiz1[] = { AMF_WIZ_ID, AMF_WIZ_DESC };
+    static const int kWiz2Ser[] = { AMF_WIZ_DEV, AMF_WIZ_BAUD };
+    static const int kWiz2Net[] = { AMF_WIZ_HOST, AMF_WIZ_PORT, AMF_WIZ_MASK };
+    static const int kEditIface[] = { AMF_EDIT_HOST, AMF_EDIT_PORT, AMF_EDIT_MASK, AMF_EDIT_DEV, AMF_EDIT_BAUD };
+    static const int kPeer[] = { AMF_PEER_ID, AMF_PEER_CALL, AMF_PEER_EP };
+    static const int kKb[] = { AMF_KB_CALL, AMF_KB_REASON, AMF_KB_DUR };
+
+    const int* list = NULL;
+    int n = 0;
+    int scr = ui->active_screen;
+    if (scr == OYK_SCR_SETTINGS) {
+        if (ui->settings_tab == 0) { list = kTab0; n = 3; }
+        else if (ui->settings_tab == 1) { list = kTab1; n = 3; }
+        else if (ui->settings_tab == 2) { list = kTab2; n = 2; }
+        else if (ui->settings_tab == 5) { list = kTab5; n = 3; }
+        else if (ui->settings_tab == 6) { list = kTab6; n = 2; }
+    } else if (scr == OYK_SCR_ADD_IFACE) {
+        if (ui->wiz.step == 1) { list = kWiz1; n = 2; }
+        else if (ui->wiz.step == 2) {
+            if (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0) {
+                list = kWiz2Ser; n = 2;
+            } else {
+                list = kWiz2Net; n = 3;
+            }
+        }
+    } else if (scr == OYK_SCR_EDIT_IFACE) {
+        list = kEditIface; n = (strcmp(ui->draft_iface.type, "kiss-serial") == 0) ? 5 : 3;
+    } else if (scr == OYK_SCR_EDIT_PEER) {
+        list = kPeer; n = 3;
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        list = kKb; n = (scr == OYK_SCR_BAN) ? 3 : 2;
+    }
+    if (!list || n <= 0) return;
+    for (int i = 0; i < n; ++i) {
+        if (list[i] == ui->focus_field) {
+            ui->focus_field = list[(i + 1) % n];
+            return;
+        }
+    }
+    ui->focus_field = list[0];
+}
+
+static void am_sync_wiz_step_fields(OykAmigaUiState* ui) {
+    if (!ui) return;
+    if (ui->wiz.step == 2) {
+        unsigned long bv = strtoul(ui->wiz_baud_str, NULL, 10);
+        if (bv > 0UL) ui->wiz.draft.baud = static_cast<oyk_u32>(bv);
+        unsigned long pv = strtoul(ui->wiz_port_str, NULL, 10);
+        if (pv > 0UL && pv <= 65535UL) ui->wiz.draft.port = static_cast<oyk_u16>(pv);
+    }
+}
+
+static int am_handle_action(OykAmigaUiState* ui, int act) {
+    if (!ui || !ui->node) return 0;
+    if (ui->dd_open && act >= 750 && act < 780) {
+        int idx = act - 750;
+        am_dd_apply(ui, ui->dd_open - 1, idx);
+        ui->dd_open = 0;
+        return 1;
+    }
+    if (ui->dd_open && act != 700 + (ui->dd_open - 1)) {
+        ui->dd_open = 0;
+        if (act < 100) return 1;
+    }
+
+    if (act >= 600 && act < 650) {
+        ui->focus_field = act - 600;
+        return 1;
+    }
+    if (act >= 700 && act < 720) {
+        int id = act - 700;
+        ui->dd_open = (ui->dd_open == id + 1) ? 0 : (id + 1);
+        ui->dd_sel = am_dd_current_idx(ui, id);
+        return 1;
+    }
+    if (act >= 800 && act < 820) {
+        ui->sel_iface = act - 800;
+        return 1;
+    }
+    if (act >= 820 && act < 840) {
+        ui->sel_peer = act - 820;
+        return 1;
+    }
+    if (act >= 840 && act < 860) {
+        ui->sel_ban = act - 840;
+        return 1;
+    }
+    if (act >= 860 && act < 880) {
+        int u = act - 860;
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (ui->active_screen == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        if (u >= 0 && u < kbp.user_count) {
+            ui->kb_sel = u;
+            oyk_kb_base_callsign(kbp.users[u].callsign, ui->kb_call, sizeof(ui->kb_call));
+        }
+        return 1;
+    }
+
+    if (act == 999) {
+        oyk_gui_theme_revert(&ui->theme_ctrl);
+        ui->draft_cfg = ui->node->config();
+        ui->dd_open = 0;
+        ui->err_msg[0] = '\0';
+        ui->active_screen = OYK_SCR_MAIN;
+        return 1;
+    }
+    if (act >= 100 && act < 108) {
+        am_flush_draft_strs(ui);
+        ui->dd_open = 0;
+        ui->active_screen = OYK_SCR_SETTINGS;
+        ui->settings_tab = act - 100;
+        ui->focus_field = (ui->settings_tab == 0) ? AMF_CALLSIGN
+                        : ((ui->settings_tab == 1) ? AMF_BBS_SSID
+                        : ((ui->settings_tab == 2) ? AMF_CHAT_SSID
+                        : ((ui->settings_tab == 5) ? AMF_RIG_HOST
+                        : ((ui->settings_tab == 6) ? AMF_PRN_DEV : AMF_NONE))));
+        return 1;
+    }
+    if (act >= 200 && act < 205) {
+        oyk_gui_wiz_select_driver(&ui->wiz, &ui->draft_cfg, act - 200);
+        am_sync_wiz_strs(ui);
+        return 1;
+    }
+    if (act == 210) {
+        am_sync_wiz_step_fields(ui);
+        oyk_gui_wiz_back(&ui->wiz);
+        am_sync_wiz_strs(ui);
+        ui->focus_field = (ui->wiz.step == 1) ? AMF_WIZ_ID : AMF_NONE;
+        return 1;
+    }
+    if (act == 211) {
+        am_sync_wiz_step_fields(ui);
+        if (ui->wiz.step >= 3) {
+            if (oyk_gui_wiz_commit(&ui->wiz, &ui->draft_cfg, ui->err_msg, sizeof(ui->err_msg))) {
+                am_apply_cfg_to_node(ui, 0);
+                if (!ui->err_msg[0]) {
+                    ui->sel_iface = (ui->draft_cfg.iface_count > 0) ? (ui->draft_cfg.iface_count - 1) : 0;
+                    ui->active_screen = OYK_SCR_SETTINGS;
+                    ui->settings_tab = 3;
+                }
+            }
+        } else {
+            if (oyk_gui_wiz_advance(&ui->wiz, &ui->draft_cfg)) {
+                ui->err_msg[0] = '\0';
+                am_sync_wiz_strs(ui);
+                if (ui->wiz.step == 1) ui->focus_field = AMF_WIZ_ID;
+                else if (ui->wiz.step == 2) {
+                    ui->focus_field = (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0)
+                                        ? AMF_WIZ_DEV : AMF_WIZ_HOST;
+                } else ui->focus_field = AMF_NONE;
+            } else {
+                am_copy(ui->err_msg, sizeof(ui->err_msg), ui->wiz.error);
+            }
+        }
+        return 1;
+    }
+
+    switch (act) {
+    case 301: ui->draft_cfg.amiga_private_screen = !ui->draft_cfg.amiga_private_screen; return 1;
+    case 302: ui->draft_cfg.accept_incoming = !ui->draft_cfg.accept_incoming; return 1;
+    case 303: ui->draft_cfg.bbs_enabled = !ui->draft_cfg.bbs_enabled; return 1;
+    case 304: ui->draft_cfg.bbs_files_enabled = !ui->draft_cfg.bbs_files_enabled; return 1;
+    case 305: ui->draft_cfg.chat_enabled = !ui->draft_cfg.chat_enabled; return 1;
+    case 306: ui->draft_cfg.rig_enabled = !ui->draft_cfg.rig_enabled; return 1;
+    case 307: ui->draft_cfg.printer_enabled = !ui->draft_cfg.printer_enabled; return 1;
+    case 308: ui->draft_cfg.printer_condensed = !ui->draft_cfg.printer_condensed; return 1;
+    case 310: ui->wiz.draft.block_inbound = !ui->wiz.draft.block_inbound; return 1;
+    case 311: ui->wiz.draft.block_outbound = !ui->wiz.draft.block_outbound; return 1;
+    case 312: ui->wiz.draft.allow_same_interface = !ui->wiz.draft.allow_same_interface; return 1;
+    case 313: ui->draft_iface.block_inbound = !ui->draft_iface.block_inbound; return 1;
+    case 314: ui->draft_iface.block_outbound = !ui->draft_iface.block_outbound; return 1;
+    case 315: ui->draft_iface.allow_same_interface = !ui->draft_iface.allow_same_interface; return 1;
+    case 316: ui->draft_peer.allow_inbound = !ui->draft_peer.allow_inbound; return 1;
+    case 317: ui->draft_peer.allow_outbound = !ui->draft_peer.allow_outbound; return 1;
+    case 318: ui->draft_peer.auto_learned = !ui->draft_peer.auto_learned; return 1;
+    case 319: ui->kb_hard = !ui->kb_hard; return 1;
+    case 330:
+        am_flush_draft_strs(ui);
+        am_apply_cfg_to_node(ui, 1);
+        return 1;
+    case 331: {
+        unsigned long pv = strtoul(ui->edit_port_str, NULL, 10);
+        if (pv > 0UL && pv <= 65535UL) ui->draft_iface.port = static_cast<oyk_u16>(pv);
+        unsigned long bv = strtoul(ui->edit_baud_str, NULL, 10);
+        if (bv > 0UL) ui->draft_iface.baud = static_cast<oyk_u32>(bv);
+        if (ui->sel_iface >= 0 && ui->sel_iface < ui->draft_cfg.iface_count) {
+            ui->draft_cfg.ifaces[ui->sel_iface] = ui->draft_iface;
+            am_apply_cfg_to_node(ui, 0);
+            if (!ui->err_msg[0]) {
+                ui->active_screen = OYK_SCR_SETTINGS;
+                ui->settings_tab = 3;
+            }
+        }
+        return 1;
+    }
+    case 332: {
+        const char* colon = strrchr(ui->peer_ep_str, ':');
+        if (colon) {
+            size_t hlen = static_cast<size_t>(colon - ui->peer_ep_str);
+            if (hlen >= sizeof(ui->draft_peer.host)) hlen = sizeof(ui->draft_peer.host) - 1U;
+            memcpy(ui->draft_peer.host, ui->peer_ep_str, hlen);
+            ui->draft_peer.host[hlen] = '\0';
+            ui->draft_peer.port = static_cast<oyk_u16>(strtoul(colon + 1, NULL, 10));
+        } else {
+            am_copy(ui->draft_peer.host, sizeof(ui->draft_peer.host), ui->peer_ep_str);
+        }
+        if (oyk_gui_peer_commit(&ui->draft_cfg, ui->peer_is_add ? -1 : ui->sel_peer,
+                                &ui->draft_peer, ui->err_msg, sizeof(ui->err_msg))) {
+            am_apply_cfg_to_node(ui, 0);
+            if (!ui->err_msg[0]) {
+                if (ui->peer_is_add && ui->draft_cfg.peer_count > 0) {
+                    ui->sel_peer = ui->draft_cfg.peer_count - 1;
+                }
+                ui->active_screen = OYK_SCR_PEERS;
+                ui->settings_tab = 4;
+            }
+        }
+        return 1;
+    }
+    case 333:
+        ui->peer_is_add = 1;
+        am_open_screen(ui, OYK_SCR_EDIT_PEER, 4);
+        return 1;
+    case 334:
+        if (ui->sel_peer >= 0 && ui->sel_peer < ui->draft_cfg.peer_count) {
+            for (int k = ui->sel_peer; k + 1 < ui->draft_cfg.peer_count; ++k) {
+                ui->draft_cfg.peers[k] = ui->draft_cfg.peers[k + 1];
+            }
+            --ui->draft_cfg.peer_count;
+            if (ui->sel_peer >= ui->draft_cfg.peer_count && ui->sel_peer > 0) --ui->sel_peer;
+            am_apply_cfg_to_node(ui, 0);
+        }
+        return 1;
+    case 335:
+        ui->peer_is_add = 0;
+        am_open_screen(ui, OYK_SCR_EDIT_PEER, 4);
+        return 1;
+    case 336:
+        am_open_screen(ui, OYK_SCR_EDIT_IFACE, 3);
+        return 1;
+    case 337:
+        am_open_screen(ui, OYK_SCR_ADD_IFACE, 3);
+        return 1;
+    case 338:
+        if (ui->sel_ban >= 0 && ui->sel_ban < ui->node->ban_count()) {
+            const OykBanEntry& be = ui->node->ban_entry(ui->sel_ban);
+            char msg[64];
+            ui->node->unban_callsign(be.key, msg, sizeof(msg));
+            if (ui->sel_ban >= ui->node->ban_count() && ui->sel_ban > 0) --ui->sel_ban;
+        }
+        return 1;
+    case 339: {
+        char msg[64];
+        if (ui->active_screen == OYK_SCR_BAN) {
+            ui->node->ban_callsign(ui->kb_call,
+                                   ui->kb_hard ? (0x07UL | OYK_BAN_HARD_BAN) : 0x07UL,
+                                   ui->kb_reason, ui->kb_dur, msg, sizeof(msg));
+        } else {
+            ui->node->kick_callsign(ui->kb_call, ui->kb_reason, msg, sizeof(msg));
+        }
+        ui->active_screen = OYK_SCR_BANS;
+        return 1;
+    }
+    case 340: {
+        char perr[64];
+        ui->node->persist_auto_learned_peers(perr, sizeof(perr));
+        ui->running = 0;
+        return 1;
+    }
+    case 341:
+        ui->node->discard_auto_learned_peers();
+        ui->running = 0;
+        return 1;
+    case 342:
+        ui->term_input[0] = '\0';
+        return 1;
+    case 401:
+        if (!ui->locked_to_native) oyk_gui_theme_cycle(&ui->theme_ctrl, -1);
+        return 1;
+    case 402:
+        if (!ui->locked_to_native) oyk_gui_theme_cycle(&ui->theme_ctrl, 1);
+        return 1;
+    default:
+        break;
+    }
+    if (act >= 0 && act < 100) {
+        am_open_screen(ui, act, (act == OYK_SCR_PEERS) ? 4 : ui->settings_tab);
+        return 1;
+    }
+    return 0;
+}
+
+static void am_handle_menu_action(OykAmigaUiState* ui, int act_id) {
+    if (!ui || !ui->node) return;
+    if (act_id == OYK_ACT_ALLOW_INCOMING) {
+        ui->node->set_accept_incoming(1);
+    } else if (act_id == OYK_ACT_DENY_INCOMING) {
+        ui->node->set_accept_incoming(0);
+    } else if (act_id == OYK_ACT_LOCAL_TERM) {
+        am_open_screen(ui, OYK_SCR_TERMINAL, 0);
+    } else if (act_id == OYK_ACT_FILES) {
+        am_open_screen(ui, OYK_SCR_FILES, 0);
+    } else if (act_id == OYK_ACT_RIG) {
+        am_open_screen(ui, OYK_SCR_RIG, 0);
+    } else if (act_id == OYK_ACT_SETTINGS) {
+        am_open_screen(ui, OYK_SCR_SETTINGS, 0);
+    } else if (act_id == OYK_ACT_BANS) {
+        am_open_screen(ui, OYK_SCR_BANS, 0);
+    } else if (act_id == OYK_ACT_KICK) {
+        am_open_screen(ui, OYK_SCR_KICK, 0);
+    } else if (act_id == OYK_ACT_BAN) {
+        am_open_screen(ui, OYK_SCR_BAN, 0);
+    } else if (act_id == OYK_ACT_TERM_HELP) {
+        am_open_screen(ui, OYK_SCR_TERM_HELP, 0);
+    } else if (act_id == OYK_ACT_ABOUT) {
+        am_open_screen(ui, OYK_SCR_ABOUT, 0);
+    } else if (act_id == OYK_ACT_EXIT) {
+        if (ui->node->auto_learned_peer_count() > 0) {
+            am_open_screen(ui, OYK_SCR_EXIT_PEERS, 0);
+        } else {
+            ui->running = 0;
+        }
+    }
+}
+
+static int am_handle_key(OykAmigaUiState* ui, int code) {
+    if (!ui) return 0;
+    if (code == 27) {
+        if (ui->dd_open) {
+            ui->dd_open = 0;
+            return 1;
+        }
+        if (ui->active_screen != OYK_SCR_MAIN) {
+            oyk_gui_theme_revert(&ui->theme_ctrl);
+            ui->draft_cfg = ui->node->config();
+            ui->active_screen = OYK_SCR_MAIN;
+            return 1;
+        }
+        return 0;
+    }
+    if (ui->active_screen == OYK_SCR_MAIN) return 0;
+    if (code == '\t') {
+        am_tab_next_field(ui);
+        return 1;
+    }
+    if (code == '\r' || code == '\n') {
+        if (ui->active_screen == OYK_SCR_SETTINGS) return am_handle_action(ui, 330);
+        if (ui->active_screen == OYK_SCR_ADD_IFACE) return am_handle_action(ui, 211);
+        if (ui->active_screen == OYK_SCR_EDIT_IFACE) return am_handle_action(ui, 331);
+        if (ui->active_screen == OYK_SCR_EDIT_PEER) return am_handle_action(ui, 332);
+        if (ui->active_screen == OYK_SCR_KICK || ui->active_screen == OYK_SCR_BAN) return am_handle_action(ui, 339);
+        if (ui->active_screen == OYK_SCR_TERMINAL) return am_handle_action(ui, 342);
+        return am_handle_action(ui, 999);
+    }
+    char* fbuf = NULL;
+    size_t fcap = 0;
+    int fnum = 0;
+    if (am_field_ptr(ui, ui->focus_field, &fbuf, &fcap, &fnum)) {
+        return oyk_gui_edit_key(fbuf, fcap, code, fnum);
+    }
+    return 0;
 }
 
 static void am_draw_modal(OykAmigaUiState* ui) {
@@ -832,44 +1633,6 @@ static void am_draw_modal(OykAmigaUiState* ui) {
     ui->last_modal_bg = ui->active_theme.colors[OYK_TR_BG];
 
     if (scr == OYK_SCR_MENU) {
-        const int cnt = oyk_gui_node_menu_count_ex(1, 0);
-        int seps = 0, acts = 0;
-        for (int i = 0; i < cnt; ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
-            if (!mi) continue;
-            if (mi->is_separator) ++seps;
-            else ++acts;
-        }
-        int mmx = (ui->cli_w > 0 ? ui->cli_x : 0) + 8;
-        int mmy = (ui->cli_h > 0 ? ui->cli_y : 0) + 2;
-        int mmw = 264;
-        int mmh = seps * 6 + acts * 11 + 8;
-        int my_pos = mmy + 4;
-        am_fill_rect(ui, mmx + 4, mmy + 3, mmw, mmh, ui->pen_shadow);
-        am_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
-        am_bevel_box(ui, mmx, mmy, mmw, mmh, 0);
-        for (int i = 0; i < cnt; ++i) {
-            const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
-            if (!mi) continue;
-            if (mi->is_separator) {
-                am_fill_rect(ui, mmx + 3, my_pos + 2, mmw - 6, 1, ui->pen_shadow);
-                my_pos += 6;
-            } else {
-                int hl = (i == 0);
-                int fg_c = hl ? ui->pen_accent_fg : ui->pen_fg;
-                int bg_c = hl ? ui->pen_accent : ui->pen_panel;
-                if (hl) {
-                    am_fill_rect(ui, mmx + 2, my_pos, mmw - 4, 10, ui->pen_accent);
-                }
-                am_draw_text(ui, mmx + 8, my_pos + 1, mi->label, fg_c, bg_c, 28);
-                if (mi->shortcut_key) {
-                    char sc[8];
-                    sprintf(sc, "A-%c", mi->shortcut_key);
-                    am_draw_text(ui, mmx + mmw - 30, my_pos + 1, sc, fg_c, bg_c, 4);
-                }
-                my_pos += 11;
-            }
-        }
         return;
     }
 
@@ -879,9 +1642,10 @@ static void am_draw_modal(OykAmigaUiState* ui) {
     int ty = my + 6;
     int bw = mw - 20;
     int by = my + mh - 20;
-    const OykConfig& cfg = ui->node->config();
-    char cs[16], al[16], buf[128], nbuf[32];
+    const OykConfig& cfg = ui->draft_cfg;
+    char buf[128], nbuf[32];
 
+    int dd_x = 0, dd_y = 0, dd_w = 120;
     if (scr == OYK_SCR_SETTINGS || scr == OYK_SCR_PEERS || scr == OYK_SCR_THEME) {
         int active_tab = (scr == OYK_SCR_PEERS) ? 4 : ((scr == OYK_SCR_THEME) ? 7 : ui->settings_tab);
         int tx = lx;
@@ -899,37 +1663,39 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         }
 
         if (active_tab == 0) {
-            oyk_format_callsign(&cfg.callsign, cs, sizeof(cs));
-            oyk_format_callsign(&cfg.alias, al, sizeof(al));
-            am_draw_field_row(ui, lx, ty + 20, "Callsign:", cs, 84, 108);
-            am_draw_field_row(ui, lx + 204, ty + 20, "Alias:", al, 54, 96);
-            sprintf(nbuf, "%u", static_cast<unsigned int>(cfg.terminal_ssid));
-            am_draw_field_row(ui, lx + 368, ty + 20, "Term SSID:", nbuf, 84, 52);
+            am_draw_field_row_ex(ui, lx, ty + 20, "Callsign:", ui->callsign_str, 84, 108, AMF_CALLSIGN);
+            am_draw_field_row_ex(ui, lx + 204, ty + 20, "Alias:", ui->alias_str, 54, 96, AMF_ALIAS);
+            am_draw_field_row_ex(ui, lx + 368, ty + 20, "Term SSID:", ui->term_ssid_str, 84, 52, AMF_TERM_SSID);
             am_draw_checkbox(ui, lx, ty + 38, cfg.accept_incoming,
                              "Accept Incoming Connections", ui->pen_fg, 32);
             am_add_hit(ui, lx, ty + 38, 260, 12, 302);
             am_draw_checkbox(ui, lx, ty + 53, cfg.amiga_private_screen,
                              "Own Private Screen (Default: OFF / Workbench)", ui->pen_fg, 48);
             am_add_hit(ui, lx, ty + 53, 400, 12, 301);
+            am_draw_dropdown_row(ui, lx, ty + 68, "Learned Policy:",
+                                 oyk_gui_format_learned_policy(cfg.learned_peer_policy),
+                                 124, 120, 0, OYK_CHOICE_LEARNED_NODE);
+            if (ui->dd_open == 1) { dd_x = lx + 124; dd_y = ty + 80; dd_w = 120; }
             sprintf(buf, "Display: %dx%dx%d (%d clr)  Theme: %s",
                     ui->scr_w, ui->scr_h, ui->scr_depth, ui->scr_colors,
                     ui->theme_ctrl.active_name);
-            am_draw_text(ui, lx, ty + 70, buf, ui->pen_fg, ui->pen_panel, bw / 8);
+            am_draw_text(ui, lx, ty + 86, buf, ui->pen_fg, ui->pen_panel, bw / 8);
         } else if (active_tab == 1) {
             am_draw_checkbox(ui, lx, ty + 20, cfg.bbs_enabled,
                              "Enable Packet BBS Store & Forward", ui->pen_fg, 36);
-            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.bbs_ssid));
-            am_draw_field_row(ui, lx + 340, ty + 20, "SSID:", nbuf, 52, 60);
+            am_add_hit(ui, lx, ty + 20, 320, 12, 303);
+            am_draw_field_row_ex(ui, lx + 340, ty + 20, "SSID:", ui->bbs_ssid_str, 52, 60, AMF_BBS_SSID);
             am_draw_checkbox(ui, lx, ty + 35, cfg.bbs_files_enabled,
                              "Enable BBS Shared Files Area", ui->pen_fg, 36);
-            am_draw_field_row(ui, lx, ty + 52, "Mail Dir:", cfg.bbs_mail_path, 96, 360);
-            am_draw_field_row(ui, lx, ty + 68, "Files Dir:", cfg.bbs_files_path, 96, 360);
+            am_add_hit(ui, lx, ty + 35, 320, 12, 304);
+            am_draw_field_row_ex(ui, lx, ty + 52, "Mail Dir:", ui->draft_cfg.bbs_mail_path, 96, 360, AMF_BBS_MAIL_DIR);
+            am_draw_field_row_ex(ui, lx, ty + 68, "Files Dir:", ui->draft_cfg.bbs_files_path, 96, 360, AMF_BBS_FILES_DIR);
         } else if (active_tab == 2) {
             am_draw_checkbox(ui, lx, ty + 20, cfg.chat_enabled,
                              "Enable Real-Time CHAT Conference Bridge", ui->pen_fg, 44);
-            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.chat_ssid));
-            am_draw_field_row(ui, lx, ty + 38, "CHAT SSID:", nbuf, 96, 80);
-            am_draw_field_row(ui, lx, ty + 54, "Default Topic:", cfg.chat_topic, 120, 320);
+            am_add_hit(ui, lx, ty + 20, 380, 12, 305);
+            am_draw_field_row_ex(ui, lx, ty + 38, "CHAT SSID:", ui->chat_ssid_str, 96, 80, AMF_CHAT_SSID);
+            am_draw_field_row_ex(ui, lx, ty + 54, "Default Topic:", ui->draft_cfg.chat_topic, 120, 320, AMF_CHAT_TOPIC);
         } else if (active_tab == 3) {
             int ix[4] = { lx + 2, lx + 80, lx + 176, lx + 346 };
             const char* ih[4] = { "ID", "Driver", "Endpoint / Device", "Policy" };
@@ -951,11 +1717,12 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                 const char* cells[4] = { cfg.ifaces[i].id, cfg.ifaces[i].type, nbuf, pol };
                 am_draw_listview_row(ui, lx, ty + 30 + i * 11, bw, 10, (i == ui->sel_iface),
                                      4, ix, cells, iw, ui->pen_panel, ui->pen_fg);
+                am_add_hit(ui, lx, ty + 30 + i * 11, bw, 10, 800 + i);
             }
             am_draw_button(ui, lx, by, 96, 15, "Add Iface", 0);
-            am_add_hit(ui, lx, by, 96, 15, OYK_SCR_ADD_IFACE);
+            am_add_hit(ui, lx, by, 96, 15, 337);
             am_draw_button(ui, lx + 104, by, 96, 15, "Edit Iface", 0);
-            am_add_hit(ui, lx + 104, by, 96, 15, OYK_SCR_EDIT_IFACE);
+            am_add_hit(ui, lx + 104, by, 96, 15, 336);
         } else if (active_tab == 4) {
             int px[5] = { lx + 2, lx + 78, lx + 164, lx + 252, lx + 422 };
             const char* ph[5] = { "ID", "Callsign", "Interface", "Endpoint", "Policy" };
@@ -970,30 +1737,40 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                 };
                 am_draw_listview_row(ui, lx, ty + 30 + p * 11, bw, 10, (p == ui->sel_peer),
                                      5, px, cells, pw, ui->pen_panel, ui->pen_fg);
+                am_add_hit(ui, lx, ty + 30 + p * 11, bw, 10, 820 + p);
             }
-            am_draw_button(ui, lx, by, 86, 15, "Edit Peer", 0);
-            am_add_hit(ui, lx, by, 86, 15, OYK_SCR_EDIT_PEER);
+            am_draw_button(ui, lx, by, 92, 15, "Add Peer...", 0);
+            am_add_hit(ui, lx, by, 92, 15, 333);
+            am_draw_button(ui, lx + 98, by, 86, 15, "Edit Peer", 0);
+            am_add_hit(ui, lx + 98, by, 86, 15, 335);
+            am_draw_button(ui, lx + 190, by, 68, 15, "Delete", 0);
+            am_add_hit(ui, lx + 190, by, 68, 15, 334);
         } else if (active_tab == 5) {
             am_draw_checkbox(ui, lx, ty + 20, cfg.rig_enabled,
                              "Enable Rig CAT Transceiver Control", ui->pen_fg, 40);
-            am_draw_field_row(ui, lx, ty + 38, "Protocol:",
-                              cfg.rig_protocol[0] ? cfg.rig_protocol : "rigctld", 96, 130);
-            am_draw_field_row(ui, lx + 246, ty + 38, "Host:", cfg.rig_host, 56, 150);
-            sprintf(nbuf, "%u", static_cast<unsigned int>(cfg.rig_port));
-            am_draw_field_row(ui, lx, ty + 54, "CAT Port:", nbuf, 96, 90);
-            sprintf(nbuf, "%d s", cfg.rig_poll_sec);
-            am_draw_field_row(ui, lx + 246, ty + 54, "Poll:", nbuf, 56, 90);
+            am_add_hit(ui, lx, ty + 20, 340, 12, 306);
+            am_draw_dropdown_row(ui, lx, ty + 38, "Protocol:",
+                                 cfg.rig_protocol[0] ? cfg.rig_protocol : "rigctld", 96, 130,
+                                 1, OYK_CHOICE_RIG_PROTOCOL);
+            if (ui->dd_open == 2) { dd_x = lx + 96; dd_y = ty + 50; dd_w = 130; }
+            am_draw_field_row_ex(ui, lx + 246, ty + 38, "Host:", ui->draft_cfg.rig_host, 56, 150, AMF_RIG_HOST);
+            am_draw_field_row_ex(ui, lx, ty + 54, "CAT Port:", ui->rig_port_str, 96, 90, AMF_RIG_PORT);
+            am_draw_field_row_ex(ui, lx + 246, ty + 54, "Poll (s):", ui->rig_poll_str, 72, 74, AMF_RIG_POLL);
         } else if (active_tab == 6) {
             am_draw_checkbox(ui, lx, ty + 20, cfg.printer_enabled,
                              "Enable Line Printer Packet Log", ui->pen_fg, 40);
-            am_draw_field_row(ui, lx, ty + 38, "Device:",
-                              cfg.printer_device[0] ? cfg.printer_device : "PRT:", 96, 150);
-            am_draw_field_row(ui, lx + 266, ty + 38, "Proto:",
-                              cfg.printer_protocol[0] ? cfg.printer_protocol : "epson", 64, 110);
-            sprintf(nbuf, "%lu", static_cast<unsigned long>(cfg.printer_baud));
-            am_draw_field_row(ui, lx, ty + 54, "Baud Rate:", nbuf, 96, 110);
+            am_add_hit(ui, lx, ty + 20, 340, 12, 307);
+            am_draw_field_row_ex(ui, lx, ty + 38, "Device:",
+                                 ui->draft_cfg.printer_device[0] ? ui->draft_cfg.printer_device : "PRT:",
+                                 96, 150, AMF_PRN_DEV);
+            am_draw_dropdown_row(ui, lx + 266, ty + 38, "Proto:",
+                                 cfg.printer_protocol[0] ? cfg.printer_protocol : "epson", 64, 110,
+                                 2, OYK_CHOICE_PRINTER_PROTOCOL);
+            if (ui->dd_open == 3) { dd_x = lx + 330; dd_y = ty + 50; dd_w = 110; }
+            am_draw_field_row_ex(ui, lx, ty + 54, "Baud Rate:", ui->prn_baud_str, 96, 110, AMF_PRN_BAUD);
             am_draw_checkbox(ui, lx + 246, ty + 55, cfg.printer_condensed,
                              "Condensed 132-col Print", ui->pen_fg, 24);
+            am_add_hit(ui, lx + 246, ty + 55, 220, 12, 308);
         } else if (active_tab == 7) {
             am_draw_button(ui, lx, ty + 18, 24, 14, "<", 0);
             am_add_hit(ui, lx, ty + 18, 24, 14, 401);
@@ -1018,10 +1795,13 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                 am_bevel_box(ui, lx + 250, ry + 1, 68, 9, 0);
             }
         }
+        if (ui->err_msg[0]) {
+            am_draw_text(ui, lx, by - 14, ui->err_msg, ui->pen_accent, ui->pen_panel, bw / 8);
+        }
         am_draw_button(ui, mx + mw - 164, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 164, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Save", 1);
-        am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+        am_add_hit(ui, mx + mw - 84, by, 72, 15, 330);
     } else if (scr == OYK_SCR_ADD_IFACE) {
         int st = ui->wiz.step;
         sprintf(buf, "Step %d of 4: %s", st + 1, oyk_gui_wiz_step_prompt(&ui->wiz));
@@ -1038,29 +1818,31 @@ static void am_draw_modal(OykAmigaUiState* ui) {
             }
         } else if (st == 1) {
             am_draw_field_row(ui, lx, ty + 20, "Driver:", ui->wiz.draft.type, 108, 120);
-            am_draw_field_row(ui, lx, ty + 38, "Interface ID:", ui->wiz.draft.id, 108, 160);
-            am_draw_field_row(ui, lx, ty + 56, "Description:",
-                              ui->wiz.draft.description[0] ? ui->wiz.draft.description : "Amiga Interface",
-                              108, 320);
+            am_draw_field_row_ex(ui, lx, ty + 38, "Interface ID:", ui->wiz.draft.id, 108, 160, AMF_WIZ_ID);
+            am_draw_field_row_ex(ui, lx, ty + 56, "Description:", ui->wiz.draft.description, 108, 320, AMF_WIZ_DESC);
         } else if (st == 2) {
             if (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0) {
-                am_draw_field_row(ui, lx, ty + 18, "Device:",
-                                  ui->wiz.draft.device[0] ? ui->wiz.draft.device : "serial.device", 104, 150);
-                sprintf(nbuf, "%lu", static_cast<unsigned long>(ui->wiz.draft.baud ? ui->wiz.draft.baud : 9600UL));
-                am_draw_field_row(ui, lx, ty + 34, "Baud Rate:", nbuf, 104, 100);
-                am_draw_field_row(ui, lx + 230, ty + 34, "Flow Control:",
-                                  oyk_gui_format_flow_control(ui->wiz.draft.flow_control), 104, 110);
+                am_draw_field_row_ex(ui, lx, ty + 18, "Device:", ui->wiz.draft.device, 104, 150, AMF_WIZ_DEV);
+                am_draw_field_row_ex(ui, lx, ty + 34, "Baud Rate:", ui->wiz_baud_str, 104, 100, AMF_WIZ_BAUD);
+                am_draw_dropdown_row(ui, lx + 230, ty + 34, "Flow Control:",
+                                     oyk_gui_format_flow_control(ui->wiz.draft.flow_control),
+                                     104, 110, 3, OYK_CHOICE_FLOW_CONTROL);
+                if (ui->dd_open == 4) { dd_x = lx + 334; dd_y = ty + 46; dd_w = 110; }
             } else {
-                am_draw_field_row(ui, lx, ty + 18, "Bind Host:", ui->wiz.draft.host, 104, 150);
-                sprintf(nbuf, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
-                am_draw_field_row(ui, lx + 272, ty + 18, "Port:", nbuf, 48, 80);
-                am_draw_field_row(ui, lx, ty + 34, "Netmask:", ui->wiz.draft.netmask, 104, 150);
+                am_draw_field_row_ex(ui, lx, ty + 18, "Bind Host:", ui->wiz.draft.host, 104, 150, AMF_WIZ_HOST);
+                am_draw_field_row_ex(ui, lx + 272, ty + 18, "Port:", ui->wiz_port_str, 48, 80, AMF_WIZ_PORT);
+                am_draw_field_row_ex(ui, lx, ty + 34, "Netmask:", ui->wiz.draft.netmask, 104, 150, AMF_WIZ_MASK);
             }
             am_draw_checkbox(ui, lx, ty + 52, !ui->wiz.draft.block_inbound, "Allow Inbound", ui->pen_fg, 16);
+            am_add_hit(ui, lx, ty + 52, 136, 12, 310);
             am_draw_checkbox(ui, lx + 150, ty + 52, !ui->wiz.draft.block_outbound, "Allow Outbound", ui->pen_fg, 16);
+            am_add_hit(ui, lx + 150, ty + 52, 144, 12, 311);
             am_draw_checkbox(ui, lx + 310, ty + 52, ui->wiz.draft.allow_same_interface, "Same-Interface", ui->pen_fg, 16);
-            am_draw_field_row(ui, lx, ty + 68, "Learned Policy:",
-                              oyk_gui_format_learned_policy(ui->wiz.draft.learned_peer_policy), 120, 110);
+            am_add_hit(ui, lx + 310, ty + 52, 144, 12, 312);
+            am_draw_dropdown_row(ui, lx, ty + 68, "Learned Policy:",
+                                 oyk_gui_format_learned_policy(ui->wiz.draft.learned_peer_policy),
+                                 120, 120, 4, OYK_CHOICE_LEARNED_IFACE);
+            if (ui->dd_open == 5) { dd_x = lx + 120; dd_y = ty + 80; dd_w = 120; }
         } else {
             char sum[320];
             oyk_gui_wiz_format_summary(&ui->wiz, sum, sizeof(sum), 0);
@@ -1078,6 +1860,9 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                 p = nl ? (nl + 1) : "";
             }
         }
+        if (ui->err_msg[0]) {
+            am_draw_text(ui, lx, by - 14, ui->err_msg, ui->pen_accent, ui->pen_panel, bw / 8);
+        }
         am_draw_button(ui, lx, by, 72, 15, "< Back", 0);
         am_add_hit(ui, lx, by, 72, 15, 210);
         am_draw_button(ui, mx + mw - 166, by, 72, 15, "Cancel", 0);
@@ -1085,42 +1870,55 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_draw_button(ui, mx + mw - 86, by, 74, 15, (st >= 3) ? "Finish" : "Next >", 1);
         am_add_hit(ui, mx + mw - 86, by, 74, 15, 211);
     } else if (scr == OYK_SCR_EDIT_IFACE) {
-        const OykIfaceConfig& ifc = (ui->sel_iface < cfg.iface_count) ? cfg.ifaces[ui->sel_iface] : cfg.ifaces[0];
+        const OykIfaceConfig& ifc = ui->draft_iface;
         am_draw_field_row(ui, lx, ty + 6, "Interface ID:", ifc.id, 112, 120);
         am_draw_field_row(ui, lx + 250, ty + 6, "Driver:", ifc.type, 64, 120);
-        am_draw_field_row(ui, lx, ty + 22, "Bind Host:", ifc.host, 112, 150);
-        sprintf(nbuf, "%u", static_cast<unsigned int>(ifc.port));
-        am_draw_field_row(ui, lx + 280, ty + 22, "Port:", nbuf, 48, 80);
-        am_draw_field_row(ui, lx, ty + 38, "Netmask:", ifc.netmask, 112, 150);
         if (strcmp(ifc.type, "kiss-serial") == 0) {
-            am_draw_field_row(ui, lx + 280, ty + 38, "Flow:",
-                              oyk_gui_format_flow_control(ifc.flow_control), 48, 100);
-            am_add_hit(ui, lx + 328, ty + 38, 100, 13, 303);
+            am_draw_field_row_ex(ui, lx, ty + 22, "Device:", ui->draft_iface.device, 112, 150, AMF_EDIT_DEV);
+            am_draw_field_row_ex(ui, lx + 280, ty + 22, "Baud:", ui->edit_baud_str, 48, 80, AMF_EDIT_BAUD);
+            am_draw_dropdown_row(ui, lx + 280, ty + 38, "Flow:",
+                                 oyk_gui_format_flow_control(ifc.flow_control),
+                                 48, 108, 5, OYK_CHOICE_FLOW_CONTROL);
+            if (ui->dd_open == 6) { dd_x = lx + 328; dd_y = ty + 50; dd_w = 108; }
+        } else {
+            am_draw_field_row_ex(ui, lx, ty + 22, "Bind Host:", ui->draft_iface.host, 112, 150, AMF_EDIT_HOST);
+            am_draw_field_row_ex(ui, lx + 280, ty + 22, "Port:", ui->edit_port_str, 48, 80, AMF_EDIT_PORT);
+            am_draw_field_row_ex(ui, lx, ty + 38, "Netmask:", ui->draft_iface.netmask, 112, 150, AMF_EDIT_MASK);
         }
         am_draw_checkbox(ui, lx, ty + 55, !ifc.block_inbound, "Allow Inbound", ui->pen_fg, 16);
+        am_add_hit(ui, lx, ty + 55, 136, 12, 313);
         am_draw_checkbox(ui, lx + 150, ty + 55, !ifc.block_outbound, "Allow Outbound", ui->pen_fg, 16);
+        am_add_hit(ui, lx + 150, ty + 55, 144, 12, 314);
         am_draw_checkbox(ui, lx + 310, ty + 55, ifc.allow_same_interface, "Same-Interface", ui->pen_fg, 16);
-        am_draw_field_row(ui, lx, ty + 72, "Learned Policy:",
-                          oyk_gui_format_learned_policy(ifc.learned_peer_policy), 120, 110);
-        am_add_hit(ui, lx + 120, ty + 72, 110, 13, 302);
+        am_add_hit(ui, lx + 310, ty + 55, 144, 12, 315);
+        am_draw_dropdown_row(ui, lx, ty + 72, "Learned Policy:",
+                             oyk_gui_format_learned_policy(ifc.learned_peer_policy),
+                             120, 120, 6, OYK_CHOICE_LEARNED_IFACE);
+        if (ui->dd_open == 7) { dd_x = lx + 120; dd_y = ty + 84; dd_w = 120; }
         am_draw_button(ui, mx + mw - 164, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 164, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Save", 1);
-        am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+        am_add_hit(ui, mx + mw - 84, by, 72, 15, 331);
     } else if (scr == OYK_SCR_EDIT_PEER) {
-        const OykPeerConfig& pr = cfg.peers[0];
-        am_draw_field_row(ui, lx, ty + 8, "Peer ID:", pr.id, 96, 120);
-        am_draw_field_row(ui, lx + 236, ty + 8, "Callsign:", pr.callsign, 80, 120);
-        am_draw_field_row(ui, lx, ty + 24, "Interface:", pr.interface_id, 96, 120);
-        sprintf(buf, "%s:%u", pr.host, static_cast<unsigned int>(pr.port));
-        am_draw_field_row(ui, lx + 236, ty + 24, "Endpoint:", buf, 80, 170);
+        const OykPeerConfig& pr = ui->draft_peer;
+        am_draw_field_row_ex(ui, lx, ty + 8, "Peer ID:", ui->draft_peer.id, 96, 120, AMF_PEER_ID);
+        am_draw_field_row_ex(ui, lx + 236, ty + 8, "Callsign:", ui->draft_peer.callsign, 80, 120, AMF_PEER_CALL);
+        am_draw_dropdown_row(ui, lx, ty + 24, "Interface:", pr.interface_id, 96, 120, 7, 0);
+        if (ui->dd_open == 8) { dd_x = lx + 96; dd_y = ty + 36; dd_w = 120; }
+        am_draw_field_row_ex(ui, lx + 236, ty + 24, "Endpoint:", ui->peer_ep_str, 80, 170, AMF_PEER_EP);
         am_draw_checkbox(ui, lx, ty + 44, pr.allow_inbound, "Allow Inbound", ui->pen_fg, 16);
+        am_add_hit(ui, lx, ty + 44, 136, 12, 316);
         am_draw_checkbox(ui, lx + 150, ty + 44, pr.allow_outbound, "Allow Outbound", ui->pen_fg, 16);
+        am_add_hit(ui, lx + 150, ty + 44, 144, 12, 317);
         am_draw_checkbox(ui, lx + 310, ty + 44, pr.auto_learned, "Auto-Learned", ui->pen_fg, 16);
+        am_add_hit(ui, lx + 310, ty + 44, 136, 12, 318);
+        if (ui->err_msg[0]) {
+            am_draw_text(ui, lx, by - 14, ui->err_msg, ui->pen_accent, ui->pen_panel, bw / 8);
+        }
         am_draw_button(ui, mx + mw - 164, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 164, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Save", 1);
-        am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+        am_add_hit(ui, mx + mw - 84, by, 72, 15, 332);
     } else if (scr == OYK_SCR_BANS) {
         int bcol_x[4] = { lx + 2, lx + 82, lx + 206, lx + 304 };
         const char* bcol_h[4] = {
@@ -1136,8 +1934,10 @@ static void am_draw_modal(OykAmigaUiState* ui) {
             const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
             am_draw_listview_row(ui, lx, ty + 18 + i * 11, bw, 10, (i == ui->sel_ban),
                                  4, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
+            am_add_hit(ui, lx, ty + 18 + i * 11, bw, 10, 840 + i);
         }
         am_draw_button(ui, lx,       by, 68, 15, "Unban",   0);
+        am_add_hit(ui, lx, by, 68, 15, 338);
         am_draw_button(ui, lx + 74,  by, 74, 15, "Kick...", 0);
         am_add_hit(ui, lx + 74,  by, 74, 15, OYK_SCR_KICK);
         am_draw_button(ui, lx + 154, by, 68, 15, "Ban...",  0);
@@ -1157,21 +1957,21 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_draw_listview_header(ui, lx, ty + 2, bw, 2, kx, kh, ui->pen_bg, ui->pen_fg);
         for (int u = 0; u < kbp.user_count && u < 3; ++u) {
             const char* cells[2] = { kbp.users[u].callsign, kbp.users[u].since_hms };
-            am_draw_listview_row(ui, lx, ty + 16 + u * 11, bw, 10, (u == 0),
+            am_draw_listview_row(ui, lx, ty + 16 + u * 11, bw, 10, (u == ui->kb_sel),
                                  2, kx, cells, kw, ui->pen_panel, ui->pen_fg);
+            am_add_hit(ui, lx, ty + 16 + u * 11, bw, 10, 860 + u);
         }
-        am_draw_field_row(ui, lx, ty + 52, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 80, 120);
-        am_draw_field_row(ui, lx + 216, ty + 52, "Reason:",
-                          (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR",
-                          64, 196);
+        am_draw_field_row_ex(ui, lx, ty + 52, "Callsign:", ui->kb_call, 80, 120, AMF_KB_CALL);
+        am_draw_field_row_ex(ui, lx + 216, ty + 52, "Reason:", ui->kb_reason, 64, 196, AMF_KB_REASON);
         if (scr == OYK_SCR_BAN) {
-            am_draw_checkbox(ui, lx, ty + 70, 0, "Hard Ban", ui->pen_fg, 16);
-            am_draw_field_row(ui, lx + 140, ty + 68, "Duration:", "permanent", 80, 100);
+            am_draw_checkbox(ui, lx, ty + 70, ui->kb_hard, "Hard Ban", ui->pen_fg, 16);
+            am_add_hit(ui, lx, ty + 70, 110, 12, 319);
+            am_draw_field_row_ex(ui, lx + 140, ty + 68, "Duration:", ui->kb_dur, 80, 100, AMF_KB_DUR);
         }
         am_draw_button(ui, mx + mw - 168, by, 72, 15, "Cancel", 0);
         am_add_hit(ui, mx + mw - 168, by, 72, 15, 999);
         am_draw_button(ui, mx + mw - 88, by, 76, 15, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
-        am_add_hit(ui, mx + mw - 88, by, 76, 15, 999);
+        am_add_hit(ui, mx + mw - 88, by, 76, 15, 339);
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
         am_draw_text(ui, lx, ty + 8, "Select file to upload via YAPP:", ui->pen_fg, ui->pen_panel, bw / 8);
         am_draw_field_row(ui, lx, ty + 26, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
@@ -1194,7 +1994,9 @@ static void am_draw_modal(OykAmigaUiState* ui) {
         am_draw_text(ui, lx, ty + 26, "Keep learned peers in configuration before exit?",
                      ui->pen_fg, ui->pen_panel, bw / 8);
         am_draw_button(ui, lx, by, 106, 15, "Save & Exit", 1);
+        am_add_hit(ui, lx, by, 106, 15, 340);
         am_draw_button(ui, lx + 112, by, 76, 15, "Discard", 0);
+        am_add_hit(ui, lx + 112, by, 76, 15, 341);
         am_draw_button(ui, lx + 194, by, 114, 15, "Review Peers", 0);
         am_add_hit(ui, lx + 194, by, 114, 15, OYK_SCR_PEERS);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Cancel", 0);
@@ -1223,9 +2025,9 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                              ui->pen_status_fg, ui->pen_status_bg, 48);
             }
         }
-        am_draw_field_row(ui, lx, by - 20, "Input:", "LIST_", 56, bw - 134);
+        am_draw_field_row_ex(ui, lx, by - 20, "Input:", ui->term_input, 56, bw - 134, AMF_TERM_INPUT);
         am_draw_button(ui, lx + bw - 70, by - 21, 70, 14, "Send", 1);
-        am_draw_button(ui, lx, by, 72, 15, "Help", 0);
+        am_add_hit(ui, lx + bw - 70, by - 21, 70, 14, 342);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Close", 0);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
     } else if (scr == OYK_SCR_TERM_HELP) {
@@ -1342,6 +2144,24 @@ static void am_draw_modal(OykAmigaUiState* ui) {
                      ui->pen_fg, ui->pen_panel, bw / 8);
         am_draw_button(ui, mx + mw - 84, by, 72, 15, "Close", 1);
         am_add_hit(ui, mx + mw - 84, by, 72, 15, 999);
+    }
+    if (ui->dd_open > 0 && dd_w > 0) {
+        const int dd_id = ui->dd_open - 1;
+        const int cnt = am_dd_count(ui, dd_id);
+        const int cur = am_dd_current_idx(ui, dd_id);
+        const int dh = cnt * 11 + 4;
+        if (dd_y + dh > my + mh - 2) dd_y = my + mh - dh - 2;
+        am_fill_rect(ui, dd_x, dd_y, dd_w, dh, ui->pen_bg);
+        am_bevel_box(ui, dd_x, dd_y, dd_w, dh, 0);
+        for (int i = 0; i < cnt; ++i) {
+            int sel = (i == cur);
+            int bg = sel ? ui->pen_accent : ui->pen_bg;
+            int fg = sel ? ui->pen_accent_fg : ui->pen_fg;
+            int iy = dd_y + 2 + i * 11;
+            am_fill_rect(ui, dd_x + 2, iy, dd_w - 4, 10, bg);
+            am_draw_text(ui, dd_x + 5, iy + 1, am_dd_label(ui, dd_id, i), fg, bg, (dd_w - 10) / 8);
+            am_add_hit(ui, dd_x + 2, iy, dd_w - 4, 10, 750 + i);
+        }
     }
 #ifdef __AMIGA__
     ui->rp = saved_rp;
@@ -1462,6 +2282,7 @@ static int am_open_display(OykAmigaUiState* ui, int use_private, int force_depth
 static void am_close_display(OykAmigaUiState* ui) {
     am_remove_menus(ui);
     if (ui->modal_win) {
+        ClearMenuStrip(ui->modal_win);
         CloseWindow(ui->modal_win);
         ui->modal_win = NULL;
         ui->modal_rp = NULL;
@@ -1552,6 +2373,90 @@ static void am_seed_demo_node(OykAmigaUiState* ui) {
     oyk_gui_wiz_select_driver(&ui->wiz, &node->config(), 2);
 }
 
+static void am_capture_native_menu(OykAmigaUiState* ui, const char* bmp_path) {
+#ifdef __AMIGA__
+    if (!ui || !ui->scr) return;
+    struct RastPort* srp = &ui->scr->RastPort;
+    struct RastPort* saved_rp = ui->rp;
+    ui->rp = srp;
+
+    int bar_h = (ui->scr->BarHeight > 0) ? (ui->scr->BarHeight + 1) : 11;
+    am_fill_rect(ui, 0, 0, ui->scr_w, bar_h, ui->pen_shine);
+    am_fill_rect(ui, 0, bar_h - 1, ui->scr_w, 1, ui->pen_fg);
+
+    int tx = 6;
+    struct Menu* nm = ui->menu_strip;
+    int node_x = 4;
+    int node_w = 52;
+    if (nm) {
+        node_x = nm->LeftEdge;
+        node_w = nm->Width;
+    }
+    for (struct Menu* m = nm; m; m = m->NextMenu) {
+        const char* mname = m->MenuName ? reinterpret_cast<const char*>(m->MenuName) : "";
+        int mx = (m->LeftEdge > 0) ? m->LeftEdge : tx;
+        int mw = (m->Width > 0) ? m->Width : (static_cast<int>(strlen(mname)) * 8 + 16);
+        int is_node = (m == nm);
+        if (is_node) {
+            am_fill_rect(ui, mx, 0, mw, bar_h - 1, ui->pen_fg);
+            am_draw_text(ui, mx + 6, 1, mname, ui->pen_shine, ui->pen_fg, 16);
+        } else {
+            am_draw_text(ui, mx + 6, 1, mname, ui->pen_fg, ui->pen_shine, 16);
+        }
+        tx = mx + mw + 8;
+    }
+    if (!nm) {
+        am_fill_rect(ui, node_x, 0, node_w, bar_h - 1, ui->pen_fg);
+        am_draw_text(ui, node_x + 6, 1, "Node", ui->pen_shine, ui->pen_fg, 12);
+        am_draw_text(ui, node_x + node_w + 10, 1, "Window", ui->pen_fg, ui->pen_shine, 12);
+        am_draw_text(ui, node_x + node_w + 74, 1, "Help", ui->pen_fg, ui->pen_shine, 12);
+    }
+
+    const int cnt = oyk_gui_node_menu_count_ex(1, 0);
+    int seps = 0, acts = 0;
+    for (int i = 0; i < cnt; ++i) {
+        const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(i, 1, 0);
+        if (!gi) continue;
+        if (gi->is_separator) ++seps;
+        else ++acts;
+    }
+    int mmx = node_x;
+    int mmy = bar_h;
+    int mmw = 248;
+    int mmh = seps * 6 + acts * 11 + 6;
+    int my_pos = mmy + 3;
+    am_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_shine);
+    am_bevel_box(ui, mmx, mmy, mmw, mmh, 0);
+    am_fill_rect(ui, mmx, mmy, mmw, 1, ui->pen_fg);
+    am_fill_rect(ui, mmx, mmy + mmh - 1, mmw, 1, ui->pen_fg);
+    am_fill_rect(ui, mmx, mmy, 1, mmh, ui->pen_fg);
+    am_fill_rect(ui, mmx + mmw - 1, mmy, 1, mmh, ui->pen_fg);
+
+    for (int i = 0; i < cnt; ++i) {
+        const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(i, 1, 0);
+        if (!gi) continue;
+        if (gi->is_separator) {
+            am_fill_rect(ui, mmx + 4, my_pos + 2, mmw - 8, 1, ui->pen_fg);
+            my_pos += 6;
+        } else {
+            int hl = (i == 0);
+            int fg_c = hl ? ui->pen_shine : ui->pen_fg;
+            int bg_c = hl ? ui->pen_fg : ui->pen_shine;
+            if (hl) {
+                am_fill_rect(ui, mmx + 2, my_pos, mmw - 4, 10, ui->pen_fg);
+            }
+            am_draw_text(ui, mmx + 8, my_pos + 1, gi->label, fg_c, bg_c, 28);
+            my_pos += 11;
+        }
+    }
+    ui->rp = saved_rp;
+    oyk_amiga_capture_screen_bmp(bmp_path, ui->scr);
+    ShowTitle(ui->scr, TRUE);
+#else
+    (void)ui; (void)bmp_path;
+#endif
+}
+
 struct AmGalleryStep {
     int         scr;
     int         tab;
@@ -1638,13 +2543,28 @@ int oyk_amiga_ui_run(OykPortableNode* node,
     if (ui_test_mode) {
         am_seed_demo_node(ui);
         ui->draft_cfg = node->config();
+        am_sync_draft_to_strs(ui);
+        if (ui->draft_cfg.iface_count > 0) ui->draft_iface = ui->draft_cfg.ifaces[0];
+        am_sync_edit_iface_strs(ui);
+        if (ui->draft_cfg.peer_count > 0) ui->draft_peer = ui->draft_cfg.peers[0];
+        am_sync_peer_strs(ui);
+        am_copy(ui->kb_call, sizeof(ui->kb_call), OYK_FIXTURE_REMOTE_BASE);
+        am_copy(ui->kb_dur, sizeof(ui->kb_dur), "permanent");
+        am_copy(ui->term_input, sizeof(ui->term_input), "LIST");
         for (int i = 0; i < 26; ++i) {
             ui->active_screen = kAmGallery[i].scr;
             ui->settings_tab = kAmGallery[i].tab;
             ui->wiz.step = kAmGallery[i].wiz_step;
+            ui->focus_field = (kAmGallery[i].scr == OYK_SCR_TERMINAL) ? AMF_TERM_INPUT : AMF_NONE;
+            am_copy(ui->kb_reason, sizeof(ui->kb_reason),
+                    (kAmGallery[i].scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR");
             am_redraw(ui);
 #ifdef __AMIGA__
-            oyk_amiga_capture_screen_bmp(kAmGallery[i].bmp_path, ui->scr);
+            if (kAmGallery[i].scr == OYK_SCR_MENU) {
+                am_capture_native_menu(ui, kAmGallery[i].bmp_path);
+            } else {
+                oyk_amiga_capture_screen_bmp(kAmGallery[i].bmp_path, ui->scr);
+            }
 #endif
         }
         oyk_amiga_finish_test();
@@ -1692,7 +2612,7 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                     while (mcode != MENUNULL) {
                         struct MenuItem* mitem = ui->menu_strip ? ItemAddress(ui->menu_strip, mcode) : NULL;
                         UWORD next_sel = mitem ? mitem->NextSelect : MENUNULL;
-                        if (ui->active_screen == OYK_SCR_MAIN) {
+                        {
                             int mnum = MENUNUM(mcode);
                             int inum = ITEMNUM(mcode);
                             int act_id = OYK_ACT_NONE;
@@ -1701,35 +2621,12 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                                 if (gi) act_id = gi->action;
                             } else if (mnum == 1 && inum == 0) {
                                 ui->active_screen = OYK_SCR_MAIN;
-                            } else if (mnum == 2 && inum == 0) {
-                                act_id = OYK_ACT_ABOUT;
+                            } else if (mnum == 2) {
+                                const OykGuiMenuItem* hi = oyk_gui_help_menu_item(inum, 1);
+                                if (hi && !hi->is_separator) act_id = hi->action;
                             }
-                            if (act_id == OYK_ACT_ALLOW_INCOMING) {
-                                ui->node->set_accept_incoming(1);
-                            } else if (act_id == OYK_ACT_DENY_INCOMING) {
-                                ui->node->set_accept_incoming(0);
-                            } else if (act_id == OYK_ACT_LOCAL_TERM) {
-                                ui->active_screen = OYK_SCR_TERMINAL;
-                            } else if (act_id == OYK_ACT_FILES) {
-                                ui->active_screen = OYK_SCR_FILES;
-                            } else if (act_id == OYK_ACT_RIG) {
-                                ui->active_screen = OYK_SCR_RIG;
-                            } else if (act_id == OYK_ACT_SETTINGS) {
-                                ui->settings_tab = 0;
-                                ui->active_screen = OYK_SCR_SETTINGS;
-                            } else if (act_id == OYK_ACT_BANS) {
-                                ui->active_screen = OYK_SCR_BANS;
-                            } else if (act_id == OYK_ACT_KICK) {
-                                ui->active_screen = OYK_SCR_KICK;
-                            } else if (act_id == OYK_ACT_BAN) {
-                                ui->active_screen = OYK_SCR_BAN;
-                            } else if (act_id == OYK_ACT_ABOUT) {
-                                ui->active_screen = OYK_SCR_ABOUT;
-                            } else if (act_id == OYK_ACT_EXIT) {
-                                ui->running = (ui->node->auto_learned_peer_count() > 0) ? 1 : 0;
-                                if (ui->node->auto_learned_peer_count() > 0) {
-                                    ui->active_screen = OYK_SCR_EXIT_PEERS;
-                                }
+                            if (act_id != OYK_ACT_NONE) {
+                                am_handle_menu_action(ui, act_id);
                             }
                             am_redraw(ui);
                         }
@@ -1744,66 +2641,15 @@ int oyk_amiga_ui_run(OykPortableNode* node,
                             break;
                         }
                     }
-                    if (act == 999) {
-                        oyk_gui_theme_revert(&ui->theme_ctrl);
-                        ui->active_screen = OYK_SCR_MAIN;
+                    if (act >= 0 && am_handle_action(ui, act)) {
                         am_redraw(ui);
-                    } else if (act >= 100 && act < 108) {
-                        ui->active_screen = OYK_SCR_SETTINGS;
-                        ui->settings_tab = act - 100;
-                        am_redraw(ui);
-                    } else if (act >= 200 && act < 205) {
-                        oyk_gui_wiz_select_driver(&ui->wiz, &ui->node->config(), act - 200);
-                        am_redraw(ui);
-                    } else if (act == 210) {
-                        oyk_gui_wiz_back(&ui->wiz);
-                        am_redraw(ui);
-                    } else if (act == 211) {
-                        if (ui->wiz.step >= 3) {
-                            ui->active_screen = OYK_SCR_SETTINGS;
-                            ui->settings_tab = 3;
-                        } else {
-                            oyk_gui_wiz_advance(&ui->wiz, &ui->node->config());
-                        }
-                        am_redraw(ui);
-                    } else if (act == 302) {
-                        OykConfig cpy = ui->node->config();
-                        if (cpy.iface_count > 0) {
-                            int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
-                            cpy.ifaces[idx].learned_peer_policy = static_cast<oyk_u8>(
-                                oyk_gui_cycle_learned_policy(cpy.ifaces[idx].learned_peer_policy, 1));
-                            OykConfigApplyResult r;
-                            ui->node->apply_config(&cpy, 0, &r);
-                            am_redraw(ui);
-                        }
-                    } else if (act == 303) {
-                        OykConfig cpy = ui->node->config();
-                        if (cpy.iface_count > 0) {
-                            int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
-                            cpy.ifaces[idx].flow_control = static_cast<oyk_u8>(
-                                oyk_gui_cycle_flow_control(cpy.ifaces[idx].flow_control, 1));
-                            OykConfigApplyResult r;
-                            ui->node->apply_config(&cpy, 0, &r);
-                            am_redraw(ui);
-                        }
-                    } else if (act == 401 && !ui->locked_to_native) {
-                        oyk_gui_theme_cycle(&ui->theme_ctrl, -1);
-                    } else if (act == 402 && !ui->locked_to_native) {
-                        oyk_gui_theme_cycle(&ui->theme_ctrl, 1);
-                    } else if (act >= 0 && act < 100) {
-                        ui->active_screen = act;
-                        if (act == OYK_SCR_PEERS) ui->settings_tab = 4;
+                    } else if (ui->dd_open) {
+                        ui->dd_open = 0;
                         am_redraw(ui);
                     }
                 } else if (cls == IDCMP_VANILLAKEY) {
-                    if (code == 27) {
-                        if (ui->active_screen != OYK_SCR_MAIN) {
-                            oyk_gui_theme_revert(&ui->theme_ctrl);
-                            ui->active_screen = OYK_SCR_MAIN;
-                            am_redraw(ui);
-                        }
-                    } else if ((code == 'q' || code == 'Q') && ui->active_screen == OYK_SCR_MAIN) {
-                        ui->running = 0;
+                    if (am_handle_key(ui, static_cast<int>(code))) {
+                        am_redraw(ui);
                     }
                 } else if (cls == IDCMP_REFRESHWINDOW) {
                     struct Window* rw = (from_modal && ui->modal_win) ? ui->modal_win : ui->win;
@@ -1928,6 +2774,71 @@ int oyk_amiga_ui_run_theme_preview_self_test(OykPortableNode* node,
     CloseLibrary(glib);
     CloseLibrary(ilib);
 #endif
+    delete ui;
+    return ok;
+}
+
+int oyk_amiga_ui_run_interactive_self_test(OykPortableNode* node,
+                                           OykAmigaNetState* net) {
+    if (!node) return 0;
+    OykAmigaUiState* ui = new OykAmigaUiState();
+    if (!ui) return 0;
+    memset(ui, 0, sizeof(*ui));
+    ui->node = node;
+    ui->net = net;
+    ui->active_screen = OYK_SCR_MAIN;
+    ui->draft_cfg = node->config();
+    oyk_gui_theme_init(&ui->theme_ctrl, &ui->draft_cfg, 1, 0);
+
+    int ok = 1;
+    const int orig_ifaces = node->config().iface_count;
+    const int orig_peers = node->config().peer_count;
+
+    /* 1. Settings checkbox, text edit, dropdown, and Save persistence */
+    am_open_screen(ui, OYK_SCR_SETTINGS, 0);
+    am_handle_action(ui, 302); /* Toggle Accept Incoming OFF in draft */
+    if (ui->draft_cfg.accept_incoming != 0 || node->config().accept_incoming != 1) ok = 0;
+    am_handle_action(ui, 700); /* Open Learned Policy dropdown */
+    am_handle_action(ui, 750 + 3); /* BOTH (index 3 in OYK_CHOICE_LEARNED_NODE) */
+    am_handle_action(ui, 600 + AMF_ALIAS);
+    am_handle_key(ui, 'X');
+    am_handle_action(ui, 330); /* Save */
+    if (node->config().accept_incoming != 0 ||
+        node->config().learned_peer_policy != OYK_LEARN_BOTH) {
+        ok = 0;
+    }
+
+    /* 2. Add Interface Wizard Finish commits new interface */
+    am_open_screen(ui, OYK_SCR_ADD_IFACE, 3);
+    am_handle_action(ui, 200); /* axudp */
+    am_handle_action(ui, 211); /* -> step 1 */
+    am_handle_action(ui, 211); /* -> step 2 */
+    am_handle_action(ui, 704); /* Learned Policy dropdown */
+    am_handle_action(ui, 750 + 4); /* BOTH */
+    am_handle_action(ui, 211); /* -> step 3 */
+    am_handle_action(ui, 211); /* Finish */
+    if (node->config().iface_count != orig_ifaces + 1) ok = 0;
+
+    /* 3. Add Peer commits new peer */
+    am_handle_action(ui, 333); /* Add Peer... */
+    ui->focus_field = AMF_PEER_ID;
+    am_handle_key(ui, 'P');
+    am_handle_key(ui, '2');
+    am_handle_key(ui, '\t');
+    am_handle_key(ui, 'W');
+    am_handle_key(ui, '1');
+    am_handle_key(ui, 'A');
+    am_handle_key(ui, 'W');
+    am_handle_key(ui, '\t');
+    const char* ep = "10.0.0.2:10093";
+    for (int i = 0; ep[i]; ++i) am_handle_key(ui, ep[i]);
+    am_handle_action(ui, 332); /* Save */
+    if (node->config().peer_count != orig_peers + 1) ok = 0;
+
+    /* 4. Help menu -> Terminal Hotkey Help */
+    am_handle_menu_action(ui, OYK_ACT_TERM_HELP);
+    if (ui->active_screen != OYK_SCR_TERM_HELP) ok = 0;
+
     delete ui;
     return ok;
 }

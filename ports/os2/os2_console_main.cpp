@@ -134,7 +134,8 @@ static int buf_contains(const OykOs2ConsoleBuf* b, const char* needle) {
 }
 
 static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortableNode* node,
-                                      int screen_id, int settings_tab, int wiz_step) {
+                                      int screen_id, int settings_tab, int wiz_step,
+                                      int active_menu = 0, int term_help_from_term = 0) {
     int rows = 25;
     int cols = 80;
     bk->get_size(bk->ctx, &rows, &cols);
@@ -144,7 +145,7 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
     oyk_format_callsign(&cfg.callsign, call_s, sizeof(call_s));
     oyk_format_callsign(&cfg.alias, alias_s, sizeof(alias_s));
 
-    if (screen_id == OYK_SCR_TERMINAL || screen_id == OYK_SCR_TERM_HELP) {
+    if (screen_id == OYK_SCR_TERMINAL || (screen_id == OYK_SCR_TERM_HELP && term_help_from_term)) {
         OykTuiTermLayout tl;
         oyk_tui_compute_term_layout(rows, cols, &tl);
         bk->clear(bk->ctx, OYK_TUI_STYLE_BG);
@@ -163,7 +164,7 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
     OykTuiConsoleLayout cl;
     oyk_tui_compute_console_layout(rows, cols, &cl);
     bk->clear(bk->ctx, OYK_TUI_STYLE_BG);
-    oyk_tui_draw_menu_bar_ex(bk, cols, 0, (screen_id == OYK_SCR_MENU) ? 1 : 0, NULL);
+    oyk_tui_draw_menu_bar_ex(bk, cols, 0, (screen_id == OYK_SCR_MENU) ? (active_menu + 1) : 0, NULL);
     {
         char hdr[96];
         oyk_gui_format_console_header(call_s, alias_s, node->uptime_seconds(),
@@ -192,13 +193,26 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
                                node->accept_incoming(), 0);
 
     if (screen_id == OYK_SCR_MENU) {
-        OykTuiRect mr = { 1, 1, 13, 32 };
-        static const char* const items[4] = {
-            "[S] Settings...", "[T] Local Terminal...", "[B] Kick / Ban Users...", "[?] About OYK NODE..."
-        };
-        static const int irows[4] = { 2, 3, 4, 5 };
-        static const int srows[1] = { 6 };
-        oyk_tui_draw_dropdown_menu(bk, &mr, items, irows, 4, srows, 1, 0);
+        if (active_menu == 1) {
+            oyk_tui_draw_help_menu(bk, 0);
+        } else {
+            OykTuiRect mr = { 1, 1, 12, 34 };
+            static const char* const items[8] = {
+                " [A] Allow Incoming Connections ",
+                " [D] Deny Incoming Connections  ",
+                " [L] Local Terminal...          ",
+                " [F] Manage Files Area...       ",
+                " [R] Radio Control...           ",
+                " [S] Settings...                ",
+                " [B] Kick / Ban Users...        ",
+                " [X] Exit                       "
+            };
+            static const int irows[8] = { 1, 2, 4, 5, 6, 7, 8, 10 };
+            static const int srows[2] = { 3, 9 };
+            oyk_tui_draw_dropdown_menu(bk, &mr, items, irows, 8, srows, 2, 0);
+        }
+    } else if (screen_id == OYK_SCR_TERM_HELP) {
+        oyk_tui_draw_term_help_modal(bk, rows, cols);
     } else if (screen_id == OYK_SCR_ABOUT) {
         oyk_tui_draw_about_modal_notices(bk, rows, cols,
                                          OYK_ABOUT_STD_CPP98,
@@ -264,22 +278,54 @@ static void render_os2_console_screen(const OykTuiBackend* bk, const OykPortable
     bk->present(bk->ctx);
 }
 
-static int os2_console_handle_key(int key, int* screen_id, int* settings_tab) {
+static int os2_console_handle_key(int key, int* screen_id, int* settings_tab,
+                                  int* active_menu = NULL, int* term_help_from_term = NULL) {
     if (!screen_id || !settings_tab) return -1;
     const int cur = *screen_id;
     const int ch = (key >= 'A' && key <= 'Z') ? (key + ('a' - 'A')) : key;
     if (cur == OYK_SCR_MAIN) {
-        if (key == 0x0E || key == 0x10A) { *screen_id = OYK_SCR_MENU; return 0; }
+        if (key == 0x0E || key == 0x10A || key == 0x131) {
+            if (active_menu) *active_menu = 0;
+            *screen_id = OYK_SCR_MENU;
+            return 0;
+        }
+        if (key == 0x123) {
+            if (active_menu) *active_menu = 1;
+            *screen_id = OYK_SCR_MENU;
+            return 0;
+        }
         if (key == '\t' || key == 0x109) { *screen_id = OYK_SCR_TERMINAL; return 0; }
         return -1;
     }
     if (cur == OYK_SCR_MENU) {
         if (key == 27 || key == 0x0E || key == 0x10A) { *screen_id = OYK_SCR_MAIN; return 0; }
+        if (key == 0x131) {
+            if (!active_menu || *active_menu == 0) *screen_id = OYK_SCR_MAIN;
+            else *active_menu = 0;
+            return 0;
+        }
+        if (key == 0x123) {
+            if (!active_menu || *active_menu == 1) *screen_id = OYK_SCR_MAIN;
+            else *active_menu = 1;
+            return 0;
+        }
+        if ((key == 0x10B || key == 0x10C) && active_menu) {
+            *active_menu = (*active_menu == 0) ? 1 : 0;
+            return 0;
+        }
+        if (active_menu && *active_menu == 1) {
+            if (ch == 'h') {
+                if (term_help_from_term) *term_help_from_term = 0;
+                *screen_id = OYK_SCR_TERM_HELP;
+                return 0;
+            }
+            if (ch == '?') { *screen_id = OYK_SCR_ABOUT; return 0; }
+            return -1;
+        }
         if (ch == 's') { *screen_id = OYK_SCR_SETTINGS; *settings_tab = 0; return 0; }
-        if (ch == 't') { *screen_id = OYK_SCR_TERMINAL; return 0; }
+        if (ch == 't' || ch == 'l') { *screen_id = OYK_SCR_TERMINAL; return 0; }
         if (ch == 'f') { *screen_id = OYK_SCR_FILES; return 0; }
         if (ch == 'b') { *screen_id = OYK_SCR_BANS; return 0; }
-        if (ch == '?') { *screen_id = OYK_SCR_ABOUT; return 0; }
         if (ch == 'q' || ch == 'x') { *screen_id = OYK_SCR_EXIT_PEERS; return 0; }
         return -1;
     }
@@ -288,7 +334,11 @@ static int os2_console_handle_key(int key, int* screen_id, int* settings_tab) {
         return -1;
     }
     if (cur == OYK_SCR_TERM_HELP) {
-        if (key == 27) { *screen_id = OYK_SCR_TERMINAL; return 0; }
+        if (key == 27) {
+            *screen_id = (term_help_from_term && *term_help_from_term) ? OYK_SCR_TERMINAL : OYK_SCR_MAIN;
+            if (term_help_from_term) *term_help_from_term = 0;
+            return 0;
+        }
         return -1;
     }
     if (key == 27) { *screen_id = OYK_SCR_MAIN; return 0; }
@@ -349,7 +399,7 @@ static int run_os2_console_selftest() {
         };
         for (int i = 0; i < 26; ++i) {
             render_os2_console_screen(&bk, node, screens[i], tabs[i], steps[i]);
-            if (screens[i] == OYK_SCR_MAIN && (!buf_contains(buf, "Ready.") || !buf_contains(buf, "[INCOMING: ALLOW]"))) ++fail;
+            if (screens[i] == OYK_SCR_MAIN && (!buf_contains(buf, "Ready.") || !buf_contains(buf, "INCOMING: ALLOW"))) ++fail;
             if (screens[i] == OYK_SCR_ABOUT && !buf_contains(buf, "O Y K")) ++fail;
             if (screens[i] == OYK_SCR_TERMINAL && !buf_contains(buf, "Ctrl-A Z:Help")) ++fail;
             if (screens[i] == OYK_SCR_BANS && !buf_contains(buf, "Existing Bans")) ++fail;
@@ -357,22 +407,33 @@ static int run_os2_console_selftest() {
             if (screens[i] == OYK_SCR_YAPP_UPLOAD && !buf_contains(buf, "YAPP Upload")) ++fail;
             if (screens[i] == OYK_SCR_YAPP_DOWNLOAD && !buf_contains(buf, "64%")) ++fail;
         }
-        /* Hotkey & modal preemption checks */
+        /* Hotkey, Help menu switching & modal preemption checks */
         {
             int sid = OYK_SCR_MAIN;
             int stab = 0;
-            if (os2_console_handle_key('s', &sid, &stab) == 0 ||
-                os2_console_handle_key('m', &sid, &stab) == 0 ||
-                os2_console_handle_key('q', &sid, &stab) == 0 ||
+            int amenu = 0;
+            int hfromt = 0;
+            if (os2_console_handle_key('s', &sid, &stab, &amenu, &hfromt) == 0 ||
+                os2_console_handle_key('m', &sid, &stab, &amenu, &hfromt) == 0 ||
+                os2_console_handle_key('q', &sid, &stab, &amenu, &hfromt) == 0 ||
                 sid != OYK_SCR_MAIN) ++fail;
-            if (os2_console_handle_key(0x0E, &sid, &stab) != 0 || sid != OYK_SCR_MENU) ++fail;
-            if (os2_console_handle_key('s', &sid, &stab) != 0 || sid != OYK_SCR_SETTINGS) ++fail;
-            if (os2_console_handle_key(0x0E, &sid, &stab) == 0 ||
-                os2_console_handle_key(0x10A, &sid, &stab) == 0 ||
-                os2_console_handle_key(0x109, &sid, &stab) == 0 ||
+            if (os2_console_handle_key(0x0E, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MENU) ++fail;
+            if (os2_console_handle_key(0x10C, &sid, &stab, &amenu, &hfromt) != 0 || amenu != 1) ++fail;
+            render_os2_console_screen(&bk, node, sid, stab, 0, amenu, hfromt);
+            if (!buf_contains(buf, "Terminal Hotkey Help") || !buf_contains(buf, "About OYK Node")) ++fail;
+            if (os2_console_handle_key('h', &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_TERM_HELP) ++fail;
+            if (os2_console_handle_key(27, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MAIN) ++fail;
+            if (os2_console_handle_key(0x123, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MENU || amenu != 1) ++fail;
+            if (os2_console_handle_key('?', &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_ABOUT) ++fail;
+            if (os2_console_handle_key(27, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MAIN) ++fail;
+            if (os2_console_handle_key(0x0E, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MENU) ++fail;
+            if (os2_console_handle_key('s', &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_SETTINGS) ++fail;
+            if (os2_console_handle_key(0x0E, &sid, &stab, &amenu, &hfromt) == 0 ||
+                os2_console_handle_key(0x10A, &sid, &stab, &amenu, &hfromt) == 0 ||
+                os2_console_handle_key(0x109, &sid, &stab, &amenu, &hfromt) == 0 ||
                 sid != OYK_SCR_SETTINGS) ++fail;
-            if (os2_console_handle_key('8', &sid, &stab) != 0 || sid != OYK_SCR_THEME || stab != 7) ++fail;
-            if (os2_console_handle_key(27, &sid, &stab) != 0 || sid != OYK_SCR_MAIN) ++fail;
+            if (os2_console_handle_key('8', &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_THEME || stab != 7) ++fail;
+            if (os2_console_handle_key(27, &sid, &stab, &amenu, &hfromt) != 0 || sid != OYK_SCR_MAIN) ++fail;
         }
         node->shutdown();
     }

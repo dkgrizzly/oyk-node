@@ -1685,9 +1685,9 @@ static void run_vt_ui_flows_and_captures(const char* cap_prefix, int mono_vt100)
 #endif
     }
 
-    /* 8c4. About OYK-Node modal (via Ctrl-N -> ?) */
+    /* 8c4. About OYK-Node modal (via Alt-H -> ?) */
     cap->len = 0; cap->buf[0] = '\0';
-    con->feed_input(reinterpret_cast<const oyk_u8*>("\x0e?"), 2);
+    con->feed_input(reinterpret_cast<const oyk_u8*>("\x1bh?"), 3);
     assert(con->view_mode() == TMUX_VIEW_ABOUT);
     tmux_save_capture(cap_prefix, "about", con, cap);
     con->feed_input(reinterpret_cast<const oyk_u8*>("q"), 1);

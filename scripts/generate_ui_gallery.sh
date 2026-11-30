@@ -462,6 +462,9 @@ port_flows_for() {
         if [[ "${f}" == "settings_printer" && ( "${p}" == "picocalc" || "${p}" == "picoterm" || "${p}" == "android" ) ]]; then
             continue
         fi
+        if [[ "${f}" == "settings_theme" && "${p}" == "macclassic_bw" ]]; then
+            continue
+        fi
         echo "${f}"
     done
     if [[ "${p}" == "android" ]]; then

@@ -44,8 +44,17 @@ typedef enum {
     OYK_GSOS_ACT_BANS,
     OYK_GSOS_ACT_KICK,
     OYK_GSOS_ACT_EXIT,
-    OYK_GSOS_ACT_HELP_HOTKEYS
+    OYK_GSOS_ACT_HELP_HOTKEYS,
+    OYK_GSOS_ACT_TERM_HELP = OYK_GSOS_ACT_HELP_HOTKEYS
 } OykGsosGuiAction;
+
+typedef enum {
+    OYK_GSOS_CHOICE_LEARNED_NODE = 0,
+    OYK_GSOS_CHOICE_LEARNED_IFACE,
+    OYK_GSOS_CHOICE_FLOW_CONTROL,
+    OYK_GSOS_CHOICE_RIG_PROTOCOL,
+    OYK_GSOS_CHOICE_PRINTER_PROTOCOL
+} OykGsosChoiceKind;
 
 typedef enum {
     OYK_GSOS_SCR_MAIN = 0,
@@ -168,6 +177,7 @@ typedef struct {
     OykGsosCallsign alias;
     gsos_u8         terminal_ssid;
     int             accept_incoming;
+    int             learned_peer_policy;
     OykGsosLineEnding line_ending;
     int             has_detected_eol;
     int             bbs_enabled;
@@ -282,6 +292,11 @@ typedef struct {
 /* Metadata contracts */
 int                    oyk_gsos_node_menu_count(void);
 const OykGsosMenuItem *oyk_gsos_node_menu_item(int idx);
+int                    oyk_gsos_help_menu_count(void);
+const OykGsosMenuItem *oyk_gsos_help_menu_item(int idx);
+int                    oyk_gsos_choice_count(int kind);
+const char            *oyk_gsos_choice_label(int kind, int idx);
+int                    oyk_gsos_edit_key(char *buf, size_t cap, int ch, int numeric_only);
 const char            *oyk_gsos_screen_title(int screen_id);
 int                    oyk_gsos_settings_tab_count(void);
 const char            *oyk_gsos_settings_tab_title(int tab_idx);
@@ -332,7 +347,11 @@ const char *oyk_gsos_format_learned_policy(int policy);
 int         oyk_gsos_cycle_learned_policy(int policy, int delta);
 const char *oyk_gsos_format_flow_control(int flow);
 int         oyk_gsos_cycle_flow_control(int flow, int delta);
-int  oyk_gsos_cycle_learned_policy(int policy, int delta);
+int         oyk_gsos_wiz_commit(const OykGsosAddIfaceWiz *wiz, OykGsosConfig *cfg,
+                                char *err, size_t err_cap);
+int         oyk_gsos_peer_commit(OykGsosConfig *cfg, int edit_idx,
+                                 const OykGsosPeerConfig *draft,
+                                 char *err, size_t err_cap);
 
 /* Theme controller */
 void        oyk_gsos_theme_preset(const char *name, OykGsosThemeConfig *out);

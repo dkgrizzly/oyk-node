@@ -17,6 +17,8 @@ int  oyk_gsos_ui_run_theme_preview_self_test(OykGsosNode *node,
                                              OykGsosNetState *net,
                                              int *out_bg_changes,
                                              int *out_fg_changes);
+int  oyk_gsos_ui_run_interactive_self_test(OykGsosNode *node,
+                                           OykGsosNetState *net);
 
 #ifdef __cplusplus
 }

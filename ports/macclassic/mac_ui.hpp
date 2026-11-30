@@ -25,5 +25,9 @@ int  oyk_mac_ui_run_theme_preview_self_test(OykPortableNode* node,
                                             OykMacNetState* net,
                                             int* out_bg_changes,
                                             int* out_fg_changes);
+int  oyk_mac_ui_run_multiwindow_self_test(OykPortableNode* node,
+                                          OykMacNetState* net);
+int  oyk_mac_ui_run_interactive_self_test(OykPortableNode* node,
+                                          OykMacNetState* net);
 
 #endif /* OYK_MAC_UI_HPP */

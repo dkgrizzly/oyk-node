@@ -228,6 +228,10 @@ struct StubTuiBuf {
     int  st[25][81];
 };
 
+static void stub_put_box(void* ctx, int top, int left, int h, int w, int bstyle, int fstyle, int single) {
+    (void)ctx; (void)top; (void)left; (void)h; (void)w; (void)bstyle; (void)fstyle; (void)single;
+}
+
 static void stub_put_text(void* ctx, int row, int col, int max_w, int style, const char* text) {
     StubTuiBuf* b = static_cast<StubTuiBuf*>(ctx);
     if (!b || row < 0 || row >= 25 || col < 0 || col >= 80 || max_w <= 0) return;
@@ -338,12 +342,94 @@ static void test_tui_buttons_and_jailed_file_mgr() {
     printf("[PASS] test_tui_buttons_and_jailed_file_mgr\n");
 }
 
+static void test_help_menu_choices_edit_and_commits() {
+    /* Help menu schema (include_about = 0 for Classic Mac, 1 for others) */
+    assert(oyk_gui_help_menu_count(0) == 1);
+    assert(oyk_gui_help_menu_item(0, 0)->action == OYK_ACT_TERM_HELP);
+    assert(oyk_gui_help_menu_count(1) == 3);
+    assert(oyk_gui_help_menu_item(0, 1)->action == OYK_ACT_TERM_HELP);
+    assert(oyk_gui_help_menu_item(1, 1)->is_separator == 1);
+    assert(oyk_gui_help_menu_item(2, 1)->action == OYK_ACT_ABOUT);
+
+    /* Settings tab counts including 1-bit Theme omission */
+    assert(oyk_gui_settings_tab_count_ex2(1, 1) == 8);
+    assert(oyk_gui_settings_tab_count_ex2(1, 0) == 7);
+    assert(oyk_gui_settings_tab_count_ex2(0, 1) == 7);
+
+    /* Choice lists */
+    assert(oyk_gui_choice_count(OYK_CHOICE_LEARNED_NODE) == 4);
+    assert(strcmp(oyk_gui_choice_label(OYK_CHOICE_LEARNED_NODE, 1), "inbound") == 0);
+    assert(oyk_gui_choice_count(OYK_CHOICE_LEARNED_IFACE) == 5);
+    assert(strcmp(oyk_gui_choice_label(OYK_CHOICE_LEARNED_IFACE, 0), "inherit") == 0);
+    assert(oyk_gui_choice_count(OYK_CHOICE_FLOW_CONTROL) == 3);
+    assert(strcmp(oyk_gui_choice_label(OYK_CHOICE_FLOW_CONTROL, 1), "XON/XOFF") == 0);
+
+    /* Single-line key editing */
+    char ebuf[12] = "AB";
+    assert(oyk_gui_edit_key(ebuf, sizeof(ebuf), 'C', 0) == 1 && strcmp(ebuf, "ABC") == 0);
+    assert(oyk_gui_edit_key(ebuf, sizeof(ebuf), 'a', 1) == 0); /* numeric_only rejects alpha */
+    assert(oyk_gui_edit_key(ebuf, sizeof(ebuf), '7', 1) == 1 && strcmp(ebuf, "ABC7") == 0);
+    assert(oyk_gui_edit_key(ebuf, sizeof(ebuf), '\b', 0) == 1 && strcmp(ebuf, "ABC") == 0);
+    assert(oyk_gui_edit_key(ebuf, sizeof(ebuf), 0x15, 0) == 1 && ebuf[0] == '\0');
+
+    /* Wizard commit & Peer commit */
+    OykConfig cfg;
+    oyk_config_init_default(&cfg);
+    int orig_ifs = cfg.iface_count;
+    OykGuiAddIfaceWizard wiz;
+    oyk_gui_wiz_init(&wiz, &cfg, OYK_DRV_ALL);
+    oyk_gui_wiz_select_driver(&wiz, &cfg, 0);
+    strcpy(wiz.draft.id, "axudp9");
+    wiz.draft.port = 10099U;
+    wiz.draft.learned_peer_policy = OYK_LEARN_BOTH;
+    char err[96];
+    assert(oyk_gui_wiz_commit(&wiz, &cfg, err, sizeof(err)) == 1);
+    assert(cfg.iface_count == orig_ifs + 1);
+    assert(strcmp(cfg.ifaces[cfg.iface_count - 1].id, "axudp9") == 0);
+    assert(cfg.ifaces[cfg.iface_count - 1].learned_peer_policy == OYK_LEARN_BOTH);
+
+    OykPeerConfig pr;
+    memset(&pr, 0, sizeof(pr));
+    strcpy(pr.id, "peernew");
+    strcpy(pr.callsign, "K1TST-2");
+    strcpy(pr.interface_id, "axudp9");
+    strcpy(pr.host, "10.0.0.2");
+    pr.port = 10093U;
+    pr.allow_inbound = 1;
+    pr.allow_outbound = 1;
+    int orig_prs = cfg.peer_count;
+    assert(oyk_gui_peer_commit(&cfg, -1, &pr, err, sizeof(err)) == 1);
+    assert(cfg.peer_count == orig_prs + 1);
+    assert(strcmp(cfg.peers[cfg.peer_count - 1].callsign, "K1TST-2") == 0);
+
+    /* TUI menu bar renders both Node and Help cleanly */
+    StubTuiBuf mb;
+    memset(&mb, 0, sizeof(mb));
+    for (int r = 0; r < 25; ++r) {
+        memset(mb.ch[r], ' ', 80);
+        mb.ch[r][80] = '\0';
+    }
+    OykTuiBackend bk;
+    memset(&bk, 0, sizeof(bk));
+    bk.ctx = &mb;
+    bk.put_box = stub_put_box;
+    bk.put_text = stub_put_text;
+    oyk_tui_draw_menu_bar_ex(&bk, 80, 0, 2, NULL);
+    assert(strncmp(&mb.ch[0][1], " Node ", 6) == 0 && mb.st[0][1] == OYK_TUI_STYLE_MENU_BAR);
+    assert(strncmp(&mb.ch[0][8], " Help ", 6) == 0 && mb.st[0][8] == OYK_TUI_STYLE_MENU_SEL);
+    oyk_tui_draw_help_menu(&bk, 0);
+    assert(strstr(mb.ch[2], "Terminal Hotkey Help") != NULL);
+    assert(strstr(mb.ch[4], "About OYK Node") != NULL);
+    printf("[PASS] test_help_menu_choices_edit_and_commits\n");
+}
+
 int main() {
     test_menus_titles_tabs_and_tables();
     test_banners_exit_prompt_and_validation();
     test_add_iface_wizard_and_theme_ctrl();
     test_native_os_theme_and_full_screen_preview();
     test_tui_buttons_and_jailed_file_mgr();
+    test_help_menu_choices_edit_and_commits();
     printf("All oyk_gui middleware tests passed!\n");
     return 0;
 }

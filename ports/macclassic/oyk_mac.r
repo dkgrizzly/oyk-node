@@ -23,7 +23,7 @@ resource 'MENU' (128) {
 resource 'MENU' (131) {
     131,
     textMenuProc,
-    0x7FFFFDFB,
+    allEnabled,
     enabled,
     "Node",
     {
@@ -58,7 +58,7 @@ resource 'MENU' (133) {
     enabled,
     "Help",
     {
-        "About...",           noIcon, noKey, noMark, plain;
+        "Terminal Hotkey Help...", noIcon, noKey, noMark, plain;
     };
 };
 

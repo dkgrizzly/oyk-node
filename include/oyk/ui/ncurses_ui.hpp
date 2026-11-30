@@ -29,14 +29,14 @@ private:
     struct TermState;
 
     void draw_screen(const node::NodeSnapshot& snap);
-    void draw_menu_bar(int cols, bool menu_open = false, bool in_terminal = false);
+    void draw_menu_bar(int cols, int menu_open = 0, bool in_terminal = false);
     void draw_header(const node::NodeSnapshot& snap, int y, int cols);
     void draw_interfaces_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);
     void draw_new_callsigns_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);
     void draw_sessions_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);
     void draw_log_pane(const node::NodeSnapshot& snap, int y, int x, int h, int w);
 
-    void open_node_menu(bool& should_exit);
+    void open_node_menu(bool& should_exit, int initial_menu = 0);
     void apply_theme_palette(const ThemeConfig& t);
     void apply_theme_colors();
     void modal_local_terminal();
@@ -50,6 +50,7 @@ private:
                                       uint64_t total_bytes);
     void modal_approve_incoming_files();
     void modal_rig_control();
+    int modal_term_help();
     void modal_about();
     void modal_settings(int initial_tab = 0);
     bool modal_add_interface_wizard(const std::vector<radio::RadioInterfaceConfig>& existing,

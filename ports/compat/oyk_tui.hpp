@@ -135,6 +135,7 @@ int  oyk_tui_hit_button_row_ex(int row, int start_col, int max_w,
 void oyk_tui_draw_menu_bar(const OykTuiBackend* b, int cols, int term_active, const char* right_hint);
 void oyk_tui_draw_menu_bar_ex(const OykTuiBackend* b, int cols, int term_active,
                               int menu_open, const char* right_hint);
+void oyk_tui_draw_help_menu(const OykTuiBackend* b, int sel_idx);
 void oyk_tui_draw_status_banner(const OykTuiBackend* b, int cols, const char* left_text,
                                 int incoming_allow, int compact_pill);
 void oyk_tui_draw_status_bar(const OykTuiBackend* b, int row, int cols, const char* text);

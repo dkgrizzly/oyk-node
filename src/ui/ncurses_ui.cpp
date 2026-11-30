@@ -372,12 +372,14 @@ void NcursesUI::run() {
                 getmaxyx(stdscr, r, c);
                 (void)r;
                 if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) {
-                    open_node_menu(should_exit);
+                    open_node_menu(should_exit, 0);
                 } else if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
-                    if (mev.y == 0 && mev.x <= 8) {
-                        open_node_menu(should_exit);
+                    if (mev.y == 0 && mev.x >= 1 && mev.x <= 6) {
+                        open_node_menu(should_exit, 0);
+                    } else if (mev.y == 0 && mev.x >= 8 && mev.x <= 13) {
+                        open_node_menu(should_exit, 1);
                     } else if (mev.y == 0 && c > 28 && mev.x >= c - 13) {
-                        open_node_menu(should_exit);
+                        open_node_menu(should_exit, 0);
                     } else if (mev.y == 0 && c > 28 && mev.x >= c - 36) {
                         modal_local_terminal();
                     } else if (mev.y == r - 1 && mev.x >= std::max(0, c - 19)) {
@@ -390,6 +392,20 @@ void NcursesUI::run() {
             continue;
         }
 
+        if (ch == 27) {
+            timeout(0);
+            int nx = getch();
+            timeout(200);
+            if (nx == 'n' || nx == 'N') {
+                open_node_menu(should_exit, 0);
+            } else if (nx == 'h' || nx == 'H') {
+                open_node_menu(should_exit, 1);
+            } else if (nx != ERR) {
+                ungetch(nx);
+            }
+            continue;
+        }
+
         switch (ch) {
             case '\t':
             case KEY_F(9):
@@ -397,7 +413,7 @@ void NcursesUI::run() {
                 break;
             case 14: /* Ctrl-N */
             case KEY_F(10):
-                open_node_menu(should_exit);
+                open_node_menu(should_exit, 0);
                 break;
             case KEY_F(1):
                 modal_about();
@@ -470,7 +486,7 @@ void NcursesUI::draw_screen(const node::NodeSnapshot& snap) {
     // Bottom status bar: status severity/message left, INCOMING: ALLOW/DENY right
     const std::string badge = has_colors_
         ? (snap.accept_incoming ? " INCOMING: ALLOW " : " INCOMING: DENY  ")
-        : (snap.accept_incoming ? " [INCOMING: ALLOW] " : " [INCOMING: DENY]  ");
+        : (snap.accept_incoming ? "| INCOMING: ALLOW " : "| INCOMING: DENY  ");
     const int bx = std::max(0, cols - static_cast<int>(badge.size()));
     const int st_lvl = snap.status_level;
     const std::string left_msg = (st_lvl > 0)
@@ -498,26 +514,41 @@ void NcursesUI::draw_screen(const node::NodeSnapshot& snap) {
     refresh();
 }
 
-void NcursesUI::draw_menu_bar(int cols, bool menu_open, bool in_terminal) {
+void NcursesUI::draw_menu_bar(int cols, int menu_open, bool in_terminal) {
     if (has_colors_) attron(COLOR_PAIR(CP_MENU));
     else attron(A_REVERSE);
 
     mvhline(0, 0, ' ', cols);
 
-    if (menu_open) {
+    if (menu_open == 1) {
         if (has_colors_) attron(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
         else attron(A_BOLD);
     }
     mvaddnstr(0, 1, " Node ", std::max(0, cols - 1));
-    if (menu_open) {
+    if (menu_open == 1) {
         if (has_colors_) attroff(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
         else attroff(A_BOLD);
     }
 
     if (has_colors_) attron(COLOR_PAIR(CP_MENU));
     else attron(A_REVERSE);
+
+    if (cols > 15) {
+        if (menu_open == 2) {
+            if (has_colors_) attron(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
+            else attron(A_BOLD);
+        }
+        mvaddnstr(0, 8, " Help ", std::max(0, cols - 8));
+        if (menu_open == 2) {
+            if (has_colors_) attroff(COLOR_PAIR(CP_MENU_SEL) | A_BOLD);
+            else attroff(A_BOLD);
+        }
+    }
+
+    if (has_colors_) attron(COLOR_PAIR(CP_MENU));
+    else attron(A_REVERSE);
     const std::string hint = in_terminal ? "F9:Console   F10:Menu " : "F9:Terminal  F10:Menu ";
-    if (cols > static_cast<int>(hint.size()) + 10) {
+    if (cols > static_cast<int>(hint.size()) + 16) {
         mvaddnstr(0, cols - static_cast<int>(hint.size()), hint.c_str(),
                   static_cast<int>(hint.size()));
     }
@@ -686,8 +717,8 @@ void NcursesUI::draw_log_pane(const node::NodeSnapshot& snap, int y, int x, int 
     }
 }
 
-void NcursesUI::open_node_menu(bool& should_exit) {
-    static const char* ITEMS[9] = {
+void NcursesUI::open_node_menu(bool& should_exit, int initial_menu) {
+    static const char* NODE_ITEMS[8] = {
         " [A] Allow Incoming Connections ",
         " [D] Deny Incoming Connections  ",
         " [L] Local Terminal...          ",
@@ -695,101 +726,158 @@ void NcursesUI::open_node_menu(bool& should_exit) {
         " [R] Radio Control...           ",
         " [S] Settings...                ",
         " [B] Kick / Ban Users...        ",
-        " [?] About OYK NODE...          ",
         " [X] Exit                       "
     };
-    // Row offsets inside menu window (with separators after Deny and About)
-    static const int ITEM_ROWS[9] = { 1, 2, 4, 5, 6, 7, 8, 9, 11 };
+    static const int NODE_ROWS[8] = { 1, 2, 4, 5, 6, 7, 8, 10 };
+    static const char* HELP_ITEMS[2] = {
+        " [H] Terminal Hotkey Help...    ",
+        " [?] About OYK Node...          "
+    };
+    static const int HELP_ROWS[2] = { 1, 3 };
 
+    int active_menu = (initial_menu == 1) ? 1 : 0;
+    int chosen = -1;
     int rows = 0, cols = 0;
     getmaxyx(stdscr, rows, cols);
-    const int w = std::min(36, cols - 2);
-    const int h = 13;
-    if (rows < h + 2 || w < 24) return;
+    if (rows < 14 || cols < 34) return;
 
-    draw_menu_bar(cols, true, false);
-    refresh();
+    while (chosen < 0) {
+        if (external_stop_flag_ && external_stop_flag_->load()) break;
+        getmaxyx(stdscr, rows, cols);
+        const int x = (active_menu == 0) ? 1 : 8;
+        const int h = (active_menu == 0) ? 12 : 5;
+        const int w = (active_menu == 0)
+            ? std::min(36, cols - 2)
+            : std::min(34, std::max(24, cols - 9));
+        const int count = (active_menu == 0) ? 8 : 2;
+        if (rows < h + 2 || w < 24) break;
 
-    WINDOW* win = newwin(h, w, 1, 1);
-    if (!win) return;
-    int chosen = -1;
-    {
-        NcursesShadow shadow(1, 1, h, w, has_colors_);
-        keypad(win, TRUE);
-        wtimeout(win, 200);
+        draw_screen(engine_.snapshot());
+        draw_menu_bar(cols, active_menu + 1, false);
+        refresh();
 
-        int sel = 0;
-        while (chosen < 0) {
-            if (external_stop_flag_ && external_stop_flag_->load()) break;
+        WINDOW* win = newwin(h, w, 1, x);
+        if (!win) break;
+        int switch_to = -1;
+        {
+            NcursesShadow shadow(1, x, h, w, has_colors_);
+            keypad(win, TRUE);
+            wtimeout(win, 200);
 
-            werase(win);
-            box(win, 0, 0);
-            mvwhline(win, 3, 1, ACS_HLINE, w - 2);
-            mvwhline(win, 10, 1, ACS_HLINE, w - 2);
+            int sel = 0;
+            while (chosen < 0 && switch_to < 0) {
+                if (external_stop_flag_ && external_stop_flag_->load()) break;
 
-            for (int i = 0; i < 9; ++i) {
-                if (i == sel) wattron(win, A_REVERSE | A_BOLD);
-                mvwaddnstr(win, ITEM_ROWS[i], 1, clip(ITEMS[i], w - 2).c_str(), w - 2);
-                if (i == sel) wattroff(win, A_REVERSE | A_BOLD);
-            }
-            shadow.noutrefresh();
-            wnoutrefresh(win);
-            doupdate();
+                werase(win);
+                box(win, 0, 0);
+                if (active_menu == 0) {
+                    mvwhline(win, 3, 1, ACS_HLINE, w - 2);
+                    mvwhline(win, 9, 1, ACS_HLINE, w - 2);
+                } else {
+                    mvwhline(win, 2, 1, ACS_HLINE, w - 2);
+                }
 
-            int ch = wgetch(win);
-            if (ch == ERR) continue;
-            if (ch == KEY_MOUSE) {
-                MEVENT mev{};
-                if (getmouse(&mev) == OK) {
-                    int wy = 0, wx = 0;
-                    getbegyx(win, wy, wx);
-                    int ly = mev.y - wy;
-                    int lx = mev.x - wx;
-                    if (mev.bstate & BUTTON4_PRESSED) {
-                        sel = (sel + 8) % 9;
-                    } else {
+                const char* const* items = (active_menu == 0) ? NODE_ITEMS : HELP_ITEMS;
+                const int* item_rows = (active_menu == 0) ? NODE_ROWS : HELP_ROWS;
+                for (int i = 0; i < count; ++i) {
+                    if (i == sel) wattron(win, A_REVERSE | A_BOLD);
+                    mvwaddnstr(win, item_rows[i], 1, clip(items[i], w - 2).c_str(), w - 2);
+                    if (i == sel) wattroff(win, A_REVERSE | A_BOLD);
+                }
+                shadow.noutrefresh();
+                wnoutrefresh(win);
+                doupdate();
+
+                int ch = wgetch(win);
+                if (ch == ERR) continue;
+                if (ch == KEY_MOUSE) {
+                    MEVENT mev{};
+                    if (getmouse(&mev) == OK) {
+                        int wy = 0, wx = 0;
+                        getbegyx(win, wy, wx);
+                        int ly = mev.y - wy;
+                        int lx = mev.x - wx;
+                        if (mev.bstate & BUTTON4_PRESSED) {
+                            sel = (sel + count - 1) % count;
+                        } else {
 #ifdef BUTTON5_PRESSED
-                        if (mev.bstate & BUTTON5_PRESSED) { sel = (sel + 1) % 9; continue; }
+                            if (mev.bstate & BUTTON5_PRESSED) { sel = (sel + 1) % count; continue; }
 #endif
-                        if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
-                        if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
-                            if (ly < 0 || ly >= h || lx < 0 || lx >= w) break;
-                            for (int i = 0; i < 9; ++i) {
-                                if (ly == ITEM_ROWS[i]) { chosen = i; break; }
+                            if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) {
+                                switch_to = -2;
+                                break;
+                            }
+                            if (mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) {
+                                if (mev.y == 0 && mev.x >= 1 && mev.x <= 6) {
+                                    switch_to = (active_menu == 0) ? -2 : 0;
+                                    break;
+                                }
+                                if (mev.y == 0 && mev.x >= 8 && mev.x <= 13) {
+                                    switch_to = (active_menu == 1) ? -2 : 1;
+                                    break;
+                                }
+                                if (ly < 0 || ly >= h || lx < 0 || lx >= w) {
+                                    switch_to = -2;
+                                    break;
+                                }
+                                for (int i = 0; i < count; ++i) {
+                                    if (ly == item_rows[i]) {
+                                        chosen = (active_menu == 0) ? i : (10 + i);
+                                        break;
+                                    }
+                                }
                             }
                         }
                     }
+                    continue;
                 }
-                continue;
-            }
-            if (ch == 27 || ch == KEY_F(10) || ch == 14) break;
-            if (ch == KEY_UP) {
-                sel = (sel + 8) % 9;
-            } else if (ch == KEY_DOWN) {
-                sel = (sel + 1) % 9;
-            } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
-                chosen = sel;
-            } else if (ch == 'a' || ch == 'A') {
-                chosen = 0;
-            } else if (ch == 'd' || ch == 'D') {
-                chosen = 1;
-            } else if (ch == 'l' || ch == 'L') {
-                chosen = 2;
-            } else if (ch == 'f' || ch == 'F') {
-                chosen = 3;
-            } else if (ch == 'r' || ch == 'R') {
-                chosen = 4;
-            } else if (ch == 's' || ch == 'S') {
-                chosen = 5;
-            } else if (ch == 'b' || ch == 'B') {
-                chosen = 6;
-            } else if (ch == '?') {
-                chosen = 7;
-            } else if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') {
-                chosen = 8;
+                if (ch == 27) {
+                    wtimeout(win, 0);
+                    int nx = wgetch(win);
+                    wtimeout(win, 200);
+                    if (nx == 'n' || nx == 'N') {
+                        switch_to = (active_menu == 0) ? -2 : 0;
+                    } else if (nx == 'h' || nx == 'H') {
+                        switch_to = (active_menu == 1) ? -2 : 1;
+                    } else {
+                        if (nx != ERR) ungetch(nx);
+                        switch_to = -2;
+                    }
+                    break;
+                }
+                if (ch == KEY_F(10) || ch == 14) {
+                    switch_to = -2;
+                    break;
+                }
+                if (ch == KEY_LEFT || ch == KEY_RIGHT) {
+                    switch_to = 1 - active_menu;
+                    break;
+                }
+                if (ch == KEY_UP) {
+                    sel = (sel + count - 1) % count;
+                } else if (ch == KEY_DOWN) {
+                    sel = (sel + 1) % count;
+                } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
+                    chosen = (active_menu == 0) ? sel : (10 + sel);
+                } else if (active_menu == 0) {
+                    if (ch == 'a' || ch == 'A') chosen = 0;
+                    else if (ch == 'd' || ch == 'D') chosen = 1;
+                    else if (ch == 'l' || ch == 'L') chosen = 2;
+                    else if (ch == 'f' || ch == 'F') chosen = 3;
+                    else if (ch == 'r' || ch == 'R') chosen = 4;
+                    else if (ch == 's' || ch == 'S') chosen = 5;
+                    else if (ch == 'b' || ch == 'B') chosen = 6;
+                    else if (ch == 'x' || ch == 'X' || ch == 'q' || ch == 'Q') chosen = 7;
+                } else {
+                    if (ch == 'h' || ch == 'H') chosen = 10;
+                    else if (ch == '?') chosen = 11;
+                }
             }
         }
         delwin(win);
+        if (switch_to == -2 || chosen >= 0) break;
+        if (switch_to >= 0) active_menu = switch_to;
+        else break;
     }
     draw_screen(engine_.snapshot());
 
@@ -818,12 +906,15 @@ void NcursesUI::open_node_menu(bool& should_exit) {
             modal_bans();
             break;
         case 7:
-            modal_about();
-            break;
-        case 8:
             if (modal_confirm_exit()) {
                 should_exit = true;
             }
+            break;
+        case 10:
+            modal_term_help();
+            break;
+        case 11:
+            modal_about();
             break;
         default:
             break;
@@ -1354,76 +1445,7 @@ void NcursesUI::modal_local_terminal() {
     };
 
     auto show_terminal_help = [&]() -> int {
-        int rows = 0, cols = 0;
-        getmaxyx(stdscr, rows, cols);
-        const int h = std::min(19, std::max(8, rows - 2));
-        const int w = std::min(68, std::max(40, cols - 4));
-        const int cy = std::max(1, (rows - h) / 2);
-        const int cx = std::max(1, (cols - w) / 2);
-        WINDOW* hw = newwin(h, w, cy, cx);
-        if (!hw) return OYK_TCMD_NONE;
-        NcursesShadow hshadow(cy, cx, h, w, has_colors_);
-        keypad(hw, TRUE);
-        wtimeout(hw, 200);
-        curs_set(0);
-
-        int picked = OYK_TCMD_NONE;
-        while (true) {
-            if (external_stop_flag_ && external_stop_flag_->load()) break;
-            werase(hw);
-            draw_modal_frame(hw, h, w, "Terminal Hotkey Help", has_colors_, CP_BORDER);
-            wattron(hw, A_BOLD);
-            mvwaddnstr(hw, 1, 2,
-                       clip("Command prefix: Ctrl-A (press Ctrl-A, then hotkey)", w - 4).c_str(),
-                       w - 4);
-            wattroff(hw, A_BOLD);
-            if (has_colors_) wattron(hw, COLOR_PAIR(CP_BORDER));
-            mvwhline(hw, 2, 1, ACS_HLINE, w - 2);
-            if (h > 6) mvwhline(hw, h - 3, 1, ACS_HLINE, w - 2);
-            if (has_colors_) wattroff(hw, COLOR_PAIR(CP_BORDER));
-
-            const int count = oyk_term_help_count();
-            for (int i = 0; i < count && (3 + i) < (h - 3); ++i) {
-                const OykTermHelpEntry* e = oyk_term_help_entry(i);
-                if (!e) continue;
-                char row_buf[96];
-                std::snprintf(row_buf, sizeof(row_buf), "%-9s %-38s %-14s",
-                              e->key_label, e->action, e->alt_key);
-                mvwaddnstr(hw, 3 + i, 2, clip(row_buf, w - 4).c_str(), w - 4);
-            }
-            if (h > 5) {
-                const char* help_hint = has_colors_
-                    ? "Press a hotkey to run it, or Esc / Enter / X to close"
-                    : "Press a hotkey to run it, or Esc / Enter / [X] to close";
-                mvwaddnstr(hw, h - 2, 2,
-                           clip(help_hint, w - 4).c_str(),
-                           w - 4);
-            }
-            hshadow.noutrefresh();
-            wnoutrefresh(hw);
-            doupdate();
-
-            int hc = wgetch(hw);
-            if (hc == ERR) continue;
-            if (hc == KEY_MOUSE) {
-                MEVENT mev{};
-                if (getmouse(&mev) == OK) {
-                    if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
-                    if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(hw, mev)) break;
-                }
-                continue;
-            }
-            if (hc == 27 || hc == '\n' || hc == '\r' || hc == KEY_ENTER || hc == ' ') break;
-            int cmd = oyk_term_decode_ctrl_a_cmd(hc);
-            if (cmd != OYK_TCMD_NONE && cmd != OYK_TCMD_HELP && cmd != OYK_TCMD_CANCEL) {
-                picked = cmd;
-                break;
-            }
-        }
-        hshadow.destroy();
-        delwin(hw);
-        curs_set(1);
-        return picked;
+        return modal_term_help();
     };
 
     auto execute_term_cmd = [&](int cmd) -> bool {
@@ -1584,7 +1606,7 @@ void NcursesUI::modal_local_terminal() {
             }
         }
 
-        draw_menu_bar(cols, false, true);
+        draw_menu_bar(cols, 0, true);
 
         int row = tlay.body_top;
         for (const auto& l : wrapped_rows) {
@@ -2841,6 +2863,79 @@ void NcursesUI::modal_rig_control() {
     }
 
     delwin(win);
+}
+
+int NcursesUI::modal_term_help() {
+    int rows = 0, cols = 0;
+    getmaxyx(stdscr, rows, cols);
+    const int h = std::min(19, std::max(8, rows - 2));
+    const int w = std::min(68, std::max(40, cols - 4));
+    const int cy = std::max(1, (rows - h) / 2);
+    const int cx = std::max(1, (cols - w) / 2);
+    WINDOW* hw = newwin(h, w, cy, cx);
+    if (!hw) return OYK_TCMD_NONE;
+    NcursesShadow hshadow(cy, cx, h, w, has_colors_);
+    keypad(hw, TRUE);
+    wtimeout(hw, 200);
+    curs_set(0);
+
+    int picked = OYK_TCMD_NONE;
+    while (true) {
+        if (external_stop_flag_ && external_stop_flag_->load()) break;
+        werase(hw);
+        draw_modal_frame(hw, h, w, "Terminal Hotkey Help", has_colors_, CP_BORDER);
+        wattron(hw, A_BOLD);
+        mvwaddnstr(hw, 1, 2,
+                   clip("Command prefix: Ctrl-A (press Ctrl-A, then hotkey)", w - 4).c_str(),
+                   w - 4);
+        wattroff(hw, A_BOLD);
+        if (has_colors_) wattron(hw, COLOR_PAIR(CP_BORDER));
+        mvwhline(hw, 2, 1, ACS_HLINE, w - 2);
+        if (h > 6) mvwhline(hw, h - 3, 1, ACS_HLINE, w - 2);
+        if (has_colors_) wattroff(hw, COLOR_PAIR(CP_BORDER));
+
+        const int count = oyk_term_help_count();
+        for (int i = 0; i < count && (3 + i) < (h - 3); ++i) {
+            const OykTermHelpEntry* e = oyk_term_help_entry(i);
+            if (!e) continue;
+            char row_buf[96];
+            std::snprintf(row_buf, sizeof(row_buf), "%-9s %-38s %-14s",
+                          e->key_label, e->action, e->alt_key);
+            mvwaddnstr(hw, 3 + i, 2, clip(row_buf, w - 4).c_str(), w - 4);
+        }
+        if (h > 5) {
+            const char* help_hint = has_colors_
+                ? "Press a hotkey to run it, or Esc / Enter / X to close"
+                : "Press a hotkey to run it, or Esc / Enter / [X] to close";
+            mvwaddnstr(hw, h - 2, 2,
+                       clip(help_hint, w - 4).c_str(),
+                       w - 4);
+        }
+        hshadow.noutrefresh();
+        wnoutrefresh(hw);
+        doupdate();
+
+        int hc = wgetch(hw);
+        if (hc == ERR) continue;
+        if (hc == KEY_MOUSE) {
+            MEVENT mev{};
+            if (getmouse(&mev) == OK) {
+                if (mev.bstate & (BUTTON3_CLICKED | BUTTON3_PRESSED)) break;
+                if ((mev.bstate & (BUTTON1_CLICKED | BUTTON1_PRESSED)) && hit_modal_close_btn(hw, mev)) break;
+            }
+            continue;
+        }
+        if (hc == 27 || hc == '\n' || hc == '\r' || hc == KEY_ENTER || hc == ' ') break;
+        int cmd = oyk_term_decode_ctrl_a_cmd(hc);
+        if (cmd != OYK_TCMD_NONE && cmd != OYK_TCMD_HELP && cmd != OYK_TCMD_CANCEL) {
+            picked = cmd;
+            break;
+        }
+    }
+    hshadow.destroy();
+    delwin(hw);
+    curs_set(1);
+    return picked;
 }
 
 void NcursesUI::modal_about() {

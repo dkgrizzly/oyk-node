@@ -32,6 +32,42 @@ struct AtHitZone {
     int action;
 };
 
+enum AtFieldId {
+    ATF_NONE = -1,
+    ATF_CALLSIGN = 0,
+    ATF_ALIAS,
+    ATF_TERM_SSID,
+    ATF_BBS_SSID,
+    ATF_BBS_MAIL_DIR,
+    ATF_BBS_FILES_DIR,
+    ATF_CHAT_SSID,
+    ATF_CHAT_TOPIC,
+    ATF_RIG_HOST,
+    ATF_RIG_PORT,
+    ATF_RIG_POLL,
+    ATF_PRN_DEV,
+    ATF_PRN_BAUD,
+    ATF_WIZ_ID,
+    ATF_WIZ_DESC,
+    ATF_WIZ_DEV,
+    ATF_WIZ_BAUD,
+    ATF_WIZ_HOST,
+    ATF_WIZ_PORT,
+    ATF_WIZ_MASK,
+    ATF_EDIT_HOST,
+    ATF_EDIT_PORT,
+    ATF_EDIT_MASK,
+    ATF_EDIT_DEV,
+    ATF_EDIT_BAUD,
+    ATF_PEER_ID,
+    ATF_PEER_CALL,
+    ATF_PEER_EP,
+    ATF_KB_CALL,
+    ATF_KB_REASON,
+    ATF_KB_DUR,
+    ATF_TERM_INPUT
+};
+
 struct OykAtariUiState {
     OykPortableNode*    node;
     OykAtariNetState*   net;
@@ -60,12 +96,38 @@ struct OykAtariUiState {
     int                 sel_ban;
     int                 running;
     int                 hit_count;
-    AtHitZone           hits[32];
+    AtHitZone           hits[64];
     OykConfig           draft_cfg;
+    OykIfaceConfig      draft_iface;
+    OykPeerConfig       draft_peer;
+    int                 peer_is_add;
     OykGuiAddIfaceWizard wiz;
     OykGuiThemeCtrl     theme_ctrl;
     OykThemeConfig      os_native_pal;
     OykThemeConfig      active_theme;
+    int                 focus_field;
+    int                 dd_open;
+    int                 dd_sel;
+    char                callsign_str[16];
+    char                alias_str[16];
+    char                term_ssid_str[8];
+    char                bbs_ssid_str[8];
+    char                chat_ssid_str[8];
+    char                rig_port_str[8];
+    char                rig_poll_str[8];
+    char                prn_baud_str[16];
+    char                wiz_port_str[8];
+    char                wiz_baud_str[16];
+    char                edit_port_str[8];
+    char                edit_baud_str[16];
+    char                peer_ep_str[80];
+    char                kb_call[16];
+    char                kb_reason[48];
+    char                kb_dur[16];
+    int                 kb_hard;
+    int                 kb_sel;
+    char                term_input[64];
+    char                err_msg[96];
     int                 console_draw_count;
     int                 modal_draw_count;
     oyk_u32             last_console_bg;
@@ -89,8 +151,9 @@ struct OykAtariUiState {
 };
 
 #ifdef __ATARI__
-static OBJECT s_at_menu_tree[28];
+static OBJECT s_at_menu_tree[32];
 static char   s_at_menu_node_lbl[12][32];
+static char   s_at_menu_help_lbl[4][32];
 static short  s_at_node_items = 0;
 
 static void at_init_obj(int idx, int next, int head, int tail,
@@ -163,8 +226,23 @@ static void at_install_menus(OykAtariUiState* ui) {
     at_init_obj(win_item, win_box, -1, -1, G_STRING, OF_NONE, OS_NORMAL, reinterpret_cast<long>("  Operator Console  "), 0, 0, 22 * cw, rh);
 
     /* Help dropdown */
-    at_init_obj(help_box,  7, help_item, help_item, G_BOX, OF_NONE, OS_NORMAL, 0x00FF1100L, 19 * cw, 0, 22 * cw, rh);
-    at_init_obj(help_item, help_box, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, reinterpret_cast<long>("  About...          "), 0, 0, 22 * cw, rh);
+    const int h_cnt = oyk_gui_help_menu_count(1);
+    const int help_w = 29 * cw;
+    at_init_obj(help_box, 7, help_item, help_item + h_cnt - 1, G_BOX, OF_NONE, OS_NORMAL,
+                0x00FF1100L, 19 * cw, 0, help_w, h_cnt * rh);
+    for (int h = 0; h < h_cnt && h < 4; ++h) {
+        const OykGuiMenuItem* hi = oyk_gui_help_menu_item(h, 1);
+        if (hi && !hi->is_separator) {
+            snprintf(s_at_menu_help_lbl[h], sizeof(s_at_menu_help_lbl[h]), "  %s", hi->label);
+        } else {
+            at_copy(s_at_menu_help_lbl[h], sizeof(s_at_menu_help_lbl[h]), "----------------------------");
+        }
+        int next_idx = (h + 1 < h_cnt) ? (help_item + h + 1) : help_box;
+        unsigned short flg = (h + 1 < h_cnt) ? OF_NONE : OF_LASTOB;
+        unsigned short st_f = (hi && hi->is_separator) ? OS_DISABLED : OS_NORMAL;
+        at_init_obj(help_item + h, next_idx, -1, -1, G_STRING, flg, st_f,
+                    reinterpret_cast<long>(s_at_menu_help_lbl[h]), 0, h * rh, help_w, rh);
+    }
 
     menu_bar(s_at_menu_tree, MENU_INSTALL);
     ui->menu_installed = 1;
@@ -395,7 +473,7 @@ static void at_reset_hits(OykAtariUiState* ui) {
 }
 
 static void at_add_hit(OykAtariUiState* ui, int x, int y, int w, int h, int action) {
-    if (!ui || ui->hit_count >= 32 || w <= 0 || h <= 0) return;
+    if (!ui || ui->hit_count >= 64 || w <= 0 || h <= 0) return;
     AtHitZone& z = ui->hits[ui->hit_count++];
     z.x = x;
     z.y = y;
@@ -468,8 +546,8 @@ static void at_draw_radio(const OykAtariUiState* ui, int x, int y, int selected,
     }
 }
 
-static void at_draw_field_row(const OykAtariUiState* ui, int x, int y, const char* label,
-                              const char* value, int label_w, int box_w) {
+static void at_draw_field_row_ex(OykAtariUiState* ui, int x, int y, const char* label,
+                                 const char* value, int label_w, int box_w, int field_id) {
     int ch = (ui && ui->char_h > 0) ? ui->char_h : 16;
     int fh = (ch <= 10) ? oyk_gui_control_height(ch, 3) : oyk_gui_control_height(ch, 1);
     int toff = oyk_gui_vertical_text_offset(fh, ch);
@@ -477,11 +555,47 @@ static void at_draw_field_row(const OykAtariUiState* ui, int x, int y, const cha
         at_draw_text(ui, x, y + toff, label, ui->pen_fg, label_w / 8);
     }
     int bx = x + label_w;
+    int focused = (ui && field_id != ATF_NONE && ui->focus_field == field_id);
     at_fill_rect(ui, bx, y, box_w, fh, ui->pen_bg);
     at_frame_rect(ui, bx, y, box_w, fh, ui->pen_fg);
-    if (value && value[0]) {
-        at_draw_text(ui, bx + 5, y + toff, value, ui->pen_fg, (box_w - 10) / 8);
+    if (focused) {
+        at_frame_rect(ui, bx + 1, y + 1, box_w - 2, fh - 2, ui->pen_accent);
     }
+    char disp[96];
+    at_copy(disp, sizeof(disp), value ? value : "");
+    if (focused && strlen(disp) + 1U < sizeof(disp)) {
+        strcat(disp, "_");
+    }
+    if (disp[0]) {
+        at_draw_text(ui, bx + 5, y + toff, disp, ui->pen_fg, (box_w - 10) / 8);
+    }
+    if (ui && field_id != ATF_NONE) {
+        at_add_hit(ui, bx, y, box_w, fh, 600 + field_id);
+    }
+}
+
+static void at_draw_field_row(const OykAtariUiState* ui, int x, int y, const char* label,
+                              const char* value, int label_w, int box_w) {
+    at_draw_field_row_ex(const_cast<OykAtariUiState*>(ui), x, y, label, value,
+                         label_w, box_w, ATF_NONE);
+}
+
+static void at_draw_dropdown_row(OykAtariUiState* ui, int x, int y, const char* label,
+                                 const char* value, int label_w, int box_w, int dd_id) {
+    int ch = (ui && ui->char_h > 0) ? ui->char_h : 16;
+    int fh = (ch <= 10) ? oyk_gui_control_height(ch, 3) : oyk_gui_control_height(ch, 1);
+    int toff = oyk_gui_vertical_text_offset(fh, ch);
+    if (label && label[0]) {
+        at_draw_text(ui, x, y + toff, label, ui->pen_fg, label_w / 8);
+    }
+    int bx = x + label_w;
+    at_fill_rect(ui, bx, y, box_w, fh, ui->pen_panel);
+    at_frame_rect(ui, bx, y, box_w, fh, ui->pen_fg);
+    if (value && value[0]) {
+        at_draw_text(ui, bx + 5, y + toff, value, ui->pen_fg, (box_w - 18) / 8);
+    }
+    at_draw_text(ui, bx + box_w - 12, y + toff, "v", ui->pen_fg, 1);
+    at_add_hit(ui, bx, y, box_w, fh, 700 + dd_id);
 }
 
 static void at_draw_box(const OykAtariUiState* ui, int x, int y, int w, int h, const char* title) {
@@ -502,13 +616,41 @@ static void at_draw_button(const OykAtariUiState* ui, int x, int y, int w, int h
     int ch = (ui && ui->char_h > 0) ? ui->char_h : 16;
     int eff_h = (ch <= 10 && h > 18) ? oyk_gui_control_height(ch, 3) : h;
     int y_off = (eff_h < h) ? ((h - eff_h) / 2) : 0;
+#ifdef __ATARI__
+    if (ui && ui->ap_id >= 0) {
+        OBJECT btn;
+        memset(&btn, 0, sizeof(btn));
+        btn.ob_next   = -1;
+        btn.ob_head   = -1;
+        btn.ob_tail   = -1;
+        btn.ob_type   = G_BUTTON;
+        btn.ob_flags  = static_cast<unsigned short>(OF_LASTOB | (is_primary ? OF_DEFAULT : 0));
+        btn.ob_state  = OS_NORMAL;
+        btn.ob_spec.free_string = const_cast<char*>(label ? label : "");
+        btn.ob_x      = static_cast<short>(x);
+        btn.ob_y      = static_cast<short>(y + y_off);
+        btn.ob_width  = static_cast<short>(w);
+        btn.ob_height = static_cast<short>(eff_h);
+        objc_draw(&btn, 0, 0,
+                  static_cast<short>(x - 4), static_cast<short>(y + y_off - 4),
+                  static_cast<short>(w + 8), static_cast<short>(eff_h + 8));
+        return;
+    }
+#endif
     int toff = oyk_gui_vertical_text_offset(eff_h, ch);
     int bg = is_primary ? ui->pen_accent : ui->pen_panel;
     int fg = is_primary ? ui->pen_accent_fg : ui->pen_fg;
     at_fill_rect(ui, x, y + y_off, w, eff_h, bg);
     at_frame_rect(ui, x, y + y_off, w, eff_h, ui->pen_fg);
     if (label && label[0]) {
-        at_draw_text(ui, x + 8, y + y_off + toff, label, fg, (w - 14) / 8);
+        int cw = (ui && ui->char_w > 0) ? ui->char_w : 8;
+        int max_c = (w - 8) / cw;
+        int len = static_cast<int>(strlen(label));
+        if (len > max_c) len = max_c;
+        if (len < 0) len = 0;
+        int tx = x + (w - len * cw) / 2;
+        if (tx < x + 4) tx = x + 4;
+        at_draw_text(ui, tx, y + y_off + toff, label, fg, max_c);
     }
 }
 
@@ -554,8 +696,6 @@ static void at_draw_console_body(OykAtariUiState* ui) {
     int hdr_h = (ch <= 10) ? oyk_gui_control_height(ch, 3) : oyk_gui_control_height(ch, 1);
     int ban_h = (ch <= 10) ? 18 : 22;
     int ban_off = oyk_gui_vertical_text_offset(ban_h, ch);
-    int pill_h = ban_h - 4;
-    int pill_off = oyk_gui_vertical_text_offset(pill_h, ch);
     int cx = (ui->ww > 0) ? ui->wx : 0;
     int cy = (ui->wh > 0) ? ui->wy : 0;
     int w  = (ui->ww > 0) ? ui->ww : ui->scr_w;
@@ -692,13 +832,19 @@ static void at_draw_console_body(OykAtariUiState* ui) {
     {
         const char* st_txt = oyk_gui_status_text(node->status_level());
         const char* pill = oyk_gui_format_incoming_pill(node->accept_incoming(), 0);
-        int pill_w = static_cast<int>(strlen(pill)) * 8 + 10;
+        int cw = (ui->char_w > 0) ? ui->char_w : 8;
+        int ref_w = static_cast<int>(strlen(" INCOMING: ALLOW ")) * cw + 6;
+        int pill_len = static_cast<int>(strlen(pill));
+        int pill_w = pill_len * cw + 16;
+        if (pill_w < ref_w) pill_w = ref_w;
+        int pill_x = bx + bw - pill_w;
+        int pill_tx = pill_x + (pill_w - pill_len * cw) / 2;
+        int pill_ty = bar_y + 1 + oyk_gui_vertical_text_offset(btn_h - 2, ch);
         at_draw_text(ui, bx + 4, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
-                     st_txt, ui->pen_fg, (bw - pill_w - 12) / 8);
-        at_fill_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_panel);
-        at_frame_rect(ui, bx + bw - pill_w, bar_y + 1, pill_w, btn_h - 2, ui->pen_fg);
-        at_draw_text(ui, bx + bw - pill_w + 5, bar_y + oyk_gui_vertical_text_offset(btn_h, ch),
-                     pill, ui->pen_fg, static_cast<int>(strlen(pill)));
+                     st_txt, ui->pen_fg, (bw - pill_w - 12) / cw);
+        at_fill_rect(ui, pill_x, bar_y + 1, pill_w, btn_h - 2, ui->pen_panel);
+        at_frame_rect(ui, pill_x, bar_y + 1, pill_w, btn_h - 2, ui->pen_fg);
+        at_draw_text(ui, pill_tx, pill_ty, pill, ui->pen_fg, pill_len);
     }
 }
 
@@ -765,51 +911,663 @@ static void at_sync_modal_window(OykAtariUiState* ui) {
 #endif
 }
 
-static void at_draw_menu_overlay(OykAtariUiState* ui) {
-    int ch = (ui->char_h > 0) ? ui->char_h : 16;
-    int mmx = (ui->ww > 0 ? ui->wx : 0) + 8;
-    int mmy = (ui->wh > 0 ? ui->wy : 19) + 2;
-    int mmw = 268;
-    int mstep = (ch <= 10) ? 14 : 18;
-    const int cnt = oyk_gui_node_menu_count_ex(1, 0);
-    int seps = 0, acts = 0;
-    for (int i = 0; i < cnt; ++i) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
-        if (!mi) continue;
-        if (mi->is_separator) ++seps;
-        else ++acts;
+#ifdef __ATARI__
+static void at_draw_native_menu_dropdown(OykAtariUiState* ui, int show) {
+    if (!ui || ui->ap_id < 0 || !ui->menu_installed) return;
+    if (show) {
+        menu_tnormal(s_at_menu_tree, 4, 0);
+        objc_draw(s_at_menu_tree, 10, MAX_DEPTH, 0, 0,
+                  static_cast<short>(ui->scr_w), static_cast<short>(ui->scr_h));
+    } else {
+        menu_tnormal(s_at_menu_tree, 4, 1);
+        form_dial(FMD_FINISH, 0, 0, 0, 0, 0, 0,
+                  static_cast<short>(ui->scr_w), static_cast<short>(ui->scr_h));
+        int bh = ((ui->char_h > 0) ? ui->char_h : 16) + 3;
+        objc_draw(s_at_menu_tree, 1, MAX_DEPTH, 0, 0,
+                  static_cast<short>(ui->scr_w), static_cast<short>(bh + 1));
     }
-    int mmh = seps * 8 + acts * mstep + 8;
-    int my_pos = mmy + 4;
-    at_fill_rect(ui, mmx + 4, mmy + 4, mmw, mmh, ui->pen_shadow);
-    at_fill_rect(ui, mmx, mmy, mmw, mmh, ui->pen_panel);
-    at_frame_rect(ui, mmx, mmy, mmw, mmh, ui->pen_fg);
-    for (int i = 0; i < cnt; ++i) {
-        const OykGuiMenuItem* mi = oyk_gui_node_menu_item_ex(i, 1, 0);
-        if (!mi) continue;
-        if (mi->is_separator) {
-            at_hline(ui, mmx + 3, mmx + mmw - 4, my_pos + 3, ui->pen_fg);
-            my_pos += 8;
+}
+#endif
+
+static void at_sync_draft_to_strs(OykAtariUiState* ui) {
+    if (!ui) return;
+    oyk_format_callsign(&ui->draft_cfg.callsign, ui->callsign_str, sizeof(ui->callsign_str));
+    oyk_format_callsign(&ui->draft_cfg.alias, ui->alias_str, sizeof(ui->alias_str));
+    sprintf(ui->term_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.terminal_ssid));
+    sprintf(ui->bbs_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.bbs_ssid));
+    sprintf(ui->chat_ssid_str, "%u", static_cast<unsigned int>(ui->draft_cfg.chat_ssid));
+    sprintf(ui->rig_port_str, "%u", static_cast<unsigned int>(ui->draft_cfg.rig_port));
+    sprintf(ui->rig_poll_str, "%d", ui->draft_cfg.rig_poll_sec);
+    sprintf(ui->prn_baud_str, "%lu", static_cast<unsigned long>(ui->draft_cfg.printer_baud));
+}
+
+static void at_sync_wiz_strs(OykAtariUiState* ui) {
+    if (!ui) return;
+    sprintf(ui->wiz_baud_str, "%lu",
+            static_cast<unsigned long>(ui->wiz.draft.baud ? ui->wiz.draft.baud : 9600UL));
+    sprintf(ui->wiz_port_str, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
+}
+
+static void at_sync_edit_iface_strs(OykAtariUiState* ui) {
+    if (!ui) return;
+    sprintf(ui->edit_port_str, "%u", static_cast<unsigned int>(ui->draft_iface.port));
+    sprintf(ui->edit_baud_str, "%lu", static_cast<unsigned long>(ui->draft_iface.baud));
+}
+
+static void at_sync_peer_strs(OykAtariUiState* ui) {
+    if (!ui) return;
+    if (ui->draft_peer.host[0]) {
+        sprintf(ui->peer_ep_str, "%s:%u", ui->draft_peer.host,
+                static_cast<unsigned int>(ui->draft_peer.port));
+    } else {
+        ui->peer_ep_str[0] = '\0';
+    }
+}
+
+static void at_open_screen(OykAtariUiState* ui, int scr, int tab) {
+    if (!ui || !ui->node) return;
+    ui->dd_open = 0;
+    ui->focus_field = ATF_NONE;
+    ui->err_msg[0] = '\0';
+    ui->active_screen = scr;
+    if (scr == OYK_SCR_SETTINGS || scr == OYK_SCR_PEERS || scr == OYK_SCR_THEME) {
+        ui->draft_cfg = ui->node->config();
+        at_sync_draft_to_strs(ui);
+        ui->settings_tab = (scr == OYK_SCR_PEERS) ? 4 : ((scr == OYK_SCR_THEME) ? 7 : tab);
+        if (ui->settings_tab == 0) ui->focus_field = ATF_CALLSIGN;
+        else if (ui->settings_tab == 1) ui->focus_field = ATF_BBS_SSID;
+        else if (ui->settings_tab == 2) ui->focus_field = ATF_CHAT_SSID;
+        else if (ui->settings_tab == 5) ui->focus_field = ATF_RIG_HOST;
+        else if (ui->settings_tab == 6) ui->focus_field = ATF_PRN_DEV;
+    } else if (scr == OYK_SCR_ADD_IFACE) {
+        ui->draft_cfg = ui->node->config();
+        oyk_gui_wiz_init(&ui->wiz, &ui->draft_cfg, OYK_DRV_ALL);
+        at_sync_wiz_strs(ui);
+    } else if (scr == OYK_SCR_EDIT_IFACE) {
+        ui->draft_cfg = ui->node->config();
+        if (ui->draft_cfg.iface_count > 0) {
+            int idx = (ui->sel_iface >= 0 && ui->sel_iface < ui->draft_cfg.iface_count) ? ui->sel_iface : 0;
+            ui->sel_iface = idx;
+            ui->draft_iface = ui->draft_cfg.ifaces[idx];
+            at_sync_edit_iface_strs(ui);
+            ui->focus_field = ATF_EDIT_HOST;
+        }
+    } else if (scr == OYK_SCR_EDIT_PEER) {
+        ui->draft_cfg = ui->node->config();
+        if (ui->peer_is_add) {
+            memset(&ui->draft_peer, 0, sizeof(ui->draft_peer));
+            if (ui->draft_cfg.iface_count > 0) {
+                at_copy(ui->draft_peer.interface_id, sizeof(ui->draft_peer.interface_id),
+                        ui->draft_cfg.ifaces[0].id);
+            }
+            ui->draft_peer.allow_inbound = 1;
+            ui->draft_peer.allow_outbound = 1;
+        } else if (ui->draft_cfg.peer_count > 0) {
+            int idx = (ui->sel_peer >= 0 && ui->sel_peer < ui->draft_cfg.peer_count) ? ui->sel_peer : 0;
+            ui->sel_peer = idx;
+            ui->draft_peer = ui->draft_cfg.peers[idx];
         } else {
-            int hl = (i == 0);
-            int fg_c = ui->pen_fg;
-            if (hl) {
-                int hbg = (ui->colors <= 2) ? ui->pen_fg : ui->pen_accent;
-                int hfg = (ui->colors <= 2) ? ui->pen_bg : ui->pen_accent_fg;
-                at_fill_rect(ui, mmx + 2, my_pos, mmw - 4, mstep, hbg);
-                fg_c = hfg;
-            }
-            at_draw_text(ui, mmx + 8, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
-                         mi->label, fg_c, 28);
-            if (mi->shortcut_key) {
-                char sc[8];
-                sprintf(sc, "^%c", mi->shortcut_key);
-                at_draw_text(ui, mmx + mmw - 24, my_pos + oyk_gui_vertical_text_offset(mstep, ch),
-                             sc, fg_c, 3);
-            }
-            my_pos += mstep;
+            memset(&ui->draft_peer, 0, sizeof(ui->draft_peer));
+        }
+        at_sync_peer_strs(ui);
+        ui->focus_field = ATF_PEER_ID;
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (scr == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        ui->kb_sel = (kbp.user_count > 0) ? 0 : -1;
+        if (kbp.user_count > 0) {
+            oyk_kb_base_callsign(kbp.users[0].callsign, ui->kb_call, sizeof(ui->kb_call));
+        } else {
+            ui->kb_call[0] = '\0';
+        }
+        at_copy(ui->kb_reason, sizeof(ui->kb_reason),
+                (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR");
+        at_copy(ui->kb_dur, sizeof(ui->kb_dur), "permanent");
+        ui->kb_hard = 0;
+        ui->focus_field = ATF_KB_CALL;
+    } else if (scr == OYK_SCR_TERMINAL) {
+        ui->focus_field = ATF_TERM_INPUT;
+    }
+}
+
+static void at_flush_draft_strs(OykAtariUiState* ui) {
+    if (!ui) return;
+    OykCallsign c;
+    if (oyk_parse_callsign(ui->callsign_str, &c)) ui->draft_cfg.callsign = c;
+    if (oyk_parse_callsign(ui->alias_str, &c)) ui->draft_cfg.alias = c;
+    unsigned long v = strtoul(ui->term_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.terminal_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->bbs_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.bbs_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->chat_ssid_str, NULL, 10);
+    if (v <= 15UL) ui->draft_cfg.chat_ssid = static_cast<oyk_u8>(v);
+    v = strtoul(ui->rig_port_str, NULL, 10);
+    if (v > 0UL && v <= 65535UL) ui->draft_cfg.rig_port = static_cast<oyk_u16>(v);
+    int p = atoi(ui->rig_poll_str);
+    if (p > 0) ui->draft_cfg.rig_poll_sec = p;
+    v = strtoul(ui->prn_baud_str, NULL, 10);
+    if (v > 0UL) ui->draft_cfg.printer_baud = static_cast<oyk_u32>(v);
+}
+
+static int at_field_ptr(OykAtariUiState* ui, int fid, char** out_buf, size_t* out_cap, int* out_num) {
+    if (!ui || fid < 0) return 0;
+    int num = 0;
+    char* b = NULL;
+    size_t cap = 0;
+    switch (fid) {
+    case ATF_CALLSIGN:      b = ui->callsign_str; cap = sizeof(ui->callsign_str); break;
+    case ATF_ALIAS:         b = ui->alias_str; cap = sizeof(ui->alias_str); break;
+    case ATF_TERM_SSID:     b = ui->term_ssid_str; cap = sizeof(ui->term_ssid_str); num = 1; break;
+    case ATF_BBS_SSID:      b = ui->bbs_ssid_str; cap = sizeof(ui->bbs_ssid_str); num = 1; break;
+    case ATF_BBS_MAIL_DIR:  b = ui->draft_cfg.bbs_mail_path; cap = sizeof(ui->draft_cfg.bbs_mail_path); break;
+    case ATF_BBS_FILES_DIR: b = ui->draft_cfg.bbs_files_path; cap = sizeof(ui->draft_cfg.bbs_files_path); break;
+    case ATF_CHAT_SSID:     b = ui->chat_ssid_str; cap = sizeof(ui->chat_ssid_str); num = 1; break;
+    case ATF_CHAT_TOPIC:    b = ui->draft_cfg.chat_topic; cap = sizeof(ui->draft_cfg.chat_topic); break;
+    case ATF_RIG_HOST:      b = ui->draft_cfg.rig_host; cap = sizeof(ui->draft_cfg.rig_host); break;
+    case ATF_RIG_PORT:      b = ui->rig_port_str; cap = sizeof(ui->rig_port_str); num = 1; break;
+    case ATF_RIG_POLL:      b = ui->rig_poll_str; cap = sizeof(ui->rig_poll_str); num = 1; break;
+    case ATF_PRN_DEV:       b = ui->draft_cfg.printer_device; cap = sizeof(ui->draft_cfg.printer_device); break;
+    case ATF_PRN_BAUD:      b = ui->prn_baud_str; cap = sizeof(ui->prn_baud_str); num = 1; break;
+    case ATF_WIZ_ID:        b = ui->wiz.draft.id; cap = sizeof(ui->wiz.draft.id); break;
+    case ATF_WIZ_DESC:      b = ui->wiz.draft.description; cap = sizeof(ui->wiz.draft.description); break;
+    case ATF_WIZ_DEV:       b = ui->wiz.draft.device; cap = sizeof(ui->wiz.draft.device); break;
+    case ATF_WIZ_BAUD:      b = ui->wiz_baud_str; cap = sizeof(ui->wiz_baud_str); num = 1; break;
+    case ATF_WIZ_HOST:      b = ui->wiz.draft.host; cap = sizeof(ui->wiz.draft.host); break;
+    case ATF_WIZ_PORT:      b = ui->wiz_port_str; cap = sizeof(ui->wiz_port_str); num = 1; break;
+    case ATF_WIZ_MASK:      b = ui->wiz.draft.netmask; cap = sizeof(ui->wiz.draft.netmask); break;
+    case ATF_EDIT_HOST:     b = ui->draft_iface.host; cap = sizeof(ui->draft_iface.host); break;
+    case ATF_EDIT_PORT:     b = ui->edit_port_str; cap = sizeof(ui->edit_port_str); num = 1; break;
+    case ATF_EDIT_MASK:     b = ui->draft_iface.netmask; cap = sizeof(ui->draft_iface.netmask); break;
+    case ATF_EDIT_DEV:      b = ui->draft_iface.device; cap = sizeof(ui->draft_iface.device); break;
+    case ATF_EDIT_BAUD:     b = ui->edit_baud_str; cap = sizeof(ui->edit_baud_str); num = 1; break;
+    case ATF_PEER_ID:       b = ui->draft_peer.id; cap = sizeof(ui->draft_peer.id); break;
+    case ATF_PEER_CALL:     b = ui->draft_peer.callsign; cap = sizeof(ui->draft_peer.callsign); break;
+    case ATF_PEER_EP:       b = ui->peer_ep_str; cap = sizeof(ui->peer_ep_str); break;
+    case ATF_KB_CALL:       b = ui->kb_call; cap = sizeof(ui->kb_call); break;
+    case ATF_KB_REASON:     b = ui->kb_reason; cap = sizeof(ui->kb_reason); break;
+    case ATF_KB_DUR:        b = ui->kb_dur; cap = sizeof(ui->kb_dur); break;
+    case ATF_TERM_INPUT:    b = ui->term_input; cap = sizeof(ui->term_input); break;
+    default: return 0;
+    }
+    if (out_buf) *out_buf = b;
+    if (out_cap) *out_cap = cap;
+    if (out_num) *out_num = num;
+    return 1;
+}
+
+static int at_dd_count(const OykAtariUiState* ui, int dd_id) {
+    if (dd_id == 7) {
+        return (ui && ui->draft_cfg.iface_count > 0) ? ui->draft_cfg.iface_count : 1;
+    }
+    int kind = OYK_CHOICE_LEARNED_NODE;
+    if (dd_id == 1) kind = OYK_CHOICE_RIG_PROTOCOL;
+    else if (dd_id == 2) kind = OYK_CHOICE_PRINTER_PROTOCOL;
+    else if (dd_id == 3 || dd_id == 5) kind = OYK_CHOICE_FLOW_CONTROL;
+    else if (dd_id == 4 || dd_id == 6) kind = OYK_CHOICE_LEARNED_IFACE;
+    return oyk_gui_choice_count(kind);
+}
+
+static const char* at_dd_label(const OykAtariUiState* ui, int dd_id, int idx) {
+    if (dd_id == 7) {
+        if (ui && idx >= 0 && idx < ui->draft_cfg.iface_count) {
+            return ui->draft_cfg.ifaces[idx].id;
+        }
+        return "axudp0";
+    }
+    int kind = OYK_CHOICE_LEARNED_NODE;
+    if (dd_id == 1) kind = OYK_CHOICE_RIG_PROTOCOL;
+    else if (dd_id == 2) kind = OYK_CHOICE_PRINTER_PROTOCOL;
+    else if (dd_id == 3 || dd_id == 5) kind = OYK_CHOICE_FLOW_CONTROL;
+    else if (dd_id == 4 || dd_id == 6) kind = OYK_CHOICE_LEARNED_IFACE;
+    return oyk_gui_choice_label(kind, idx);
+}
+
+static int at_dd_current_idx(const OykAtariUiState* ui, int dd_id) {
+    if (!ui) return 0;
+    if (dd_id == 0) {
+        return (ui->draft_cfg.learned_peer_policy >= OYK_LEARN_NONE &&
+                ui->draft_cfg.learned_peer_policy <= OYK_LEARN_BOTH)
+                   ? static_cast<int>(ui->draft_cfg.learned_peer_policy - OYK_LEARN_NONE)
+                   : 0;
+    }
+    if (dd_id == 1) {
+        for (int i = 0; i < oyk_gui_choice_count(OYK_CHOICE_RIG_PROTOCOL); ++i) {
+            if (strcmp(ui->draft_cfg.rig_protocol, oyk_gui_choice_label(OYK_CHOICE_RIG_PROTOCOL, i)) == 0) return i;
+        }
+        return 0;
+    }
+    if (dd_id == 2) {
+        for (int i = 0; i < oyk_gui_choice_count(OYK_CHOICE_PRINTER_PROTOCOL); ++i) {
+            if (strcmp(ui->draft_cfg.printer_protocol, oyk_gui_choice_label(OYK_CHOICE_PRINTER_PROTOCOL, i)) == 0) return i;
+        }
+        return 0;
+    }
+    if (dd_id == 3) return static_cast<int>(ui->wiz.draft.flow_control);
+    if (dd_id == 4) return static_cast<int>(ui->wiz.draft.learned_peer_policy);
+    if (dd_id == 5) return static_cast<int>(ui->draft_iface.flow_control);
+    if (dd_id == 6) return static_cast<int>(ui->draft_iface.learned_peer_policy);
+    if (dd_id == 7) {
+        for (int i = 0; i < ui->draft_cfg.iface_count; ++i) {
+            if (strcmp(ui->draft_peer.interface_id, ui->draft_cfg.ifaces[i].id) == 0) return i;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static void at_dd_apply(OykAtariUiState* ui, int dd_id, int idx) {
+    if (!ui) return;
+    if (dd_id == 0) {
+        if (idx >= 0 && idx < 4) {
+            ui->draft_cfg.learned_peer_policy = static_cast<oyk_u8>(OYK_LEARN_NONE + idx);
+        }
+    } else if (dd_id == 1) {
+        at_copy(ui->draft_cfg.rig_protocol, sizeof(ui->draft_cfg.rig_protocol),
+                oyk_gui_choice_label(OYK_CHOICE_RIG_PROTOCOL, idx));
+    } else if (dd_id == 2) {
+        at_copy(ui->draft_cfg.printer_protocol, sizeof(ui->draft_cfg.printer_protocol),
+                oyk_gui_choice_label(OYK_CHOICE_PRINTER_PROTOCOL, idx));
+    } else if (dd_id == 3) {
+        ui->wiz.draft.flow_control = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 4) {
+        ui->wiz.draft.learned_peer_policy = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 5) {
+        ui->draft_iface.flow_control = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 6) {
+        ui->draft_iface.learned_peer_policy = static_cast<oyk_u8>(idx);
+    } else if (dd_id == 7) {
+        if (idx >= 0 && idx < ui->draft_cfg.iface_count) {
+            at_copy(ui->draft_peer.interface_id, sizeof(ui->draft_peer.interface_id),
+                    ui->draft_cfg.ifaces[idx].id);
         }
     }
+}
+
+static void at_apply_cfg_to_node(OykAtariUiState* ui, int close_to_main) {
+    if (!ui || !ui->node) return;
+    OykConfigApplyResult* res = new OykConfigApplyResult();
+    if (!res) return;
+    memset(res, 0, sizeof(*res));
+    if (ui->theme_ctrl.active_name[0]) {
+        at_copy(ui->draft_cfg.theme_name, sizeof(ui->draft_cfg.theme_name),
+                ui->theme_ctrl.active_name);
+    }
+    ui->node->apply_config(&ui->draft_cfg, ui->draft_cfg.source_path[0] ? 1 : 0, res);
+    if (!res->applied) {
+        at_copy(ui->err_msg, sizeof(ui->err_msg),
+                res->error[0] ? res->error : "Configuration update failed.");
+    } else {
+        ui->err_msg[0] = '\0';
+        if (close_to_main) {
+            ui->active_screen = OYK_SCR_MAIN;
+        }
+    }
+    delete res;
+}
+
+static void at_tab_next_field(OykAtariUiState* ui) {
+    if (!ui) return;
+    static const int kTab0[] = { ATF_CALLSIGN, ATF_ALIAS, ATF_TERM_SSID };
+    static const int kTab1[] = { ATF_BBS_SSID, ATF_BBS_MAIL_DIR, ATF_BBS_FILES_DIR };
+    static const int kTab2[] = { ATF_CHAT_SSID, ATF_CHAT_TOPIC };
+    static const int kTab5[] = { ATF_RIG_HOST, ATF_RIG_PORT, ATF_RIG_POLL };
+    static const int kTab6[] = { ATF_PRN_DEV, ATF_PRN_BAUD };
+    static const int kWiz1[] = { ATF_WIZ_ID, ATF_WIZ_DESC };
+    static const int kWiz2Ser[] = { ATF_WIZ_DEV, ATF_WIZ_BAUD };
+    static const int kWiz2Net[] = { ATF_WIZ_HOST, ATF_WIZ_PORT, ATF_WIZ_MASK };
+    static const int kEditIface[] = { ATF_EDIT_HOST, ATF_EDIT_PORT, ATF_EDIT_MASK, ATF_EDIT_DEV, ATF_EDIT_BAUD };
+    static const int kPeer[] = { ATF_PEER_ID, ATF_PEER_CALL, ATF_PEER_EP };
+    static const int kKb[] = { ATF_KB_CALL, ATF_KB_REASON, ATF_KB_DUR };
+
+    const int* list = NULL;
+    int n = 0;
+    int scr = ui->active_screen;
+    if (scr == OYK_SCR_SETTINGS) {
+        if (ui->settings_tab == 0) { list = kTab0; n = 3; }
+        else if (ui->settings_tab == 1) { list = kTab1; n = 3; }
+        else if (ui->settings_tab == 2) { list = kTab2; n = 2; }
+        else if (ui->settings_tab == 5) { list = kTab5; n = 3; }
+        else if (ui->settings_tab == 6) { list = kTab6; n = 2; }
+    } else if (scr == OYK_SCR_ADD_IFACE) {
+        if (ui->wiz.step == 1) { list = kWiz1; n = 2; }
+        else if (ui->wiz.step == 2) {
+            if (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0) {
+                list = kWiz2Ser; n = 2;
+            } else {
+                list = kWiz2Net; n = 3;
+            }
+        }
+    } else if (scr == OYK_SCR_EDIT_IFACE) {
+        list = kEditIface; n = (strcmp(ui->draft_iface.type, "kiss-serial") == 0) ? 5 : 3;
+    } else if (scr == OYK_SCR_EDIT_PEER) {
+        list = kPeer; n = 3;
+    } else if (scr == OYK_SCR_KICK || scr == OYK_SCR_BAN) {
+        list = kKb; n = (scr == OYK_SCR_BAN) ? 3 : 2;
+    }
+    if (!list || n <= 0) return;
+    for (int i = 0; i < n; ++i) {
+        if (list[i] == ui->focus_field) {
+            ui->focus_field = list[(i + 1) % n];
+            return;
+        }
+    }
+    ui->focus_field = list[0];
+}
+
+static void at_sync_wiz_step_fields(OykAtariUiState* ui) {
+    if (!ui) return;
+    if (ui->wiz.step == 2) {
+        unsigned long bv = strtoul(ui->wiz_baud_str, NULL, 10);
+        if (bv > 0UL) ui->wiz.draft.baud = static_cast<oyk_u32>(bv);
+        unsigned long pv = strtoul(ui->wiz_port_str, NULL, 10);
+        if (pv > 0UL && pv <= 65535UL) ui->wiz.draft.port = static_cast<oyk_u16>(pv);
+    }
+}
+
+static int at_handle_action(OykAtariUiState* ui, int act) {
+    if (!ui || !ui->node) return 0;
+    if (ui->dd_open && act >= 750 && act < 780) {
+        int idx = act - 750;
+        at_dd_apply(ui, ui->dd_open - 1, idx);
+        ui->dd_open = 0;
+        return 1;
+    }
+    if (ui->dd_open && act != 700 + (ui->dd_open - 1)) {
+        ui->dd_open = 0;
+        if (act < 100) return 1;
+    }
+
+    if (act >= 600 && act < 650) {
+        ui->focus_field = act - 600;
+        return 1;
+    }
+    if (act >= 700 && act < 720) {
+        int id = act - 700;
+        ui->dd_open = (ui->dd_open == id + 1) ? 0 : (id + 1);
+        ui->dd_sel = at_dd_current_idx(ui, id);
+        return 1;
+    }
+    if (act >= 800 && act < 820) { ui->sel_iface = act - 800; return 1; }
+    if (act >= 820 && act < 840) { ui->sel_peer = act - 820; return 1; }
+    if (act >= 840 && act < 860) { ui->sel_ban = act - 840; return 1; }
+    if (act >= 860 && act < 880) {
+        int u = act - 860;
+        OykKickBanPicker kbp;
+        oyk_kb_init(&kbp, (ui->active_screen == OYK_SCR_BAN) ? OYK_KB_MODE_BAN : OYK_KB_MODE_KICK, 4);
+        oyk_kb_populate_from_portable(&kbp, ui->node);
+        if (u >= 0 && u < kbp.user_count) {
+            ui->kb_sel = u;
+            oyk_kb_base_callsign(kbp.users[u].callsign, ui->kb_call, sizeof(ui->kb_call));
+        }
+        return 1;
+    }
+
+    if (act == 999) {
+        oyk_gui_theme_revert(&ui->theme_ctrl);
+        ui->draft_cfg = ui->node->config();
+        ui->dd_open = 0;
+        ui->err_msg[0] = '\0';
+        ui->active_screen = OYK_SCR_MAIN;
+        return 1;
+    }
+    if (act >= 100 && act < 108) {
+        at_flush_draft_strs(ui);
+        ui->dd_open = 0;
+        ui->active_screen = OYK_SCR_SETTINGS;
+        ui->settings_tab = act - 100;
+        ui->focus_field = (ui->settings_tab == 0) ? ATF_CALLSIGN
+                        : ((ui->settings_tab == 1) ? ATF_BBS_SSID
+                        : ((ui->settings_tab == 2) ? ATF_CHAT_SSID
+                        : ((ui->settings_tab == 5) ? ATF_RIG_HOST
+                        : ((ui->settings_tab == 6) ? ATF_PRN_DEV : ATF_NONE))));
+        return 1;
+    }
+    if (act >= 200 && act < 205) {
+        oyk_gui_wiz_select_driver(&ui->wiz, &ui->draft_cfg, act - 200);
+        at_sync_wiz_strs(ui);
+        return 1;
+    }
+    if (act == 210) {
+        at_sync_wiz_step_fields(ui);
+        oyk_gui_wiz_back(&ui->wiz);
+        at_sync_wiz_strs(ui);
+        ui->focus_field = (ui->wiz.step == 1) ? ATF_WIZ_ID : ATF_NONE;
+        return 1;
+    }
+    if (act == 211) {
+        at_sync_wiz_step_fields(ui);
+        if (ui->wiz.step >= 3) {
+            if (oyk_gui_wiz_commit(&ui->wiz, &ui->draft_cfg, ui->err_msg, sizeof(ui->err_msg))) {
+                at_apply_cfg_to_node(ui, 0);
+                if (!ui->err_msg[0]) {
+                    ui->sel_iface = (ui->draft_cfg.iface_count > 0) ? (ui->draft_cfg.iface_count - 1) : 0;
+                    ui->active_screen = OYK_SCR_SETTINGS;
+                    ui->settings_tab = 3;
+                }
+            }
+        } else {
+            if (oyk_gui_wiz_advance(&ui->wiz, &ui->draft_cfg)) {
+                ui->err_msg[0] = '\0';
+                at_sync_wiz_strs(ui);
+                if (ui->wiz.step == 1) ui->focus_field = ATF_WIZ_ID;
+                else if (ui->wiz.step == 2) {
+                    ui->focus_field = (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0)
+                                        ? ATF_WIZ_DEV : ATF_WIZ_HOST;
+                } else ui->focus_field = ATF_NONE;
+            } else {
+                at_copy(ui->err_msg, sizeof(ui->err_msg), ui->wiz.error);
+            }
+        }
+        return 1;
+    }
+
+    switch (act) {
+    case 302: ui->draft_cfg.accept_incoming = !ui->draft_cfg.accept_incoming; return 1;
+    case 303: ui->draft_cfg.bbs_enabled = !ui->draft_cfg.bbs_enabled; return 1;
+    case 304: ui->draft_cfg.bbs_files_enabled = !ui->draft_cfg.bbs_files_enabled; return 1;
+    case 305: ui->draft_cfg.chat_enabled = !ui->draft_cfg.chat_enabled; return 1;
+    case 306: ui->draft_cfg.rig_enabled = !ui->draft_cfg.rig_enabled; return 1;
+    case 307: ui->draft_cfg.printer_enabled = !ui->draft_cfg.printer_enabled; return 1;
+    case 308: ui->draft_cfg.printer_condensed = !ui->draft_cfg.printer_condensed; return 1;
+    case 310: ui->wiz.draft.block_inbound = !ui->wiz.draft.block_inbound; return 1;
+    case 311: ui->wiz.draft.block_outbound = !ui->wiz.draft.block_outbound; return 1;
+    case 312: ui->wiz.draft.allow_same_interface = !ui->wiz.draft.allow_same_interface; return 1;
+    case 313: ui->draft_iface.block_inbound = !ui->draft_iface.block_inbound; return 1;
+    case 314: ui->draft_iface.block_outbound = !ui->draft_iface.block_outbound; return 1;
+    case 315: ui->draft_iface.allow_same_interface = !ui->draft_iface.allow_same_interface; return 1;
+    case 316: ui->draft_peer.allow_inbound = !ui->draft_peer.allow_inbound; return 1;
+    case 317: ui->draft_peer.allow_outbound = !ui->draft_peer.allow_outbound; return 1;
+    case 318: ui->draft_peer.auto_learned = !ui->draft_peer.auto_learned; return 1;
+    case 319: ui->kb_hard = !ui->kb_hard; return 1;
+    case 330:
+        at_flush_draft_strs(ui);
+        at_apply_cfg_to_node(ui, 1);
+        return 1;
+    case 331: {
+        unsigned long pv = strtoul(ui->edit_port_str, NULL, 10);
+        if (pv > 0UL && pv <= 65535UL) ui->draft_iface.port = static_cast<oyk_u16>(pv);
+        unsigned long bv = strtoul(ui->edit_baud_str, NULL, 10);
+        if (bv > 0UL) ui->draft_iface.baud = static_cast<oyk_u32>(bv);
+        if (ui->sel_iface >= 0 && ui->sel_iface < ui->draft_cfg.iface_count) {
+            ui->draft_cfg.ifaces[ui->sel_iface] = ui->draft_iface;
+            at_apply_cfg_to_node(ui, 0);
+            if (!ui->err_msg[0]) {
+                ui->active_screen = OYK_SCR_SETTINGS;
+                ui->settings_tab = 3;
+            }
+        }
+        return 1;
+    }
+    case 332: {
+        const char* colon = strrchr(ui->peer_ep_str, ':');
+        if (colon) {
+            size_t hlen = static_cast<size_t>(colon - ui->peer_ep_str);
+            if (hlen >= sizeof(ui->draft_peer.host)) hlen = sizeof(ui->draft_peer.host) - 1U;
+            memcpy(ui->draft_peer.host, ui->peer_ep_str, hlen);
+            ui->draft_peer.host[hlen] = '\0';
+            ui->draft_peer.port = static_cast<oyk_u16>(strtoul(colon + 1, NULL, 10));
+        } else {
+            at_copy(ui->draft_peer.host, sizeof(ui->draft_peer.host), ui->peer_ep_str);
+        }
+        if (oyk_gui_peer_commit(&ui->draft_cfg, ui->peer_is_add ? -1 : ui->sel_peer,
+                                &ui->draft_peer, ui->err_msg, sizeof(ui->err_msg))) {
+            at_apply_cfg_to_node(ui, 0);
+            if (!ui->err_msg[0]) {
+                if (ui->peer_is_add && ui->draft_cfg.peer_count > 0) {
+                    ui->sel_peer = ui->draft_cfg.peer_count - 1;
+                }
+                ui->active_screen = OYK_SCR_PEERS;
+                ui->settings_tab = 4;
+            }
+        }
+        return 1;
+    }
+    case 333:
+        ui->peer_is_add = 1;
+        at_open_screen(ui, OYK_SCR_EDIT_PEER, 4);
+        return 1;
+    case 334:
+        if (ui->sel_peer >= 0 && ui->sel_peer < ui->draft_cfg.peer_count) {
+            for (int k = ui->sel_peer; k + 1 < ui->draft_cfg.peer_count; ++k) {
+                ui->draft_cfg.peers[k] = ui->draft_cfg.peers[k + 1];
+            }
+            --ui->draft_cfg.peer_count;
+            if (ui->sel_peer >= ui->draft_cfg.peer_count && ui->sel_peer > 0) --ui->sel_peer;
+            at_apply_cfg_to_node(ui, 0);
+        }
+        return 1;
+    case 335:
+        ui->peer_is_add = 0;
+        at_open_screen(ui, OYK_SCR_EDIT_PEER, 4);
+        return 1;
+    case 336:
+        at_open_screen(ui, OYK_SCR_EDIT_IFACE, 3);
+        return 1;
+    case 337:
+        at_open_screen(ui, OYK_SCR_ADD_IFACE, 3);
+        return 1;
+    case 338:
+        if (ui->sel_ban >= 0 && ui->sel_ban < ui->node->ban_count()) {
+            const OykBanEntry& be = ui->node->ban_entry(ui->sel_ban);
+            char msg[64];
+            ui->node->unban_callsign(be.key, msg, sizeof(msg));
+            if (ui->sel_ban >= ui->node->ban_count() && ui->sel_ban > 0) --ui->sel_ban;
+        }
+        return 1;
+    case 339: {
+        char msg[64];
+        if (ui->active_screen == OYK_SCR_BAN) {
+            ui->node->ban_callsign(ui->kb_call,
+                                   ui->kb_hard ? (0x07UL | OYK_BAN_HARD_BAN) : 0x07UL,
+                                   ui->kb_reason, ui->kb_dur, msg, sizeof(msg));
+        } else {
+            ui->node->kick_callsign(ui->kb_call, ui->kb_reason, msg, sizeof(msg));
+        }
+        ui->active_screen = OYK_SCR_BANS;
+        return 1;
+    }
+    case 340: {
+        char perr[64];
+        ui->node->persist_auto_learned_peers(perr, sizeof(perr));
+        ui->running = 0;
+        return 1;
+    }
+    case 341:
+        ui->node->discard_auto_learned_peers();
+        ui->running = 0;
+        return 1;
+    case 342:
+        ui->term_input[0] = '\0';
+        return 1;
+    case 401: oyk_gui_theme_cycle(&ui->theme_ctrl, -1); return 1;
+    case 402: oyk_gui_theme_cycle(&ui->theme_ctrl, 1); return 1;
+    default: break;
+    }
+    if (act >= 0 && act < 100) {
+        at_open_screen(ui, act, (act == OYK_SCR_PEERS) ? 4 : ui->settings_tab);
+        return 1;
+    }
+    return 0;
+}
+
+static void at_handle_menu_action(OykAtariUiState* ui, int act_id) {
+    if (!ui || !ui->node) return;
+    if (act_id == OYK_ACT_ALLOW_INCOMING) {
+        ui->node->set_accept_incoming(1);
+    } else if (act_id == OYK_ACT_DENY_INCOMING) {
+        ui->node->set_accept_incoming(0);
+    } else if (act_id == OYK_ACT_LOCAL_TERM) {
+        at_open_screen(ui, OYK_SCR_TERMINAL, 0);
+    } else if (act_id == OYK_ACT_FILES) {
+        at_open_screen(ui, OYK_SCR_FILES, 0);
+    } else if (act_id == OYK_ACT_RIG) {
+        at_open_screen(ui, OYK_SCR_RIG, 0);
+    } else if (act_id == OYK_ACT_SETTINGS) {
+        at_open_screen(ui, OYK_SCR_SETTINGS, 0);
+    } else if (act_id == OYK_ACT_BANS) {
+        at_open_screen(ui, OYK_SCR_BANS, 0);
+    } else if (act_id == OYK_ACT_KICK) {
+        at_open_screen(ui, OYK_SCR_KICK, 0);
+    } else if (act_id == OYK_ACT_BAN) {
+        at_open_screen(ui, OYK_SCR_BAN, 0);
+    } else if (act_id == OYK_ACT_TERM_HELP) {
+        at_open_screen(ui, OYK_SCR_TERM_HELP, 0);
+    } else if (act_id == OYK_ACT_ABOUT) {
+        at_open_screen(ui, OYK_SCR_ABOUT, 0);
+    } else if (act_id == OYK_ACT_EXIT) {
+        if (ui->node->auto_learned_peer_count() > 0) {
+            at_open_screen(ui, OYK_SCR_EXIT_PEERS, 0);
+        } else {
+            ui->running = 0;
+        }
+    }
+}
+
+static int at_handle_key(OykAtariUiState* ui, int raw_key) {
+    if (!ui) return 0;
+    int ch = raw_key & 0xFF;
+    int scan = (raw_key >> 8) & 0xFF;
+    if (ch == 0) {
+        if (scan == 0x01) ch = 27;
+        else if (scan == 0x0E) ch = '\b';
+        else if (scan == 0x0F) ch = '\t';
+        else if (scan == 0x1C) ch = '\r';
+    }
+    if (ch == 27) {
+        if (ui->dd_open) {
+            ui->dd_open = 0;
+            return 1;
+        }
+        if (ui->active_screen != OYK_SCR_MAIN) {
+            oyk_gui_theme_revert(&ui->theme_ctrl);
+            ui->draft_cfg = ui->node->config();
+            ui->active_screen = OYK_SCR_MAIN;
+            return 1;
+        }
+        return 0;
+    }
+    if (ui->active_screen == OYK_SCR_MAIN) return 0;
+    if (ch == '\t') {
+        at_tab_next_field(ui);
+        return 1;
+    }
+    if (ch == '\r' || ch == '\n') {
+        if (ui->active_screen == OYK_SCR_SETTINGS) return at_handle_action(ui, 330);
+        if (ui->active_screen == OYK_SCR_ADD_IFACE) return at_handle_action(ui, 211);
+        if (ui->active_screen == OYK_SCR_EDIT_IFACE) return at_handle_action(ui, 331);
+        if (ui->active_screen == OYK_SCR_EDIT_PEER) return at_handle_action(ui, 332);
+        if (ui->active_screen == OYK_SCR_KICK || ui->active_screen == OYK_SCR_BAN) return at_handle_action(ui, 339);
+        if (ui->active_screen == OYK_SCR_TERMINAL) return at_handle_action(ui, 342);
+        return at_handle_action(ui, 999);
+    }
+    char* fbuf = NULL;
+    size_t fcap = 0;
+    int fnum = 0;
+    if (at_field_ptr(ui, ui->focus_field, &fbuf, &fcap, &fnum)) {
+        return oyk_gui_edit_key(fbuf, fcap, ch, fnum);
+    }
+    return 0;
 }
 
 static void at_draw_modal_body(OykAtariUiState* ui) {
@@ -856,13 +1614,15 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_add_hit(ui, mx + mw - 24, my + 3, 18, 16, 999);
     }
 
-    const OykConfig& cfg = ui->node->config();
-    char cs[16], al[16], buf[128], nbuf[32];
+    const OykConfig& cfg = ui->draft_cfg;
+    char buf[128], nbuf[32];
 
     int ch = (ui->char_h > 0) ? ui->char_h : 16;
     int tab_h = oyk_gui_control_height(ch, (ch <= 10) ? 3 : 2);
     int tab_off = oyk_gui_vertical_text_offset(tab_h, ch);
     int row_h = (ch <= 10) ? 14 : 18;
+    int fh = (ch <= 10) ? oyk_gui_control_height(ch, 3) : oyk_gui_control_height(ch, 1);
+    int dd_x = 0, dd_y = 0, dd_w = 120;
 
     if (scr == OYK_SCR_SETTINGS || scr == OYK_SCR_PEERS || scr == OYK_SCR_THEME) {
         int active_tab = (scr == OYK_SCR_PEERS) ? 4 : ((scr == OYK_SCR_THEME) ? 7 : ui->settings_tab);
@@ -882,34 +1642,37 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_hline(ui, lx, mx + mw - 12, ty + tab_h + 4, ui->pen_fg);
 
         if (active_tab == 0) {
-            oyk_format_callsign(&cfg.callsign, cs, sizeof(cs));
-            oyk_format_callsign(&cfg.alias, al, sizeof(al));
-            at_draw_field_row(ui, lx, ty + 32, "Callsign:", cs, 96, 130);
-            at_draw_field_row(ui, lx + 248, ty + 32, "Alias:", al, 64, 130);
+            at_draw_field_row_ex(ui, lx, ty + 32, "Callsign:", ui->callsign_str, 96, 130, ATF_CALLSIGN);
+            at_draw_field_row_ex(ui, lx + 248, ty + 32, "Alias:", ui->alias_str, 64, 130, ATF_ALIAS);
             at_draw_checkbox(ui, lx, ty + 60, cfg.accept_incoming,
                              "Accept Incoming Connections", ui->pen_fg, 36);
-            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.terminal_ssid));
-            at_draw_field_row(ui, lx, ty + 84, "Term SSID:", nbuf, 96, 60);
+            at_add_hit(ui, lx, ty + 60, 280, row_h, 302);
+            at_draw_field_row_ex(ui, lx, ty + 84, "Term SSID:", ui->term_ssid_str, 96, 60, ATF_TERM_SSID);
+            at_draw_dropdown_row(ui, lx + 178, ty + 84, "Learned Policy:",
+                                 oyk_gui_format_learned_policy(cfg.learned_peer_policy),
+                                 124, 120, 0);
+            if (ui->dd_open == 1) { dd_x = lx + 302; dd_y = ty + 84 + fh; dd_w = 120; }
             sprintf(buf, "Display: %dx%d (%d colors)   Theme: %s",
                     ui->scr_w, ui->scr_h, ui->colors, ui->theme_ctrl.active_name);
-            at_draw_text(ui, lx, ty + 110, buf, ui->pen_fg, bw / 8);
+            at_draw_text(ui, lx, ty + 112, buf, ui->pen_fg, bw / 8);
             sprintf(buf, "Hardware: %s", ui->net ? ui->net->caps.backend_summary : "RS-232");
             at_draw_text(ui, lx, ty + 132, buf, ui->pen_fg, bw / 8);
         } else if (active_tab == 1) {
             at_draw_checkbox(ui, lx, ty + 32, cfg.bbs_enabled,
                              "Enable Packet BBS Store & Forward", ui->pen_fg, 36);
-            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.bbs_ssid));
-            at_draw_field_row(ui, lx + 340, ty + 30, "SSID:", nbuf, 52, 60);
+            at_add_hit(ui, lx, ty + 32, 320, row_h, 303);
+            at_draw_field_row_ex(ui, lx + 340, ty + 30, "SSID:", ui->bbs_ssid_str, 52, 60, ATF_BBS_SSID);
             at_draw_checkbox(ui, lx, ty + 58, cfg.bbs_files_enabled,
                              "Enable BBS Shared Files Area", ui->pen_fg, 36);
-            at_draw_field_row(ui, lx, ty + 84, "Mail Dir:", cfg.bbs_mail_path, 96, 360);
-            at_draw_field_row(ui, lx, ty + 110, "Files Dir:", cfg.bbs_files_path, 96, 360);
+            at_add_hit(ui, lx, ty + 58, 320, row_h, 304);
+            at_draw_field_row_ex(ui, lx, ty + 84, "Mail Dir:", ui->draft_cfg.bbs_mail_path, 96, 360, ATF_BBS_MAIL_DIR);
+            at_draw_field_row_ex(ui, lx, ty + 110, "Files Dir:", ui->draft_cfg.bbs_files_path, 96, 360, ATF_BBS_FILES_DIR);
         } else if (active_tab == 2) {
             at_draw_checkbox(ui, lx, ty + 32, cfg.chat_enabled,
                              "Enable Real-Time CHAT Conference Bridge", ui->pen_fg, 44);
-            sprintf(nbuf, "-%u", static_cast<unsigned int>(cfg.chat_ssid));
-            at_draw_field_row(ui, lx, ty + 58, "CHAT SSID:", nbuf, 96, 80);
-            at_draw_field_row(ui, lx, ty + 84, "Default Topic:", cfg.chat_topic, 120, 320);
+            at_add_hit(ui, lx, ty + 32, 380, row_h, 305);
+            at_draw_field_row_ex(ui, lx, ty + 58, "CHAT SSID:", ui->chat_ssid_str, 96, 80, ATF_CHAT_SSID);
+            at_draw_field_row_ex(ui, lx, ty + 84, "Default Topic:", ui->draft_cfg.chat_topic, 120, 320, ATF_CHAT_TOPIC);
         } else if (active_tab == 3) {
             int ix[4] = { lx + 4, lx + 82, lx + 178, lx + 358 };
             const char* ih[4] = { "ID", "Driver", "Endpoint / Device", "Policy" };
@@ -931,11 +1694,12 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                 const char* cells[4] = { cfg.ifaces[i].id, cfg.ifaces[i].type, nbuf, pol };
                 at_draw_listview_row(ui, lx, ty + 48 + i * row_h, bw, row_h - 1,
                                      (i == ui->sel_iface), 4, ix, cells, iw, ui->pen_panel, ui->pen_fg);
+                at_add_hit(ui, lx, ty + 48 + i * row_h, bw, row_h - 1, 800 + i);
             }
             at_draw_button(ui, lx, by, 96, 22, "Add Iface", 0);
-            at_add_hit(ui, lx, by, 96, 22, OYK_SCR_ADD_IFACE);
+            at_add_hit(ui, lx, by, 96, 22, 337);
             at_draw_button(ui, lx + 104, by, 96, 22, "Edit Iface", 0);
-            at_add_hit(ui, lx + 104, by, 96, 22, OYK_SCR_EDIT_IFACE);
+            at_add_hit(ui, lx + 104, by, 96, 22, 336);
         } else if (active_tab == 4) {
             int px[5] = { lx + 4, lx + 78, lx + 168, lx + 258, lx + 432 };
             const char* ph[5] = { "ID", "Callsign", "Interface", "Endpoint", "Policy" };
@@ -950,30 +1714,38 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                 };
                 at_draw_listview_row(ui, lx, ty + 48 + p * row_h, bw, row_h - 1,
                                      (p == ui->sel_peer), 5, px, cells, pw, ui->pen_panel, ui->pen_fg);
+                at_add_hit(ui, lx, ty + 48 + p * row_h, bw, row_h - 1, 820 + p);
             }
-            at_draw_button(ui, lx, by, 92, 22, "Edit Peer", 0);
-            at_add_hit(ui, lx, by, 92, 22, OYK_SCR_EDIT_PEER);
+            at_draw_button(ui, lx, by, 96, 22, "Add Peer...", 0);
+            at_add_hit(ui, lx, by, 96, 22, 333);
+            at_draw_button(ui, lx + 102, by, 92, 22, "Edit Peer", 0);
+            at_add_hit(ui, lx + 102, by, 92, 22, 335);
+            at_draw_button(ui, lx + 200, by, 72, 22, "Delete", 0);
+            at_add_hit(ui, lx + 200, by, 72, 22, 334);
         } else if (active_tab == 5) {
             at_draw_checkbox(ui, lx, ty + 32, cfg.rig_enabled,
                              "Enable Rig CAT Transceiver Control", ui->pen_fg, 40);
-            at_draw_field_row(ui, lx, ty + 58, "Protocol:",
-                              cfg.rig_protocol[0] ? cfg.rig_protocol : "rigctld", 96, 130);
-            at_draw_field_row(ui, lx + 246, ty + 58, "Host:", cfg.rig_host, 56, 150);
-            sprintf(nbuf, "%u", static_cast<unsigned int>(cfg.rig_port));
-            at_draw_field_row(ui, lx, ty + 84, "CAT Port:", nbuf, 96, 90);
-            sprintf(nbuf, "%d s", cfg.rig_poll_sec);
-            at_draw_field_row(ui, lx + 246, ty + 84, "Poll:", nbuf, 56, 90);
+            at_add_hit(ui, lx, ty + 32, 340, row_h, 306);
+            at_draw_dropdown_row(ui, lx, ty + 58, "Protocol:",
+                                 cfg.rig_protocol[0] ? cfg.rig_protocol : "rigctld", 96, 130, 1);
+            if (ui->dd_open == 2) { dd_x = lx + 96; dd_y = ty + 58 + fh; dd_w = 130; }
+            at_draw_field_row_ex(ui, lx + 246, ty + 58, "Host:", ui->draft_cfg.rig_host, 56, 150, ATF_RIG_HOST);
+            at_draw_field_row_ex(ui, lx, ty + 84, "CAT Port:", ui->rig_port_str, 96, 90, ATF_RIG_PORT);
+            at_draw_field_row_ex(ui, lx + 246, ty + 84, "Poll (s):", ui->rig_poll_str, 72, 74, ATF_RIG_POLL);
         } else if (active_tab == 6) {
             at_draw_checkbox(ui, lx, ty + 32, cfg.printer_enabled,
                              "Enable Line Printer Packet Log", ui->pen_fg, 40);
-            at_draw_field_row(ui, lx, ty + 58, "Device:",
-                              cfg.printer_device[0] ? cfg.printer_device : "PRN:", 96, 150);
-            at_draw_field_row(ui, lx + 266, ty + 58, "Proto:",
-                              cfg.printer_protocol[0] ? cfg.printer_protocol : "epson", 64, 110);
-            sprintf(nbuf, "%lu", static_cast<unsigned long>(cfg.printer_baud));
-            at_draw_field_row(ui, lx, ty + 84, "Baud Rate:", nbuf, 96, 110);
+            at_add_hit(ui, lx, ty + 32, 340, row_h, 307);
+            at_draw_field_row_ex(ui, lx, ty + 58, "Device:",
+                                 ui->draft_cfg.printer_device[0] ? ui->draft_cfg.printer_device : "PRN:",
+                                 96, 150, ATF_PRN_DEV);
+            at_draw_dropdown_row(ui, lx + 266, ty + 58, "Proto:",
+                                 cfg.printer_protocol[0] ? cfg.printer_protocol : "epson", 64, 110, 2);
+            if (ui->dd_open == 3) { dd_x = lx + 330; dd_y = ty + 58 + fh; dd_w = 110; }
+            at_draw_field_row_ex(ui, lx, ty + 84, "Baud Rate:", ui->prn_baud_str, 96, 110, ATF_PRN_BAUD);
             at_draw_checkbox(ui, lx + 246, ty + 85, cfg.printer_condensed,
                              "Condensed 132-col Print", ui->pen_fg, 24);
+            at_add_hit(ui, lx + 246, ty + 85, 220, row_h, 308);
         } else if (active_tab == 7) {
             if (ui->colors <= 2) {
                 int is_dark = ui->active_theme.is_dark_base ? 1 : 0;
@@ -1007,10 +1779,13 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                 }
             }
         }
+        if (ui->err_msg[0]) {
+            at_draw_text(ui, lx, by - row_h, ui->err_msg, ui->pen_accent, bw / 8);
+        }
         at_draw_button(ui, mx + mw - 172, by, 76, 22, "Cancel", 0);
         at_add_hit(ui, mx + mw - 172, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Save", 1);
-        at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
+        at_add_hit(ui, mx + mw - 88, by, 76, 22, 330);
     } else if (scr == OYK_SCR_ADD_IFACE) {
         int st = ui->wiz.step;
         sprintf(buf, "Step %d of 4: %s", st + 1, oyk_gui_wiz_step_prompt(&ui->wiz));
@@ -1027,29 +1802,31 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
             }
         } else if (st == 1) {
             at_draw_field_row(ui, lx, ty + 30, "Driver:", ui->wiz.draft.type, 112, 120);
-            at_draw_field_row(ui, lx, ty + 54, "Interface ID:", ui->wiz.draft.id, 112, 160);
-            at_draw_field_row(ui, lx, ty + 78, "Description:",
-                              ui->wiz.draft.description[0] ? ui->wiz.draft.description : "Atari Interface",
-                              112, 320);
+            at_draw_field_row_ex(ui, lx, ty + 54, "Interface ID:", ui->wiz.draft.id, 112, 160, ATF_WIZ_ID);
+            at_draw_field_row_ex(ui, lx, ty + 78, "Description:", ui->wiz.draft.description, 112, 320, ATF_WIZ_DESC);
         } else if (st == 2) {
             if (ui->wiz.draft.device[0] || strcmp(ui->wiz.draft.type, "kiss-serial") == 0) {
-                at_draw_field_row(ui, lx, ty + 28, "Device:",
-                                  ui->wiz.draft.device[0] ? ui->wiz.draft.device : "AUX:", 104, 140);
-                sprintf(nbuf, "%lu", static_cast<unsigned long>(ui->wiz.draft.baud ? ui->wiz.draft.baud : 9600UL));
-                at_draw_field_row(ui, lx, ty + 52, "Baud Rate:", nbuf, 104, 100);
-                at_draw_field_row(ui, lx + 230, ty + 52, "Flow Control:",
-                                  oyk_gui_format_flow_control(ui->wiz.draft.flow_control), 104, 110);
+                at_draw_field_row_ex(ui, lx, ty + 28, "Device:", ui->wiz.draft.device, 104, 140, ATF_WIZ_DEV);
+                at_draw_field_row_ex(ui, lx, ty + 52, "Baud Rate:", ui->wiz_baud_str, 104, 100, ATF_WIZ_BAUD);
+                at_draw_dropdown_row(ui, lx + 230, ty + 52, "Flow Control:",
+                                     oyk_gui_format_flow_control(ui->wiz.draft.flow_control),
+                                     104, 110, 3);
+                if (ui->dd_open == 4) { dd_x = lx + 334; dd_y = ty + 52 + fh; dd_w = 110; }
             } else {
-                at_draw_field_row(ui, lx, ty + 28, "Bind Host:", ui->wiz.draft.host, 104, 140);
-                sprintf(nbuf, "%u", static_cast<unsigned int>(ui->wiz.draft.port));
-                at_draw_field_row(ui, lx + 266, ty + 28, "Port:", nbuf, 48, 80);
-                at_draw_field_row(ui, lx, ty + 52, "Netmask:", ui->wiz.draft.netmask, 104, 140);
+                at_draw_field_row_ex(ui, lx, ty + 28, "Bind Host:", ui->wiz.draft.host, 104, 140, ATF_WIZ_HOST);
+                at_draw_field_row_ex(ui, lx + 266, ty + 28, "Port:", ui->wiz_port_str, 48, 80, ATF_WIZ_PORT);
+                at_draw_field_row_ex(ui, lx, ty + 52, "Netmask:", ui->wiz.draft.netmask, 104, 140, ATF_WIZ_MASK);
             }
             at_draw_checkbox(ui, lx, ty + 78, !ui->wiz.draft.block_inbound, "Allow Inbound", ui->pen_fg, 16);
+            at_add_hit(ui, lx, ty + 78, 138, row_h, 310);
             at_draw_checkbox(ui, lx + 152, ty + 78, !ui->wiz.draft.block_outbound, "Allow Outbound", ui->pen_fg, 16);
+            at_add_hit(ui, lx + 152, ty + 78, 146, row_h, 311);
             at_draw_checkbox(ui, lx + 312, ty + 78, ui->wiz.draft.allow_same_interface, "Same-Interface", ui->pen_fg, 16);
-            at_draw_field_row(ui, lx, ty + 102, "Learned Policy:",
-                              oyk_gui_format_learned_policy(ui->wiz.draft.learned_peer_policy), 120, 120);
+            at_add_hit(ui, lx + 312, ty + 78, 146, row_h, 312);
+            at_draw_dropdown_row(ui, lx, ty + 102, "Learned Policy:",
+                                 oyk_gui_format_learned_policy(ui->wiz.draft.learned_peer_policy),
+                                 120, 120, 4);
+            if (ui->dd_open == 5) { dd_x = lx + 120; dd_y = ty + 102 + fh; dd_w = 120; }
         } else {
             char sum[320];
             oyk_gui_wiz_format_summary(&ui->wiz, sum, sizeof(sum), 0);
@@ -1067,6 +1844,9 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                 p = nl ? (nl + 1) : "";
             }
         }
+        if (ui->err_msg[0]) {
+            at_draw_text(ui, lx, by - row_h, ui->err_msg, ui->pen_accent, bw / 8);
+        }
         at_draw_button(ui, lx, by, 76, 22, "< Back", 0);
         at_add_hit(ui, lx, by, 76, 22, 210);
         at_draw_button(ui, mx + mw - 174, by, 76, 22, "Cancel", 0);
@@ -1074,42 +1854,53 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_draw_button(ui, mx + mw - 90, by, 78, 22, (st >= 3) ? "Finish" : "Next >", 1);
         at_add_hit(ui, mx + mw - 90, by, 78, 22, 211);
     } else if (scr == OYK_SCR_EDIT_IFACE) {
-        const OykIfaceConfig& ifc = (ui->sel_iface < cfg.iface_count) ? cfg.ifaces[ui->sel_iface] : cfg.ifaces[0];
+        const OykIfaceConfig& ifc = ui->draft_iface;
         at_draw_field_row(ui, lx, ty + 10, "Interface ID:", ifc.id, 112, 120);
         at_draw_field_row(ui, lx + 250, ty + 10, "Driver:", ifc.type, 64, 120);
-        at_draw_field_row(ui, lx, ty + 34, "Bind Host:", ifc.host, 112, 150);
-        sprintf(nbuf, "%u", static_cast<unsigned int>(ifc.port));
-        at_draw_field_row(ui, lx + 280, ty + 34, "Port:", nbuf, 48, 80);
-        at_draw_field_row(ui, lx, ty + 58, "Netmask:", ifc.netmask, 112, 150);
         if (strcmp(ifc.type, "kiss-serial") == 0) {
-            at_draw_field_row(ui, lx + 280, ty + 58, "Flow:",
-                              oyk_gui_format_flow_control(ifc.flow_control), 48, 100);
-            at_add_hit(ui, lx + 328, ty + 58, 100, 18, 303);
+            at_draw_field_row_ex(ui, lx, ty + 34, "Device:", ui->draft_iface.device, 112, 150, ATF_EDIT_DEV);
+            at_draw_field_row_ex(ui, lx + 280, ty + 34, "Baud:", ui->edit_baud_str, 48, 80, ATF_EDIT_BAUD);
+            at_draw_dropdown_row(ui, lx + 280, ty + 58, "Flow:",
+                                 oyk_gui_format_flow_control(ifc.flow_control), 48, 108, 5);
+            if (ui->dd_open == 6) { dd_x = lx + 328; dd_y = ty + 58 + fh; dd_w = 108; }
+        } else {
+            at_draw_field_row_ex(ui, lx, ty + 34, "Bind Host:", ui->draft_iface.host, 112, 150, ATF_EDIT_HOST);
+            at_draw_field_row_ex(ui, lx + 280, ty + 34, "Port:", ui->edit_port_str, 48, 80, ATF_EDIT_PORT);
+            at_draw_field_row_ex(ui, lx, ty + 58, "Netmask:", ui->draft_iface.netmask, 112, 150, ATF_EDIT_MASK);
         }
         at_draw_checkbox(ui, lx, ty + 84, !ifc.block_inbound, "Allow Inbound", ui->pen_fg, 16);
+        at_add_hit(ui, lx, ty + 84, 138, row_h, 313);
         at_draw_checkbox(ui, lx + 152, ty + 84, !ifc.block_outbound, "Allow Outbound", ui->pen_fg, 16);
+        at_add_hit(ui, lx + 152, ty + 84, 146, row_h, 314);
         at_draw_checkbox(ui, lx + 312, ty + 84, ifc.allow_same_interface, "Same-Interface", ui->pen_fg, 16);
-        at_draw_field_row(ui, lx, ty + 108, "Learned Policy:",
-                          oyk_gui_format_learned_policy(ifc.learned_peer_policy), 120, 120);
-        at_add_hit(ui, lx + 120, ty + 108, 120, 18, 302);
+        at_add_hit(ui, lx + 312, ty + 84, 146, row_h, 315);
+        at_draw_dropdown_row(ui, lx, ty + 108, "Learned Policy:",
+                             oyk_gui_format_learned_policy(ifc.learned_peer_policy), 120, 120, 6);
+        if (ui->dd_open == 7) { dd_x = lx + 120; dd_y = ty + 108 + fh; dd_w = 120; }
         at_draw_button(ui, mx + mw - 172, by, 76, 22, "Cancel", 0);
         at_add_hit(ui, mx + mw - 172, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Save", 1);
-        at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
+        at_add_hit(ui, mx + mw - 88, by, 76, 22, 331);
     } else if (scr == OYK_SCR_EDIT_PEER) {
-        const OykPeerConfig& pr = cfg.peers[0];
-        at_draw_field_row(ui, lx, ty + 12, "Peer ID:", pr.id, 96, 120);
-        at_draw_field_row(ui, lx + 236, ty + 12, "Callsign:", pr.callsign, 80, 120);
-        at_draw_field_row(ui, lx, ty + 38, "Interface:", pr.interface_id, 96, 120);
-        sprintf(buf, "%s:%u", pr.host, static_cast<unsigned int>(pr.port));
-        at_draw_field_row(ui, lx + 236, ty + 38, "Endpoint:", buf, 80, 170);
+        const OykPeerConfig& pr = ui->draft_peer;
+        at_draw_field_row_ex(ui, lx, ty + 12, "Peer ID:", ui->draft_peer.id, 96, 120, ATF_PEER_ID);
+        at_draw_field_row_ex(ui, lx + 236, ty + 12, "Callsign:", ui->draft_peer.callsign, 80, 120, ATF_PEER_CALL);
+        at_draw_dropdown_row(ui, lx, ty + 38, "Interface:", pr.interface_id, 96, 120, 7);
+        if (ui->dd_open == 8) { dd_x = lx + 96; dd_y = ty + 38 + fh; dd_w = 120; }
+        at_draw_field_row_ex(ui, lx + 236, ty + 38, "Endpoint:", ui->peer_ep_str, 80, 170, ATF_PEER_EP);
         at_draw_checkbox(ui, lx, ty + 70, pr.allow_inbound, "Allow Inbound", ui->pen_fg, 16);
+        at_add_hit(ui, lx, ty + 70, 138, row_h, 316);
         at_draw_checkbox(ui, lx + 152, ty + 70, pr.allow_outbound, "Allow Outbound", ui->pen_fg, 16);
+        at_add_hit(ui, lx + 152, ty + 70, 146, row_h, 317);
         at_draw_checkbox(ui, lx + 312, ty + 70, pr.auto_learned, "Auto-Learned", ui->pen_fg, 16);
+        at_add_hit(ui, lx + 312, ty + 70, 138, row_h, 318);
+        if (ui->err_msg[0]) {
+            at_draw_text(ui, lx, by - row_h, ui->err_msg, ui->pen_accent, bw / 8);
+        }
         at_draw_button(ui, mx + mw - 172, by, 76, 22, "Cancel", 0);
         at_add_hit(ui, mx + mw - 172, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Save", 1);
-        at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
+        at_add_hit(ui, mx + mw - 88, by, 76, 22, 332);
     } else if (scr == OYK_SCR_BANS) {
         int bcol_x[4] = { lx + 4, lx + 92, lx + 216, lx + 318 };
         const char* bcol_h[4] = {
@@ -1125,8 +1916,10 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
             const char* cells[4] = { be.key, be.banned_at, be.lift_at, be.reason };
             at_draw_listview_row(ui, lx, ty + 28 + i * row_h, bw, row_h - 1,
                                  (i == ui->sel_ban), 4, bcol_x, cells, bcol_w, ui->pen_panel, ui->pen_fg);
+            at_add_hit(ui, lx, ty + 28 + i * row_h, bw, row_h - 1, 840 + i);
         }
         at_draw_button(ui, lx,       by, 70, 22, "Unban",   0);
+        at_add_hit(ui, lx, by, 70, 22, 338);
         at_draw_button(ui, lx + 76,  by, 76, 22, "Kick...", 0);
         at_add_hit(ui, lx + 76,  by, 76, 22, OYK_SCR_KICK);
         at_draw_button(ui, lx + 158, by, 70, 22, "Ban...",  0);
@@ -1147,21 +1940,21 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         for (int u = 0; u < kbp.user_count && u < 4; ++u) {
             const char* cells[2] = { kbp.users[u].callsign, kbp.users[u].since_hms };
             at_draw_listview_row(ui, lx, ty + 26 + u * row_h, bw, row_h - 1,
-                                 (u == 0), 2, kx, cells, kw, ui->pen_panel, ui->pen_fg);
+                                 (u == ui->kb_sel), 2, kx, cells, kw, ui->pen_panel, ui->pen_fg);
+            at_add_hit(ui, lx, ty + 26 + u * row_h, bw, row_h - 1, 860 + u);
         }
         int fy = ty + 28 + 4 * row_h;
-        at_draw_field_row(ui, lx, fy, "Callsign:", OYK_FIXTURE_REMOTE_BASE, 80, 120);
-        at_draw_field_row(ui, lx + 216, fy, "Reason:",
-                          (scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR",
-                          64, 210);
+        at_draw_field_row_ex(ui, lx, fy, "Callsign:", ui->kb_call, 80, 120, ATF_KB_CALL);
+        at_draw_field_row_ex(ui, lx + 216, fy, "Reason:", ui->kb_reason, 64, 210, ATF_KB_REASON);
         if (scr == OYK_SCR_BAN) {
-            at_draw_checkbox(ui, lx, fy + 26, 0, "Hard Ban", ui->pen_fg, 16);
-            at_draw_field_row(ui, lx + 150, fy + 24, "Duration:", "permanent", 80, 110);
+            at_draw_checkbox(ui, lx, fy + 26, ui->kb_hard, "Hard Ban", ui->pen_fg, 16);
+            at_add_hit(ui, lx, fy + 26, 120, row_h, 319);
+            at_draw_field_row_ex(ui, lx + 150, fy + 24, "Duration:", ui->kb_dur, 80, 110, ATF_KB_DUR);
         }
         at_draw_button(ui, mx + mw - 176, by, 76, 22, "Cancel", 0);
         at_add_hit(ui, mx + mw - 176, by, 76, 22, 999);
         at_draw_button(ui, mx + mw - 92, by, 80, 22, (scr == OYK_SCR_BAN) ? "Ban" : "Kick", 1);
-        at_add_hit(ui, mx + mw - 92, by, 80, 22, 999);
+        at_add_hit(ui, mx + mw - 92, by, 80, 22, 339);
     } else if (scr == OYK_SCR_YAPP_UPLOAD) {
         at_draw_text(ui, lx, ty + 14, "Select file to upload via YAPP:", ui->pen_fg, bw / 8);
         at_draw_field_row(ui, lx, ty + 40, "File:", OYK_FIXTURE_YAPP_UP_PATH, 56, bw - 80);
@@ -1183,7 +1976,9 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_draw_text(ui, lx, ty + 42, "Keep learned peers in node configuration before exit?",
                      ui->pen_fg, bw / 8);
         at_draw_button(ui, lx, by, 108, 22, "Save & Exit", 1);
+        at_add_hit(ui, lx, by, 108, 22, 340);
         at_draw_button(ui, lx + 114, by, 78, 22, "Discard", 0);
+        at_add_hit(ui, lx + 114, by, 78, 22, 341);
         at_draw_button(ui, lx + 198, by, 118, 22, "Review Peers", 0);
         at_add_hit(ui, lx + 198, by, 118, 22, OYK_SCR_PEERS);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Cancel", 0);
@@ -1213,9 +2008,9 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
                              rstatus, ui->pen_status_fg, 48);
             }
         }
-        at_draw_field_row(ui, lx, by - 26, "Input:", "LIST_", 56, bw - 140);
+        at_draw_field_row_ex(ui, lx, by - 26, "Input:", ui->term_input, 56, bw - 140, ATF_TERM_INPUT);
         at_draw_button(ui, lx + bw - 76, by - 28, 76, 22, "Send", 1);
-        at_draw_button(ui, lx, by, 78, 22, "Help", 0);
+        at_add_hit(ui, lx + bw - 76, by - 28, 76, 22, 342);
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Close", 0);
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
     } else if (scr == OYK_SCR_TERM_HELP) {
@@ -1337,6 +2132,26 @@ static void at_draw_modal_body(OykAtariUiState* ui) {
         at_draw_button(ui, mx + mw - 88, by, 76, 22, "Close", 1);
         at_add_hit(ui, mx + mw - 88, by, 76, 22, 999);
     }
+    if (ui->dd_open > 0 && dd_w > 0) {
+        const int dd_id = ui->dd_open - 1;
+        const int cnt = at_dd_count(ui, dd_id);
+        const int cur = at_dd_current_idx(ui, dd_id);
+        const int item_h = (ch <= 10) ? 13 : 17;
+        const int dh = cnt * item_h + 4;
+        if (dd_y + dh > my + mh - 2) dd_y = my + mh - dh - 2;
+        at_fill_rect(ui, dd_x, dd_y, dd_w, dh, ui->pen_bg);
+        at_frame_rect(ui, dd_x, dd_y, dd_w, dh, ui->pen_fg);
+        for (int i = 0; i < cnt; ++i) {
+            int sel = (i == cur);
+            int bg = sel ? ((ui->colors <= 2) ? ui->pen_fg : ui->pen_accent) : ui->pen_bg;
+            int fg = sel ? ((ui->colors <= 2) ? ui->pen_bg : ui->pen_accent_fg) : ui->pen_fg;
+            int iy = dd_y + 2 + i * item_h;
+            at_fill_rect(ui, dd_x + 2, iy, dd_w - 4, item_h - 1, bg);
+            at_draw_text(ui, dd_x + 5, iy + oyk_gui_vertical_text_offset(item_h - 1, ch),
+                         at_dd_label(ui, dd_id, i), fg, (dd_w - 10) / 8);
+            at_add_hit(ui, dd_x + 2, iy, dd_w - 4, item_h - 1, 750 + i);
+        }
+    }
 }
 
 static void at_redraw(OykAtariUiState* ui) {
@@ -1372,7 +2187,7 @@ static void at_redraw(OykAtariUiState* ui) {
         }
         vs_clip(ui->vdi, 0, clip);
         if (ui->active_screen == OYK_SCR_MENU) {
-            at_draw_menu_overlay(ui);
+            at_draw_native_menu_dropdown(ui, 1);
         } else if (ui->active_screen != OYK_SCR_MAIN) {
             if (ui->modal_win_handle >= 0) {
                 int saved_hits = ui->hit_count;
@@ -1397,7 +2212,7 @@ static void at_redraw(OykAtariUiState* ui) {
         at_reset_hits(ui);
         at_draw_console_body(ui);
         if (ui->active_screen == OYK_SCR_MENU) {
-            at_draw_menu_overlay(ui);
+            at_draw_native_menu_dropdown(ui, 1);
         } else if (ui->active_screen != OYK_SCR_MAIN) {
             at_draw_modal_body(ui);
         }
@@ -1415,9 +2230,7 @@ static void at_redraw(OykAtariUiState* ui) {
 #else
     at_reset_hits(ui);
     at_draw_console_body(ui);
-    if (ui->active_screen == OYK_SCR_MENU) {
-        at_draw_menu_overlay(ui);
-    } else if (ui->active_screen != OYK_SCR_MAIN) {
+    if (ui->active_screen != OYK_SCR_MAIN && ui->active_screen != OYK_SCR_MENU) {
         at_draw_modal_body(ui);
     }
 #endif
@@ -1619,14 +2432,28 @@ int oyk_atari_ui_run(OykPortableNode* node,
 #endif
         at_seed_demo_node(ui);
         ui->draft_cfg = node->config();
+        at_sync_draft_to_strs(ui);
+        if (ui->draft_cfg.iface_count > 0) ui->draft_iface = ui->draft_cfg.ifaces[0];
+        at_sync_edit_iface_strs(ui);
+        if (ui->draft_cfg.peer_count > 0) ui->draft_peer = ui->draft_cfg.peers[0];
+        at_sync_peer_strs(ui);
+        at_copy(ui->kb_call, sizeof(ui->kb_call), OYK_FIXTURE_REMOTE_BASE);
+        at_copy(ui->kb_dur, sizeof(ui->kb_dur), "permanent");
+        at_copy(ui->term_input, sizeof(ui->term_input), "LIST");
         for (int i = 0; i < 26; ++i) {
             ui->active_screen = kAtGallery[i].scr;
             ui->settings_tab = kAtGallery[i].tab;
             ui->wiz.step = kAtGallery[i].wiz_step;
+            ui->focus_field = (kAtGallery[i].scr == OYK_SCR_TERMINAL) ? ATF_TERM_INPUT : ATF_NONE;
+            at_copy(ui->kb_reason, sizeof(ui->kb_reason),
+                    (kAtGallery[i].scr == OYK_SCR_BAN) ? "BANNED BY OPERATOR" : "KICKED BY OPERATOR");
             at_redraw(ui);
 #ifdef __ATARI__
             oyk_atari_capture_screen_bmp(kAtGallery[i].bmp_path, ui->vdi,
                                          ui->scr_w, ui->scr_h, ui->colors);
+            if (kAtGallery[i].scr == OYK_SCR_MENU) {
+                at_draw_native_menu_dropdown(ui, 0);
+            }
 #endif
         }
         oyk_atari_finish_test();
@@ -1671,46 +2498,25 @@ int oyk_atari_ui_run(OykPortableNode* node,
                 at_redraw(ui);
             } else if (msg[0] == MN_SELECTED) {
                 menu_tnormal(s_at_menu_tree, msg[3], UNHIGHLIGHT);
-                if (ui->active_screen == OYK_SCR_MAIN) {
+                {
                     int mitem = msg[4];
                     int act_id = OYK_ACT_NONE;
                     const int win_item = 11 + s_at_node_items + 1;
                     const int help_item = 11 + s_at_node_items + 3;
-                    if (mitem == 9 || mitem == help_item) {
+                    const int h_cnt = oyk_gui_help_menu_count(1);
+                    if (mitem == 9) {
                         act_id = OYK_ACT_ABOUT;
                     } else if (mitem == win_item) {
                         ui->active_screen = OYK_SCR_MAIN;
                     } else if (mitem >= 11 && mitem < 11 + s_at_node_items) {
                         const OykGuiMenuItem* gi = oyk_gui_node_menu_item_ex(mitem - 11, 1, 0);
                         if (gi) act_id = gi->action;
+                    } else if (mitem >= help_item && mitem < help_item + h_cnt) {
+                        const OykGuiMenuItem* hi = oyk_gui_help_menu_item(mitem - help_item, 1);
+                        if (hi && !hi->is_separator) act_id = hi->action;
                     }
-                    if (act_id == OYK_ACT_ALLOW_INCOMING) {
-                        ui->node->set_accept_incoming(1);
-                    } else if (act_id == OYK_ACT_DENY_INCOMING) {
-                        ui->node->set_accept_incoming(0);
-                    } else if (act_id == OYK_ACT_LOCAL_TERM) {
-                        ui->active_screen = OYK_SCR_TERMINAL;
-                    } else if (act_id == OYK_ACT_FILES) {
-                        ui->active_screen = OYK_SCR_FILES;
-                    } else if (act_id == OYK_ACT_RIG) {
-                        ui->active_screen = OYK_SCR_RIG;
-                    } else if (act_id == OYK_ACT_SETTINGS) {
-                        ui->settings_tab = 0;
-                        ui->active_screen = OYK_SCR_SETTINGS;
-                    } else if (act_id == OYK_ACT_BANS) {
-                        ui->active_screen = OYK_SCR_BANS;
-                    } else if (act_id == OYK_ACT_KICK) {
-                        ui->active_screen = OYK_SCR_KICK;
-                    } else if (act_id == OYK_ACT_BAN) {
-                        ui->active_screen = OYK_SCR_BAN;
-                    } else if (act_id == OYK_ACT_ABOUT) {
-                        ui->active_screen = OYK_SCR_ABOUT;
-                    } else if (act_id == OYK_ACT_EXIT) {
-                        if (ui->node->auto_learned_peer_count() > 0) {
-                            ui->active_screen = OYK_SCR_EXIT_PEERS;
-                        } else {
-                            ui->running = 0;
-                        }
+                    if (act_id != OYK_ACT_NONE) {
+                        at_handle_menu_action(ui, act_id);
                     }
                     at_redraw(ui);
                 }
@@ -1719,6 +2525,7 @@ int oyk_atari_ui_run(OykPortableNode* node,
             } else if (msg[0] == WM_CLOSED) {
                 if (ui->modal_win_handle >= 0 && msg[3] == ui->modal_win_handle) {
                     oyk_gui_theme_revert(&ui->theme_ctrl);
+                    ui->draft_cfg = ui->node->config();
                     ui->active_screen = OYK_SCR_MAIN;
                     at_redraw(ui);
                 } else if (ui->active_screen == OYK_SCR_MAIN) {
@@ -1735,68 +2542,16 @@ int oyk_atari_ui_run(OykPortableNode* node,
                     break;
                 }
             }
-            if (act == 999) {
-                oyk_gui_theme_revert(&ui->theme_ctrl);
-                ui->active_screen = OYK_SCR_MAIN;
+            if (act >= 0 && at_handle_action(ui, act)) {
                 at_redraw(ui);
-            } else if (act >= 100 && act < 108) {
-                ui->active_screen = OYK_SCR_SETTINGS;
-                ui->settings_tab = act - 100;
-                at_redraw(ui);
-            } else if (act >= 200 && act < 205) {
-                oyk_gui_wiz_select_driver(&ui->wiz, &ui->node->config(), act - 200);
-                at_redraw(ui);
-            } else if (act == 210) {
-                oyk_gui_wiz_back(&ui->wiz);
-                at_redraw(ui);
-            } else if (act == 211) {
-                if (ui->wiz.step >= 3) {
-                    ui->active_screen = OYK_SCR_SETTINGS;
-                    ui->settings_tab = 3;
-                } else {
-                    oyk_gui_wiz_advance(&ui->wiz, &ui->node->config());
-                }
-                at_redraw(ui);
-            } else if (act == 302) {
-                OykConfig cpy = ui->node->config();
-                if (cpy.iface_count > 0) {
-                    int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
-                    cpy.ifaces[idx].learned_peer_policy = static_cast<oyk_u8>(
-                        oyk_gui_cycle_learned_policy(cpy.ifaces[idx].learned_peer_policy, 1));
-                    OykConfigApplyResult r;
-                    ui->node->apply_config(&cpy, 0, &r);
-                    at_redraw(ui);
-                }
-            } else if (act == 303) {
-                OykConfig cpy = ui->node->config();
-                if (cpy.iface_count > 0) {
-                    int idx = (ui->sel_iface < cpy.iface_count) ? ui->sel_iface : 0;
-                    cpy.ifaces[idx].flow_control = static_cast<oyk_u8>(
-                        oyk_gui_cycle_flow_control(cpy.ifaces[idx].flow_control, 1));
-                    OykConfigApplyResult r;
-                    ui->node->apply_config(&cpy, 0, &r);
-                    at_redraw(ui);
-                }
-            } else if (act == 401) {
-                oyk_gui_theme_cycle(&ui->theme_ctrl, -1);
-            } else if (act == 402) {
-                oyk_gui_theme_cycle(&ui->theme_ctrl, 1);
-            } else if (act >= 0 && act < 100) {
-                ui->active_screen = act;
-                if (act == OYK_SCR_PEERS) ui->settings_tab = 4;
+            } else if (ui->dd_open) {
+                ui->dd_open = 0;
                 at_redraw(ui);
             }
         }
         if (ev & MU_KEYBD) {
-            int ch = key & 0xFF;
-            if (ch == 27) {
-                if (ui->active_screen != OYK_SCR_MAIN) {
-                    oyk_gui_theme_revert(&ui->theme_ctrl);
-                    ui->active_screen = OYK_SCR_MAIN;
-                    at_redraw(ui);
-                }
-            } else if ((ch == 'q' || ch == 'Q') && ui->active_screen == OYK_SCR_MAIN) {
-                ui->running = 0;
+            if (at_handle_key(ui, key)) {
+                at_redraw(ui);
             }
         }
         oyk_atari_net_poll(net);
@@ -1888,6 +2643,74 @@ int oyk_atari_ui_run_theme_preview_self_test(OykPortableNode* node,
     if (out_bg_changes) *out_bg_changes = bg_changes;
     if (out_fg_changes) *out_fg_changes = fg_changes;
     if (bg_changes < 4 || fg_changes < 4) ok = 0;
+    delete ui;
+    return ok;
+}
+
+int oyk_atari_ui_run_interactive_self_test(OykPortableNode* node,
+                                           OykAtariNetState* net) {
+    if (!node) return 0;
+    OykAtariUiState* ui = new OykAtariUiState();
+    if (!ui) return 0;
+    memset(ui, 0, sizeof(*ui));
+    ui->node = node;
+    ui->net = net;
+    ui->ap_id = -1;
+    ui->win_handle = -1;
+    ui->modal_win_handle = -1;
+    ui->active_screen = OYK_SCR_MAIN;
+    ui->draft_cfg = node->config();
+    oyk_gui_theme_init(&ui->theme_ctrl, &ui->draft_cfg, 1, 0);
+
+    int ok = 1;
+    const int orig_ifaces = node->config().iface_count;
+    const int orig_peers = node->config().peer_count;
+
+    /* 1. Settings checkbox, text edit, dropdown, and Save persistence */
+    at_open_screen(ui, OYK_SCR_SETTINGS, 0);
+    at_handle_action(ui, 302);
+    if (ui->draft_cfg.accept_incoming != 0 || node->config().accept_incoming != 1) ok = 0;
+    at_handle_action(ui, 700);
+    at_handle_action(ui, 750 + 3); /* OYK_LEARN_BOTH */
+    at_handle_action(ui, 600 + ATF_ALIAS);
+    at_handle_key(ui, 'X');
+    at_handle_action(ui, 330);
+    if (node->config().accept_incoming != 0 ||
+        node->config().learned_peer_policy != OYK_LEARN_BOTH) {
+        ok = 0;
+    }
+
+    /* 2. Add Interface Wizard Finish commits new interface */
+    at_open_screen(ui, OYK_SCR_ADD_IFACE, 3);
+    at_handle_action(ui, 200);
+    at_handle_action(ui, 211);
+    at_handle_action(ui, 211);
+    at_handle_action(ui, 704);
+    at_handle_action(ui, 750 + 4);
+    at_handle_action(ui, 211);
+    at_handle_action(ui, 211);
+    if (node->config().iface_count != orig_ifaces + 1) ok = 0;
+
+    /* 3. Add Peer commits new peer */
+    at_handle_action(ui, 333);
+    ui->focus_field = ATF_PEER_ID;
+    at_handle_key(ui, 'P');
+    at_handle_key(ui, '2');
+    at_handle_key(ui, '\t');
+    at_handle_key(ui, 'W');
+    at_handle_key(ui, '1');
+    at_handle_key(ui, 'A');
+    at_handle_key(ui, 'W');
+    at_handle_key(ui, '\t');
+    const char* ep = "10.0.0.2:10093";
+    for (int i = 0; ep[i]; ++i) at_handle_key(ui, ep[i]);
+    at_handle_action(ui, 332);
+    if (node->config().peer_count != orig_peers + 1) ok = 0;
+
+    /* 4. Help menu -> Terminal Hotkey Help */
+    at_handle_menu_action(ui, OYK_ACT_TERM_HELP);
+    if (ui->active_screen != OYK_SCR_TERM_HELP) ok = 0;
+
     delete ui;
     return ok;
 }

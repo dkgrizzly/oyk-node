@@ -491,10 +491,18 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
 
     dlg = XmCreateForm(ctx->modal_shell, "dlg_form", NULL, 0);
     ctx->modal_dlg = dlg;
-    XtVaSetValues(dlg, XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
-                  XmNdefaultPosition, False,
-                  XmNdialogStyle, XmDIALOG_FULL_APPLICATION_MODAL,
-                  XmNmarginWidth, 12, XmNmarginHeight, 10, NULL);
+    {
+        int is_modal = (app->screen == OYK_SYSV_SCR_ADD_IFACE ||
+                        app->screen == OYK_SYSV_SCR_EDIT_IFACE ||
+                        app->screen == OYK_SYSV_SCR_EDIT_PEER ||
+                        app->screen == OYK_SYSV_SCR_KICK ||
+                        app->screen == OYK_SYSV_SCR_BAN ||
+                        app->screen == OYK_SYSV_SCR_EXIT_PEERS);
+        XtVaSetValues(dlg, XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
+                      XmNdefaultPosition, False,
+                      XmNdialogStyle, is_modal ? XmDIALOG_FULL_APPLICATION_MODAL : XmDIALOG_MODELESS,
+                      XmNmarginWidth, 12, XmNmarginHeight, 10, NULL);
+    }
     XtAddEventHandler(ctx->modal_shell, KeyPressMask, False, on_modal_key_ev, ctx);
     XtAddEventHandler(dlg, KeyPressMask, False, on_modal_key_ev, ctx);
 
@@ -814,7 +822,22 @@ static void open_modal_for_screen(MotifUiCtx *ctx) {
                                         XmNbackground, ctx->px_hdr_bg, XmNforeground, ctx->px_hdr_fg, NULL);
         set_label_text(bar_r, rbuf);
         XtManageChild(bar_form);
-        add_labeled_field(box, "Input:", "");
+        {
+            Widget irow = XmCreateRowColumn(box, "t_in_row", NULL, 0);
+            Widget ilbl = XtVaCreateManagedWidget("t_in_lbl", xmLabelWidgetClass, irow,
+                                                  XmNbackground, ctx->px_bg, XmNforeground, ctx->px_fg,
+                                                  XmNwidth, 160, XmNrecomputeSize, False,
+                                                  XmNalignment, XmALIGNMENT_BEGINNING, NULL);
+            Widget itf = XmCreateTextField(irow, "t_in_fld", NULL, 0);
+            XtVaSetValues(irow, XmNorientation, XmHORIZONTAL, XmNspacing, 8,
+                          XmNbackground, ctx->px_bg, NULL);
+            set_label_text(ilbl, "Input:");
+            XtVaSetValues(itf, XmNcolumns, 32, XmNvalue, (char *)"",
+                          XmNbackground, ctx->px_panel_bg, XmNforeground, ctx->px_fg, NULL);
+            apply_mono_font(itf, ctx);
+            XtManageChild(itf);
+            XtManageChild(irow);
+        }
     } else if (app->screen == OYK_SYSV_SCR_TERM_HELP) {
         Widget lst;
         const char *rows[8];
@@ -1101,9 +1124,17 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
                                 XmNmnemonic, 'W',
                                 XmNsubMenuId, win_menu, NULL);
 
+        Widget help_term;
+        Widget help_sep;
         help_menu = XmCreatePulldownMenu(g_mui.menu_bar, "help_menu", NULL, 0);
+        help_term = XmCreatePushButton(help_menu, "h_term", NULL, 0);
+        set_label_text(help_term, "Terminal Hotkey Help...");
+        XtAddCallback(help_term, XmNactivateCallback, on_menu_item_cb, (XtPointer)(long)OYK_SYSV_ACT_HELP_HOTKEYS);
+        XtManageChild(help_term);
+        help_sep = XmCreateSeparator(help_menu, "h_sep", NULL, 0);
+        XtManageChild(help_sep);
         help_item = XmCreatePushButton(help_menu, "h_about", NULL, 0);
-        set_label_text(help_item, "About...");
+        set_label_text(help_item, "About OYK Node...");
         XtAddCallback(help_item, XmNactivateCallback, on_menu_item_cb, (XtPointer)(long)OYK_SYSV_ACT_ABOUT);
         XtManageChild(help_item);
         help_cascade = XtVaCreateManagedWidget("Help", xmCascadeButtonWidgetClass,
@@ -1166,6 +1197,9 @@ int oyk_sysv_motif_run(OykSysvApp *app, int argc, char **argv) {
                                                  XmNtopAttachment, XmATTACH_FORM,
                                                  XmNbottomAttachment, XmATTACH_FORM,
                                                  XmNrightAttachment, XmATTACH_FORM,
+                                                 XmNalignment, XmALIGNMENT_CENTER,
+                                                 XmNrecomputeSize, False,
+                                                 XmNwidth, 156,
                                                  XmNmarginWidth, 8, NULL);
         XtVaSetValues(g_mui.status_lbl, XmNrightAttachment, XmATTACH_WIDGET,
                       XmNrightWidget, g_mui.pill_lbl, NULL);
